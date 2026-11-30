@@ -1,0 +1,19 @@
+import "server-only";
+export const mediaSlots = {
+ logo: {id:"ziprus-creative/homepage/logo",label:"Official company logo",description:"Use the approved wide logo, preferably on white or transparent background.",width:1000},
+ shop: {id:"ziprus-creative/homepage/shop",label:"Shop Products image",description:"Branded shirt, mug and cap from the approved welcome mockup.",width:1000},
+ solutions: {id:"ziprus-creative/homepage/solutions",label:"Business Solutions image",description:"Laptop and smartphone from the approved welcome mockup.",width:1000}
+} as const;
+export type MediaSlot = keyof typeof mediaSlots;
+export function isMediaSlot(value:unknown):value is MediaSlot {
+ return typeof value==="string" && Object.hasOwn(mediaSlots,value);
+}
+export function cloudName() {
+ const value=process.env.CLOUDINARY_CLOUD_NAME;
+ return value && /^[a-zA-Z0-9_-]+$/.test(value) ? value : null;
+}
+export function mediaUrl(slot:MediaSlot) {
+ const name=cloudName();
+ return name ? "https://res.cloudinary.com/"+name+"/image/upload/f_auto,q_auto,c_limit,w_"+mediaSlots[slot].width+"/"+mediaSlots[slot].id+".webp" : null;
+}
+export function mediaConfigured(){return Boolean(cloudName() && process.env.CLOUDINARY_API_KEY && process.env.CLOUDINARY_API_SECRET);}
