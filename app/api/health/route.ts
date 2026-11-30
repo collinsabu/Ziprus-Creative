@@ -1,8 +1,4 @@
 import { getDatabase } from "@/lib/mongodb";
-export const runtime = "nodejs";
-export const dynamic = "force-dynamic";
-export async function GET() {
- const headers = { "Cache-Control": "no-store" };
- try { const db = await getDatabase(); await db.command({ ping: 1 }); return Response.json({ status: "ok" }, { headers }); }
- catch { return Response.json({ status: "unavailable" }, { status: 503, headers }); }
-}
+export const runtime="nodejs";
+export const dynamic="force-dynamic";
+export async function GET(){const headers={"Cache-Control":"no-store"};try{await (await getDatabase()).command({ping:1});return Response.json({status:"ok"},{headers});}catch(error){const e=error as {name?:string;code?:number|string};const known=["MongoServerError","MongoServerSelectionError","MongoParseError","MongoNetworkError","MongoNetworkTimeoutError"];const name=known.includes(e?.name||"")?e.name:"ConfigurationOrUnknownError";const code=typeof e?.code==="number"?e.code:undefined;console.error("Database health failure",{name,code,uriConfigured:Boolean(process.env.MONGODB_URI),databaseNameMatches:process.env.MONGODB_DB?.trim()==="ziprus_creative"});return Response.json({status:"unavailable"},{status:503,headers});}}

@@ -1,11 +1,14 @@
 "use server";
-import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { issueSession, SESSION_COOKIE, SESSION_SECONDS, validAdminToken } from "@/lib/cms-auth";
-export async function login(form:FormData){
- const value=form.get("token");
- if(typeof value!=="string"||!validAdminToken(value))redirect("/admin?error=1");
- (await cookies()).set(SESSION_COOKIE,issueSession(),{httpOnly:true,secure:process.env.NODE_ENV==="production",sameSite:"strict",path:"/",maxAge:SESSION_SECONDS});
- redirect("/admin");
-}
-export async function logout(){(await cookies()).delete(SESSION_COOKIE);redirect("/admin");}
+import { revalidatePath } from "next/cache";
+import { adminConfigured,authenticate,currentStaff,emailValue,endSession,ensureIndexes,hashPassword,ownerExists,staffCollection,staffRoles,startSession,throttle,validAdminToken,validPassword,type StaffRole } from "@/lib/cms-auth";
+const fail=(code:string):never=>redirect("/admin?error="+code);
+export async function bootstrap(form:FormData){const token=form.get("token"),email=emailValue(form.get("email")),password=form.get("password"),name=String(form.get("name")||"").trim();if(!adminConfigured()||typeof token!=="string"||!validAdminToken(token)||!email||!validPassword(password)||!name||name.length>100)fail("setup");
+ try{if(await ownerExists())fail("setup");await ensureIndexes();await (await staffCollection()).insertOne({_id:"owner",email:email!,name,role:"owner",passwordHash:await hashPassword(password as string),active:true,mustChange:false,version:1,createdAt:new Date()});}catch(error){if(error&&typeof error==="object"&&"digest" in error)throw error;fail("setup");}redirect("/admin?notice=created");}
+export async function login(form:FormData){const email=emailValue(form.get("email")),password=form.get("password");if(!email||typeof password!=="string"||password.length>128||!password)fail("login");try{const user=await authenticate(email!,password as string);if(!user)fail("login");await startSession(user!);}catch(error){if(error&&typeof error==="object"&&"digest" in error)throw error;fail("login");}redirect("/admin");}
+export async function logout(){try{await endSession();}catch{}redirect("/admin");}
+export async function createStaff(form:FormData){const actor=await currentStaff();if(!actor||actor.role!=="owner"||actor.mustChange)fail("forbidden");const email=emailValue(form.get("email")),password=form.get("password"),name=String(form.get("name")||"").trim(),role=String(form.get("role")||"");if(!email||!validPassword(password)||!name||name.length>100||!staffRoles.includes(role as typeof staffRoles[number]))fail("staff");
+ try{await (await staffCollection()).insertOne({_id:"staff:"+email,email:email!,name,role:role as StaffRole,passwordHash:await hashPassword(password as string),active:true,mustChange:true,version:1,createdAt:new Date()});}catch{fail("staff");}revalidatePath("/admin");redirect("/admin?section=staff&notice=created");}
+export async function setStaffStatus(form:FormData){const actor=await currentStaff();if(!actor||actor.role!=="owner"||actor.mustChange)fail("forbidden");const id=String(form.get("id")||""),active=form.get("active")==="true";if(!id.startsWith("staff:"))fail("staff");await (await staffCollection()).updateOne({_id:id,role:{$ne:"owner"}},{$set:{active},$inc:{version:1}});revalidatePath("/admin");redirect("/admin?section=staff");}
+export async function changePassword(form:FormData){const actor=await currentStaff();if(!actor)fail("forbidden");const current=form.get("current"),next=form.get("next");if(typeof current!=="string"||current.length>128||!validPassword(next)||current===next)fail("password");const verified=await authenticate(actor!.email,current as string);if(!verified||verified._id!==actor!._id)fail("password");await (await staffCollection()).updateOne({_id:actor!._id,version:actor!.version},{$set:{passwordHash:await hashPassword(next as string),mustChange:false},$inc:{version:1}});await endSession();redirect("/admin?notice=password");}
+export async function resetStaffPassword(form:FormData){const actor=await currentStaff();if(!actor||actor.role!=="owner"||actor.mustChange)fail("forbidden");const id=String(form.get("id")||""),password=form.get("password");if(!id.startsWith("staff:")||!validPassword(password))fail("staff");await (await staffCollection()).updateOne({_id:id,role:{$ne:"owner"}},{$set:{passwordHash:await hashPassword(password as string),mustChange:true},$inc:{version:1}});revalidatePath("/admin");redirect("/admin?section=staff&notice=reset");}
