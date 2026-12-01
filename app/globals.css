@@ -308,3 +308,15 @@ body:has(.welcome) .basket-count{width:28px;height:28px;top:-13px;right:-14px;fo
 .package-detail .welcome-button{min-width:0;white-space:normal}
 @media(max-width:900px){.shop-featured-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:600px){.package-detail{grid-template-columns:1fr;gap:20px}.featured-package-card .shop-card-body{padding:12px}.featured-package-card h3{font-size:15px}.package-view-button{font-size:12px;padding:7px 10px}.featured-package-card .shop-price{font-size:20px}}
+
+/* Two-tone shop route icons and compact cards, based on the approved mockup. */
+.shop-route-grid article{position:relative;isolation:isolate;overflow:hidden;display:grid;grid-template-columns:90px minmax(0,1fr) auto;gap:18px;align-items:center;padding:16px 22px}
+.shop-route-grid article::before{content:"";position:absolute;z-index:-1;pointer-events:none;width:105px;height:48px;opacity:.7}
+.shop-route-grid article:first-child::before{left:-17px;bottom:-20px;background:linear-gradient(35deg,#ef0078,#fbc3de);border-radius:0 100% 0 0}
+.shop-route-grid article:nth-child(2)::before{right:-22px;top:-25px;background:linear-gradient(155deg,#ffe050,#fff5cd);border-radius:0 0 0 100%}
+.shop-route-grid .shop-route-icon{display:flex;align-items:center;justify-content:center;width:90px;height:58px;padding:0 15px 0 0;border-right:1px solid #d3dbe5;line-height:1}
+.shop-route-grid .shop-route-icon svg{display:block;width:72px;height:65px;flex:none}
+.shop-route-grid h2{font-size:clamp(18px,1.65vw,23px)}
+.shop-route-grid .shop-pill{min-height:36px;padding:8px 16px}
+@media(max-width:1050px) and (min-width:721px){.shop-route-grid article{grid-template-columns:65px minmax(0,1fr);gap:9px 12px;padding:14px}.shop-route-grid .shop-route-icon{width:65px;padding-right:8px;grid-row:span 2}.shop-route-grid .shop-route-icon svg{width:54px;height:50px}.shop-route-grid .shop-pill{grid-column:2;justify-self:start}}
+@media(max-width:720px){.shop-route-grid article{grid-template-columns:60px minmax(0,1fr);gap:8px 12px;padding:14px 16px}.shop-route-grid .shop-route-icon{width:60px;height:52px;padding-right:8px;grid-row:span 2;align-self:center}.shop-route-grid .shop-route-icon svg{width:50px;height:48px}.shop-route-grid h2{font-size:19px}.shop-route-grid p{font-size:13px}.shop-route-grid .shop-pill{grid-column:2;justify-self:start;min-height:40px;margin-top:3px}.shop-route-grid article::before{opacity:.4}}
