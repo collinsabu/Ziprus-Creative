@@ -1,4 +1,6 @@
 import { randomUUID } from "node:crypto";
+import { offersCollection } from "@/lib/shop-catalogue";
+import { revalidatePath } from "next/cache";
 import { v2 as cloudinary } from "cloudinary";
 import { isAdmin } from "@/lib/cms-auth";
 import { cloudName, isMediaSlot, mediaConfigured, mediaSlots } from "@/lib/brand-media";
@@ -18,6 +20,14 @@ export async function POST(request:Request){
  let stage="form";
  try{
   const form=await request.formData();const slot=form.get("slot");const file=form.get("file");
+  const offerId=form.get("offerId");
+  let targetOffer:null|{_id:string;name:string;imageAlt:string}=null;
+  if(offerId!==null){
+   if(slot!=="catalogue"||typeof offerId!=="string"||offerId.length>80||!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(offerId))return fail("Invalid package reference.",400,"offer");
+   const existing=await (await offersCollection()).findOne({_id:offerId,kind:"package"},{projection:{_id:1,name:1,imageAlt:1}});
+   if(!existing)return fail("Save the package before uploading its image.",404,"offer");
+   targetOffer=existing;
+  }
   if((slot!=="catalogue"&&!isMediaSlot(slot))||!(file instanceof File)||file.size===0||file.size>3*1024*1024)return fail("Select a JPG, PNG or WebP image up to 3 MB.",400,"file");
   const buffer=Buffer.from(await file.arrayBuffer());
   const jpg=buffer.length>3&&buffer[0]===255&&buffer[1]===216&&buffer[2]===255;
@@ -28,14 +38,21 @@ export async function POST(request:Request){
   cloudinary.config({cloud_name:cloudName()!,api_key:process.env.CLOUDINARY_API_KEY?.trim(),api_secret:process.env.CLOUDINARY_API_SECRET?.trim(),secure:true});
   const mime=jpg?"image/jpeg":png?"image/png":"image/webp";
   const uploaded=await cloudinary.uploader.upload("data:"+mime+";base64,"+buffer.toString("base64"),{public_id:slot==="catalogue"?"ziprus-creative/catalogue/"+randomUUID():mediaSlots[slot].id,resource_type:"image",type:"upload",format:"webp",allowed_formats:["jpg","jpeg","png","webp"],overwrite:slot!=="catalogue",invalidate:slot!=="catalogue"});
-  console.info("Public marketing media uploaded",{slot});
-  return Response.json({url:uploaded.secure_url},{headers});
+  if(targetOffer){
+   stage="database";
+   const result=await (await offersCollection()).updateOne({_id:targetOffer._id,kind:"package"},{$set:{imageUrl:uploaded.secure_url,imageAlt:targetOffer.imageAlt||targetOffer.name+" by Ziprus Creative",updatedAt:new Date()}});
+   if(!result.matchedCount)return fail("Image uploaded, but the package no longer exists.",409,"offer");
+   revalidatePath("/shop");revalidatePath("/shop/packages");revalidatePath("/shop/packages/"+targetOffer._id);revalidatePath("/shop/[slug]","page");revalidatePath("/admin");
+  }
+  console.info("Public marketing media uploaded",{slot,packageImageSaved:!!targetOffer});
+  return Response.json({url:uploaded.secure_url,saved:!!targetOffer},{headers});
  }catch(error){
   const e=error as {http_code?:number;error?:{http_code?:number};code?:string};
   const raw=e?.http_code??e?.error?.http_code;
   const status=typeof raw==="number"&&raw>=400&&raw<=599?raw:undefined;
   const code=typeof e?.code==="string"&&["ENOTFOUND","ETIMEDOUT","ECONNRESET","ECONNREFUSED","EAI_AGAIN"].includes(e.code)?e.code:undefined;
   console.error("Media upload failed",{stage,providerStatus:status,networkCode:code});
+  if(stage==="database")return Response.json({error:"The image reached Cloudinary but could not be saved to the package. Try again."},{status:503,headers});
   if(stage==="form")return Response.json({error:"The image request could not be read. Select the file again."},{status:400,headers});
   const message=status===401||status===403?"Cloudinary rejected the credentials or API key permissions. Check the configured API key and secret.":status===400?"Cloudinary rejected the image or upload settings (400).":status===429||status===420?"Cloudinary is limiting requests. Check your usage allowance.":code?"Cloudinary connection failed ("+code+"). Try again.":"Cloudinary upload failed"+(status?" ("+status+")":"")+". The administrator can check the runtime logs.";
   return Response.json({error:message},{status:502,headers});
