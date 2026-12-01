@@ -2,6 +2,7 @@ import "server-only";
 export const mediaSlots = {
  logo: {id:"ziprus-creative/homepage/logo",label:"Official company logo",description:"Use the approved wide logo, preferably on white or transparent background.",width:1000},
  shop: {id:"ziprus-creative/homepage/shop",label:"Shop Products image",description:"Branded shirt, mug and cap from the approved welcome mockup.",width:1000},
+ idea: {id:"ziprus-creative/website/submit-idea",label:"Submit Your Idea artwork",description:"Gift box, mug, bottle and notebook from the approved enquiry page.",width:1000},
  solutions: {id:"ziprus-creative/homepage/solutions",label:"Business Solutions image",description:"Laptop and smartphone from the approved welcome mockup.",width:1000}
 } as const;
 export type MediaSlot = keyof typeof mediaSlots;
