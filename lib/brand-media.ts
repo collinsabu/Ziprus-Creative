@@ -3,6 +3,7 @@ export const mediaSlots = {
  logo: {id:"ziprus-creative/homepage/logo",label:"Official company logo",description:"Use the approved wide logo, preferably on white or transparent background.",width:1600},
  logoDark: {id:"ziprus-creative/website/logo-dark",label:"Official logo for navy menus",description:"Upload the approved full-colour logo with white lettering and transparent background, suitable for a navy menu.",width:1400},
  shop: {id:"ziprus-creative/homepage/shop",label:"Shop Products image",description:"Branded shirt, mug and cap from the approved welcome mockup.",width:1000},
+ confirmation: {id:"ziprus-creative/website/order-confirmation",label:"Order Confirmation artwork",description:"High-resolution branded shopping bag and ceramic mug artwork for the order received page. Use original artwork at least 1200 pixels wide.",width:1600},
  idea: {id:"ziprus-creative/website/submit-idea",label:"Submit Your Idea artwork",description:"Gift box, mug, bottle and notebook from the approved enquiry page.",width:1000},
  solutions: {id:"ziprus-creative/homepage/solutions",label:"Business Solutions image",description:"Laptop and smartphone from the approved welcome mockup.",width:1000}
 } as const;
