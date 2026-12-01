@@ -1,0 +1,33 @@
+"use server";
+import { redirect } from "next/navigation";
+import { revalidatePath } from "next/cache";
+import { currentStaff, canManageMedia } from "@/lib/cms-auth";
+import { categoriesCollection, offersCollection, settingsCollection, getCategories, safeMedia, type Offer } from "@/lib/shop-catalogue";
+const back=(notice:string)=>redirect("/admin?section=catalogue&"+notice);
+async function authorised(){if(!canManageMedia(await currentStaff()))redirect("/admin?error=forbidden");}
+const str=(f:FormData,k:string)=>String(f.get(k)||"").trim();
+const validSlug=(s:string)=>/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(s)&&s.length<=80;
+const validText=(s:string,max:number)=>s.length>0&&s.length<=max;
+function refresh(){revalidatePath("/shop");revalidatePath("/shop/[slug]","page");revalidatePath("/admin");}
+export async function saveShopSettings(f:FormData){
+ await authorised();
+ const title=str(f,"title"),subtitle=str(f,"subtitle"),seoTitle=str(f,"seoTitle"),seoDescription=str(f,"seoDescription"),heroImage=str(f,"heroImage"),heroAlt=str(f,"heroAlt");
+ if(!validText(title,100)||!validText(subtitle,300)||!validText(seoTitle,100)||!validText(seoDescription,300)||!safeMedia(heroImage)||(heroImage&&!validText(heroAlt,180)))return back("error=catalogue");
+ try{await (await settingsCollection()).updateOne({_id:"shop"},{$set:{title,subtitle,seoTitle,seoDescription,heroImage,heroAlt,updatedAt:new Date()}},{upsert:true});}catch{return back("error=catalogue");}
+ refresh();back("notice=saved");
+}
+export async function saveCategory(f:FormData){
+ await authorised();
+ const _id=str(f,"slug"),name=str(f,"name"),summary=str(f,"summary"),examples=str(f,"examples").split("\n").map(s=>s.trim()).filter(Boolean),imageUrl=str(f,"imageUrl"),imageAlt=str(f,"imageAlt"),seoTitle=str(f,"seoTitle"),seoDescription=str(f,"seoDescription"),sort=Number(str(f,"sort")),published=str(f,"published")==="on";
+ if(!validSlug(_id)||!validText(name,100)||!validText(summary,300)||examples.length>12||examples.some(s=>s.length>100)||!safeMedia(imageUrl)||(imageUrl&&!validText(imageAlt,180))||!validText(seoTitle,100)||!validText(seoDescription,300)||!Number.isInteger(sort)||sort<0||sort>10000)return back("error=catalogue");
+ try{const collection=await categoriesCollection();const existing=await getCategories(true);if(str(f,"mode")==="new"&&existing.some(c=>c._id===_id))return back("error=duplicate");await collection.updateOne({_id},{$set:{name,summary,examples,imageUrl,imageAlt,seoTitle,seoDescription,sort,published,updatedAt:new Date()}},{upsert:true});}catch(error){if(error&&typeof error==="object"&&"digest" in error)throw error;return back("error=catalogue");}
+ refresh();back("notice=saved");
+}
+export async function saveOffer(f:FormData){
+ await authorised();
+ const _id=str(f,"slug"),category=str(f,"category"),name=str(f,"name"),description=str(f,"description"),kind=str(f,"kind"),pricing=str(f,"pricing"),rawPrice=str(f,"price"),imageUrl=str(f,"imageUrl"),imageAlt=str(f,"imageAlt"),published=str(f,"published")==="on";
+ const pricePence=pricing==="quote"?null:/^\d{1,6}(?:\.\d{1,2})?$/.test(rawPrice)?Math.round(Number(rawPrice)*100):null;
+ if(!validSlug(_id)||!validSlug(category)||!validText(name,100)||!validText(description,500)||!["product","package"].includes(kind)||!["quote","fixed","from"].includes(pricing)||(pricing!=="quote"&&(pricePence===null||pricePence<=0))||!safeMedia(imageUrl)||(imageUrl&&!validText(imageAlt,180)))return back("error=catalogue");
+ try{if(!(await getCategories(true)).some(c=>c._id===category))return back("error=catalogue");const c=await offersCollection();const values={category,name,description,kind:kind as Offer["kind"],pricing:pricing as Offer["pricing"],pricePence,imageUrl,imageAlt,published,updatedAt:new Date()};if(str(f,"mode")==="new")await c.insertOne({_id,...values});else await c.updateOne({_id},{$set:values});}catch(error){if(error&&typeof error==="object"&&"digest" in error)throw error;return back("error=catalogue");}
+ refresh();back("notice=saved");
+}
