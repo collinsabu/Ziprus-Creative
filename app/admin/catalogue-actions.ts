@@ -9,7 +9,7 @@ async function authorised(){if(!canManageMedia(await currentStaff()))redirect("/
 const str=(f:FormData,k:string)=>String(f.get(k)||"").trim();
 const validSlug=(s:string)=>/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(s)&&s.length<=80;
 const validText=(s:string,max:number)=>s.length>0&&s.length<=max;
-function refresh(){revalidatePath("/shop");revalidatePath("/shop/[slug]","page");revalidatePath("/shop/packages");revalidatePath("/shop/packages/[slug]","page");revalidatePath("/admin");}
+function refresh(){revalidatePath("/shop");revalidatePath("/shop/[slug]","page");revalidatePath("/shop/packages");revalidatePath("/shop/packages/[slug]","page");revalidatePath("/shop/products/[slug]","page");revalidatePath("/admin");}
 export async function saveShopSettings(f:FormData){
  await authorised();
  const title=str(f,"title"),subtitle=str(f,"subtitle"),seoTitle=str(f,"seoTitle"),seoDescription=str(f,"seoDescription"),heroImage=str(f,"heroImage"),heroAlt=str(f,"heroAlt");
@@ -31,9 +31,12 @@ export async function saveOffer(f:FormData){
  const productType=str(f,"productType"),attributes:Record<string,string>={},flags=flagNames.filter((_,i)=>str(f,"flag"+i)==="on");
  attributeNames.forEach((key,i)=>{const value=str(f,"attribute"+i);if(value)attributes[key]=value;});
  if(productType.length>80||Object.values(attributes).some(v=>v.length>120))return back("error=catalogue");
+ const details=str(f,"details"),includes=str(f,"includes").split("\n").map(v=>v.trim()).filter(Boolean),minQuantity=Number(str(f,"minQuantity")||1),quantityStep=Number(str(f,"quantityStep")||1);
+ const gallery=[1,2,3].map(i=>({url:str(f,"gallery"+i),alt:str(f,"galleryAlt"+i)||name})).filter(v=>v.url);
+ if(details.length>3000||includes.length>20||includes.some(v=>v.length>180)||!Number.isInteger(minQuantity)||minQuantity<1||minQuantity>10000||!Number.isInteger(quantityStep)||quantityStep<1||quantityStep>10000||gallery.some(v=>!safeMedia(v.url)||v.alt.length>180))return back("error=catalogue");
  const featured=kind==="package"&&str(f,"featured")==="on",featuredSort=Number(str(f,"featuredSort")||100),seoTitle=str(f,"seoTitle")||name+" | Ziprus Creative",seoDescription=str(f,"seoDescription")||description.slice(0,300);
  const pricePence=pricing==="quote"?null:/^\d{1,6}(?:\.\d{1,2})?$/.test(rawPrice)?Math.round(Number(rawPrice)*100):null;
  if(!Number.isInteger(featuredSort)||featuredSort<0||featuredSort>10000||!validText(seoTitle,150)||!validText(seoDescription,300)||!validSlug(_id)||!validSlug(category)||!validText(name,100)||!validText(description,500)||!["product","package"].includes(kind)||!["quote","fixed","from"].includes(pricing)||(pricing!=="quote"&&(pricePence===null||pricePence<=0))||!safeMedia(imageUrl)||(imageUrl&&!validText(imageAlt,180)))return back("error=catalogue");
- try{if(!(await getCategories(true)).some(c=>c._id===category))return back("error=catalogue");const c=await offersCollection();const values={category,name,description,kind:kind as Offer["kind"],pricing:pricing as Offer["pricing"],pricePence,imageUrl,imageAlt,published,featured,featuredSort,seoTitle,seoDescription,productType,attributes,flags,updatedAt:new Date()};if(str(f,"mode")==="new")await c.insertOne({_id,...values});else await c.updateOne({_id},{$set:values},{upsert:starterPackages.some(o=>o._id===_id)});}catch(error){if(error&&typeof error==="object"&&"digest" in error)throw error;return back("error=catalogue");}
+ try{if(!(await getCategories(true)).some(c=>c._id===category))return back("error=catalogue");const c=await offersCollection();const values={category,name,description,kind:kind as Offer["kind"],pricing:pricing as Offer["pricing"],pricePence,imageUrl,imageAlt,published,featured,featuredSort,seoTitle,seoDescription,productType,attributes,flags,details,includes,minQuantity,quantityStep,gallery,updatedAt:new Date()};if(str(f,"mode")==="new")await c.insertOne({_id,...values});else await c.updateOne({_id},{$set:values},{upsert:starterPackages.some(o=>o._id===_id)});}catch(error){if(error&&typeof error==="object"&&"digest" in error)throw error;return back("error=catalogue");}
  refresh();back("notice=saved");
 }
