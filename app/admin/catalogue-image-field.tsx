@@ -14,7 +14,7 @@ export function CatalogueImageField({name="imageUrl",initial="",label="Cloudinar
    const response=await fetch("/api/admin/media",{method:"POST",body});
    const data=await response.json();
    if(!response.ok||typeof data.url!=="string")throw new Error(data.error||"Image upload failed.");
-   setUrl(data.url);setStatus(data.saved?"Package image saved successfully. Refresh the shop to see the change.":"Image uploaded. Complete the alt text and save this form to publish the change.");
+   setUrl(data.url);const w=Number(data.width),h=Number(data.height),minimum=name==="bannerImage"||name==="heroImage"?1200:800;const quality=w&&h?" "+w+" × "+h+" pixels."+(w<minimum?" Low resolution: use artwork at least "+minimum+" pixels wide for a sharper result.":""):"";setStatus((data.saved?"Package image saved successfully. Refresh the shop to see the change.":"Image uploaded. Complete the alt text and save this form to publish the change.")+quality);
   }catch(e){setStatus(e instanceof Error?e.message:"Image upload failed.");}
   finally{setBusy(false);}
  }
