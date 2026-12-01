@@ -1,10 +1,16 @@
 import {randomBytes,createHash} from "node:crypto";
+import {NextResponse} from "next/server";
 import {orderRequests,type OrderRequest} from "@/lib/order-requests";
 import {getCategories,offersCollection} from "@/lib/shop-catalogue";
 import {getDatabase} from "@/lib/mongodb";
 export const runtime="nodejs";
 const headers={"Cache-Control":"no-store"};
 const fail=(error:string,status=400)=>Response.json({error},{status,headers});
+function receipt(id:string,reference:string,status=200){
+ const response=NextResponse.json({reference},{status,headers});
+ response.cookies.set("zc_order_receipt",id+"."+reference,{httpOnly:true,secure:process.env.NODE_ENV==="production",sameSite:"lax",path:"/shop/order-confirmation",maxAge:86400});
+ return response;
+}
 const str=(v:unknown)=>typeof v==="string"?v.trim():"";
 export async function POST(req:Request){
  if(req.headers.get("origin")!==new URL(req.url).origin||!req.headers.get("content-type")?.startsWith("application/json"))return fail("Invalid request.",403);
@@ -13,10 +19,10 @@ export async function POST(req:Request){
  const raw=await req.text();if(raw.length>30000)return fail("Request is too large.",413);
  const body=JSON.parse(raw);if(!body||typeof body!=="object"||body.website)return fail("Invalid request.");
  const id=str(body.requestId),name=str(body.name),email=str(body.email).toLowerCase(),phone=str(body.phone),organisation=str(body.organisation),instructions=str(body.instructions);
- if(!/^[a-f0-9-]{36}$/i.test(id)||!name||name.length>100||email.length>254||!/^\S+@[^\s@]+\.[^\s@]+$/.test(email)||!/^\+?[0-9 ()-]{7,24}$/.test(phone)||organisation.length>150||instructions.length>2000||!Array.isArray(body.items)||body.items.length<1||body.items.length>40)return fail("Check your details and order selections.");
+ if(!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(id)||!name||name.length>100||email.length>254||!/^\S+@[^\s@]+\.[^\s@]+$/.test(email)||!/^\+?[0-9 ()-]{7,24}$/.test(phone)||organisation.length>150||instructions.length>2000||!Array.isArray(body.items)||body.items.length<1||body.items.length>40)return fail("Check your details and order selections.");
  const collection=await orderRequests();
  const old=await collection.findOne({_id:id,"customer.email":email},{projection:{reference:1}});
- if(old)return Response.json({reference:old.reference},{headers});
+ if(old)return receipt(id,old.reference);
  const now=Date.now(),bucket=Math.floor(now/3600000),ip=req.headers.get("x-vercel-forwarded-for")||"unknown";
  const attempts=(await getDatabase()).collection<{_id:string;count:number;expiresAt:Date}>("order_request_limits");
  await attempts.createIndex({expiresAt:1},{expireAfterSeconds:0});
@@ -27,9 +33,9 @@ export async function POST(req:Request){
  const items:OrderRequest["items"]=[];
  for(const l of body.items){const o=offers.find(v=>v._id===l.id);if(!o)return fail("An item is no longer available. Refresh your basket.",409);const q=l.quantity,printType=str(l.printType),colour=str(l.colour),design=str(l.design);
  if(!Number.isInteger(q)||q<(o.minQuantity||1)||q>10000||(q-(o.minQuantity||1))%(o.quantityStep||1)!==0||!["ready","help","discuss"].includes(design)||(printType&&!o.printTypes?.includes(printType))||(colour&&!o.colours?.some(v=>v.name===colour))||(o.printTypes?.length&&!printType)||(o.colours?.length&&!colour))return fail("Review the quantity or customisation for "+o.name+".",409);
- items.push({id:o._id,name:o.name,quantity:q,design,printType,colour,pricePence:o.pricePence,pricing:o.pricing});}
+ items.push({id:o._id,name:o.name,description:o.description,imageUrl:o.imageUrl,quantity:q,design,printType,colour,pricePence:o.pricePence,pricing:o.pricing});}
  const reference="ZC-"+randomBytes(6).toString("hex").toUpperCase();
- try{await collection.insertOne({_id:id,reference,createdAt:new Date(),status:"new",customer:{name,email,phone,organisation},instructions,items});}catch(e){const previous=await collection.findOne({_id:id,"customer.email":email},{projection:{reference:1}});if(previous)return Response.json({reference:previous.reference},{headers});throw e;}
- return Response.json({reference},{status:201,headers});
+ try{await collection.insertOne({_id:id,reference,createdAt:new Date(),status:"new",customer:{name,email,phone,organisation},instructions,items});}catch(e){const previous=await collection.findOne({_id:id,"customer.email":email},{projection:{reference:1}});if(previous)return receipt(id,previous.reference);throw e;}
+ return receipt(id,reference,201);
  }catch{console.error("Order request could not be saved");return fail("Could not submit your request. Please try again.",503);}
 }
