@@ -1,4 +1,5 @@
 "use server";
+import { attributeNames,flagNames } from "@/lib/category-layout";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { currentStaff, canManageMedia } from "@/lib/cms-auth";
@@ -19,16 +20,19 @@ export async function saveShopSettings(f:FormData){
 export async function saveCategory(f:FormData){
  await authorised();
  const _id=str(f,"slug"),name=str(f,"name"),summary=str(f,"summary"),examples=str(f,"examples").split("\n").map(s=>s.trim()).filter(Boolean),imageUrl=str(f,"imageUrl"),imageAlt=str(f,"imageAlt"),seoTitle=str(f,"seoTitle"),seoDescription=str(f,"seoDescription"),sort=Number(str(f,"sort")),published=str(f,"published")==="on";
- if(!validSlug(_id)||!validText(name,100)||!validText(summary,300)||examples.length>12||examples.some(s=>s.length>100)||!safeMedia(imageUrl)||(imageUrl&&!validText(imageAlt,180))||!validText(seoTitle,100)||!validText(seoDescription,300)||!Number.isInteger(sort)||sort<0||sort>10000)return back("error=catalogue");
- try{const collection=await categoriesCollection();const existing=await getCategories(true);if(str(f,"mode")==="new"&&existing.some(c=>c._id===_id))return back("error=duplicate");await collection.updateOne({_id},{$set:{name,summary,examples,imageUrl,imageAlt,seoTitle,seoDescription,sort,published,updatedAt:new Date()}},{upsert:true});}catch(error){if(error&&typeof error==="object"&&"digest" in error)throw error;return back("error=catalogue");}
+ const bannerImage=str(f,"bannerImage"),bannerAlt=str(f,"bannerAlt")||name+" by Ziprus Creative";
+ if(!safeMedia(bannerImage)||bannerAlt.length>180||!validSlug(_id)||!validText(name,100)||!validText(summary,300)||examples.length>12||examples.some(s=>s.length>100)||!safeMedia(imageUrl)||(imageUrl&&!validText(imageAlt,180))||!validText(seoTitle,100)||!validText(seoDescription,300)||!Number.isInteger(sort)||sort<0||sort>10000)return back("error=catalogue");
+ try{const collection=await categoriesCollection();const existing=await getCategories(true);if(str(f,"mode")==="new"&&existing.some(c=>c._id===_id))return back("error=duplicate");await collection.updateOne({_id},{$set:{name,summary,examples,imageUrl,imageAlt,bannerImage,bannerAlt,seoTitle,seoDescription,sort,published,updatedAt:new Date()}},{upsert:true});}catch(error){if(error&&typeof error==="object"&&"digest" in error)throw error;return back("error=catalogue");}
  refresh();back("notice=saved");
 }
 export async function saveOffer(f:FormData){
  await authorised();
  const _id=str(f,"slug"),category=str(f,"category"),name=str(f,"name"),description=str(f,"description"),kind=str(f,"kind"),pricing=str(f,"pricing"),rawPrice=str(f,"price"),imageUrl=str(f,"imageUrl"),imageAlt=str(f,"imageAlt"),published=str(f,"published")==="on";
+ const productType=str(f,"productType"),attributes=Object.fromEntries(attributeNames.map((key,i)=>[key,str(f,"attribute"+i)]).filter(([,v])=>v)),flags=flagNames.filter((_,i)=>str(f,"flag"+i)==="on");
+ if(productType.length>80||Object.values(attributes).some(v=>v.length>120))return back("error=catalogue");
  const featured=kind==="package"&&str(f,"featured")==="on",featuredSort=Number(str(f,"featuredSort")||100),seoTitle=str(f,"seoTitle")||name+" | Ziprus Creative",seoDescription=str(f,"seoDescription")||description.slice(0,300);
  const pricePence=pricing==="quote"?null:/^\d{1,6}(?:\.\d{1,2})?$/.test(rawPrice)?Math.round(Number(rawPrice)*100):null;
  if(!Number.isInteger(featuredSort)||featuredSort<0||featuredSort>10000||!validText(seoTitle,150)||!validText(seoDescription,300)||!validSlug(_id)||!validSlug(category)||!validText(name,100)||!validText(description,500)||!["product","package"].includes(kind)||!["quote","fixed","from"].includes(pricing)||(pricing!=="quote"&&(pricePence===null||pricePence<=0))||!safeMedia(imageUrl)||(imageUrl&&!validText(imageAlt,180)))return back("error=catalogue");
- try{if(!(await getCategories(true)).some(c=>c._id===category))return back("error=catalogue");const c=await offersCollection();const values={category,name,description,kind:kind as Offer["kind"],pricing:pricing as Offer["pricing"],pricePence,imageUrl,imageAlt,published,featured,featuredSort,seoTitle,seoDescription,updatedAt:new Date()};if(str(f,"mode")==="new")await c.insertOne({_id,...values});else await c.updateOne({_id},{$set:values},{upsert:starterPackages.some(o=>o._id===_id)});}catch(error){if(error&&typeof error==="object"&&"digest" in error)throw error;return back("error=catalogue");}
+ try{if(!(await getCategories(true)).some(c=>c._id===category))return back("error=catalogue");const c=await offersCollection();const values={category,name,description,kind:kind as Offer["kind"],pricing:pricing as Offer["pricing"],pricePence,imageUrl,imageAlt,published,featured,featuredSort,seoTitle,seoDescription,productType,attributes,flags,updatedAt:new Date()};if(str(f,"mode")==="new")await c.insertOne({_id,...values});else await c.updateOne({_id},{$set:values},{upsert:starterPackages.some(o=>o._id===_id)});}catch(error){if(error&&typeof error==="object"&&"digest" in error)throw error;return back("error=catalogue");}
  refresh();back("notice=saved");
 }
