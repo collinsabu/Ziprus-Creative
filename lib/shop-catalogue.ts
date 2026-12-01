@@ -2,7 +2,7 @@ import "server-only";
 import { getDatabase } from "@/lib/mongodb";
 
 export type Category = {_id:string; name:string; summary:string; examples:string[]; imageUrl:string; imageAlt:string; seoTitle:string; seoDescription:string; sort:number; published:boolean; updatedAt?:Date};
-export type Offer = {_id:string; category:string; name:string; description:string; kind:"product"|"package"; pricing:"quote"|"fixed"|"from"; pricePence:number|null; imageUrl:string; imageAlt:string; published:boolean; updatedAt?:Date};
+export type Offer = {_id:string; category:string; name:string; description:string; kind:"product"|"package"; pricing:"quote"|"fixed"|"from"; pricePence:number|null; imageUrl:string; imageAlt:string; published:boolean; featured?:boolean; featuredSort?:number; seoTitle?:string; seoDescription?:string; updatedAt?:Date};
 export type ShopSettings = {_id:"shop"; title:string; subtitle:string; seoTitle:string; seoDescription:string; heroImage:string; heroAlt:string; updatedAt?:Date};
 const make=(slug:string,name:string,summary:string,examples:string[],sort:number):Category=>({_id:slug,name,summary,examples,imageUrl:"",imageAlt:"",seoTitle:name+" | Ziprus Creative",seoDescription:summary,sort,published:true});
 export const defaultCategories:Category[]=[
@@ -47,3 +47,28 @@ export function safeMedia(value:string){
 export const printingSlugs=["printing","flyers-brochures","banners-signage","business-cards","stickers-labels"];
 export const popularSlugs=["personalised-gifts","clothing-sportswear","corporate-merchandise","event-packages","packaging"];
 export const giftSlugs=["ceramic-mugs","water-bottles","notebooks","corporate-gift-sets","keyrings","travel-mugs"];
+
+const sample=(id:string,category:string,name:string,description:string,pricePence:number,featuredSort:number,pricing:Offer["pricing"]="fixed"):Offer=>({_id:id,category,name,description,kind:"package",pricing,pricePence,imageUrl:"",imageAlt:"",published:false,featured:true,featuredSort,seoTitle:name+" | Ziprus Creative",seoDescription:description});
+export const starterPackages:Offer[]=[
+ sample("20-branded-ceramic-mugs","ceramic-mugs","20 Branded Ceramic Mugs","Custom print · Design included",20000,10),
+ sample("500-business-cards","business-cards","500 Business Cards","Full-colour, premium finish",4500,20),
+ sample("10-branded-polo-shirts","clothing-sportswear","10 Branded Polo Shirts","Embroidered or printed · Design included",15000,30),
+ sample("pull-up-banner","banners-signage","Pull-Up Banner (1–2 units)","High-quality, full-colour print",8500,40,"from")
+];
+export function sortFeatured(offers:Offer[]){return [...offers].sort((a,b)=>(a.featuredSort??100)-(b.featuredSort??100)||a.name.localeCompare(b.name));}
+export async function getAdminOffers(){
+ const records=await getOffers(undefined,true);
+ const saved=new Set(records.map(o=>o._id));
+ return [...records,...starterPackages.filter(o=>!saved.has(o._id))];
+}
+export async function getPublishedPackages(featuredOnly=false){
+ const categories=await getCategories();
+ const ids=categories.map(c=>c._id);
+ const filter={kind:"package" as const,published:true,category:{$in:ids},...(featuredOnly?{featured:true}:{})};
+ return sortFeatured(await (await offersCollection()).find(filter).limit(200).toArray());
+}
+export async function getPublishedPackage(slug:string){
+ const o=await (await offersCollection()).findOne({_id:slug,kind:"package",published:true});
+ if(!o||!(await getCategories()).some(c=>c._id===o.category))return null;
+ return o;
+}
