@@ -1,8 +1,8 @@
 import "server-only";
 import { getDatabase } from "@/lib/mongodb";
 
-export type Category = {_id:string; name:string; summary:string; examples:string[]; imageUrl:string; imageAlt:string; seoTitle:string; seoDescription:string; sort:number; published:boolean; updatedAt?:Date};
-export type Offer = {_id:string; category:string; name:string; description:string; kind:"product"|"package"; pricing:"quote"|"fixed"|"from"; pricePence:number|null; imageUrl:string; imageAlt:string; published:boolean; featured?:boolean; featuredSort?:number; seoTitle?:string; seoDescription?:string; updatedAt?:Date};
+export type Category = {_id:string; name:string; summary:string; examples:string[]; imageUrl:string; imageAlt:string; seoTitle:string; seoDescription:string; sort:number; published:boolean; bannerImage?:string; bannerAlt?:string; updatedAt?:Date};
+export type Offer = {_id:string; category:string; name:string; description:string; kind:"product"|"package"; pricing:"quote"|"fixed"|"from"; pricePence:number|null; imageUrl:string; imageAlt:string; published:boolean; productType?:string; attributes?:Record<string,string>; flags?:string[]; featured?:boolean; featuredSort?:number; seoTitle?:string; seoDescription?:string; updatedAt?:Date};
 export type ShopSettings = {_id:"shop"; title:string; subtitle:string; seoTitle:string; seoDescription:string; heroImage:string; heroAlt:string; updatedAt?:Date};
 const make=(slug:string,name:string,summary:string,examples:string[],sort:number):Category=>({_id:slug,name,summary,examples,imageUrl:"",imageAlt:"",seoTitle:name+" | Ziprus Creative",seoDescription:summary,sort,published:true});
 export const defaultCategories:Category[]=[
