@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { v2 as cloudinary } from "cloudinary";
 import { isAdmin } from "@/lib/cms-auth";
 import { cloudName, isMediaSlot, mediaConfigured, mediaSlots } from "@/lib/brand-media";
@@ -17,7 +18,7 @@ export async function POST(request:Request){
  let stage="form";
  try{
   const form=await request.formData();const slot=form.get("slot");const file=form.get("file");
-  if(!isMediaSlot(slot)||!(file instanceof File)||file.size===0||file.size>3*1024*1024)return fail("Select a JPG, PNG or WebP image up to 3 MB.",400,"file");
+  if((slot!=="catalogue"&&!isMediaSlot(slot))||!(file instanceof File)||file.size===0||file.size>3*1024*1024)return fail("Select a JPG, PNG or WebP image up to 3 MB.",400,"file");
   const buffer=Buffer.from(await file.arrayBuffer());
   const jpg=buffer.length>3&&buffer[0]===255&&buffer[1]===216&&buffer[2]===255;
   const png=buffer.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10]));
@@ -26,8 +27,8 @@ export async function POST(request:Request){
   stage="cloudinary";
   cloudinary.config({cloud_name:cloudName()!,api_key:process.env.CLOUDINARY_API_KEY?.trim(),api_secret:process.env.CLOUDINARY_API_SECRET?.trim(),secure:true});
   const mime=jpg?"image/jpeg":png?"image/png":"image/webp";
-  const uploaded=await cloudinary.uploader.upload("data:"+mime+";base64,"+buffer.toString("base64"),{public_id:mediaSlots[slot].id,resource_type:"image",type:"upload",format:"webp",allowed_formats:["jpg","jpeg","png","webp"],overwrite:true,invalidate:true});
-  console.info("Homepage media uploaded",{slot});
+  const uploaded=await cloudinary.uploader.upload("data:"+mime+";base64,"+buffer.toString("base64"),{public_id:slot==="catalogue"?"ziprus-creative/catalogue/"+randomUUID():mediaSlots[slot].id,resource_type:"image",type:"upload",format:"webp",allowed_formats:["jpg","jpeg","png","webp"],overwrite:slot!=="catalogue",invalidate:slot!=="catalogue"});
+  console.info("Public marketing media uploaded",{slot});
   return Response.json({url:uploaded.secure_url},{headers});
  }catch(error){
   const e=error as {http_code?:number;error?:{http_code?:number};code?:string};
