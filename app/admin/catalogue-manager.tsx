@@ -1,5 +1,6 @@
 import { getCategories,getOffers,getShop,type Category,type Offer } from "@/lib/shop-catalogue";
 import { saveCategory,saveOffer,saveShopSettings } from "./catalogue-actions";
+import { CatalogueImageField } from "./catalogue-image-field";
 
 function CategoryForm({item}:{item?:Category}){
  return <form className="staff-form" action={saveCategory}>
@@ -8,7 +9,7 @@ function CategoryForm({item}:{item?:Category}){
  <label>Category name<input name="name" required maxLength={100} defaultValue={item?.name}/></label>
  <label>Short description<textarea name="summary" required maxLength={300} defaultValue={item?.summary}/></label>
  <label>Example products (one per line)<textarea name="examples" rows={4} defaultValue={item?.examples.join("\n")}/></label>
- <label>Cloudinary image URL<input type="url" name="imageUrl" defaultValue={item?.imageUrl}/></label>
+ <CatalogueImageField initial={item?.imageUrl}/>
  <label>Image alt text<input name="imageAlt" maxLength={180} defaultValue={item?.imageAlt}/></label>
  <label>SEO title<input name="seoTitle" required maxLength={100} defaultValue={item?.seoTitle}/></label>
  <label>SEO description<textarea name="seoDescription" required maxLength={300} defaultValue={item?.seoDescription}/></label>
@@ -26,7 +27,7 @@ function OfferForm({item,categories}:{item?:Offer;categories:Category[]}){
  <label>Offering type<select name="kind" defaultValue={item?.kind??"product"}><option value="product">Product</option><option value="package">Package</option></select></label>
  <label>Pricing<select name="pricing" defaultValue={item?.pricing??"quote"}><option value="quote">Price on request</option><option value="fixed">Fixed price</option><option value="from">Starting price</option></select></label>
  <label>Price (£, leave blank for quote)<input name="price" type="number" min="0.01" max="999999.99" step="0.01" defaultValue={item?.pricePence==null?"":(item.pricePence/100).toFixed(2)}/></label>
- <label>Cloudinary image URL<input name="imageUrl" type="url" defaultValue={item?.imageUrl}/></label>
+ <CatalogueImageField initial={item?.imageUrl}/>
  <label>Image alt text<input name="imageAlt" maxLength={180} defaultValue={item?.imageAlt}/></label>
  <label className="catalogue-check"><input name="published" type="checkbox" defaultChecked={item?.published??false}/> Published</label>
  <button type="submit" className="action">Save offering</button></form>;
@@ -37,7 +38,7 @@ export async function CatalogueManager(){
  <section className="cms-media-card catalogue-panel"><h2>Shop homepage &amp; SEO</h2><form action={saveShopSettings} className="staff-form">
  <label>Headline<input name="title" required maxLength={100} defaultValue={shop.title}/></label><label>Subtitle<textarea name="subtitle" required maxLength={300} defaultValue={shop.subtitle}/></label>
  <label>SEO title<input name="seoTitle" required maxLength={100} defaultValue={shop.seoTitle}/></label><label>SEO description<textarea name="seoDescription" required maxLength={300} defaultValue={shop.seoDescription}/></label>
- <label>Hero Cloudinary image URL<input name="heroImage" type="url" defaultValue={shop.heroImage}/></label><label>Hero image alt text<input name="heroAlt" maxLength={180} defaultValue={shop.heroAlt}/></label><button className="action" type="submit">Save shop settings</button></form></section>
- <section className="cms-media-card catalogue-panel"><h2>Categories ({categories.length})</h2><p>Copy public image URLs from your Ziprus Creative Cloudinary media library. Leave blank to use an illustration.</p><details><summary>Add category</summary><CategoryForm/></details>{categories.map(c=><details key={c._id}><summary>{c.name} · {c.published?"Published":"Draft"}</summary><CategoryForm item={c}/></details>)}</section>
+ <CatalogueImageField name="heroImage" initial={shop.heroImage} label="Shop banner image URL"/><label>Hero image alt text<input name="heroAlt" maxLength={180} defaultValue={shop.heroAlt}/></label><button className="action" type="submit">Save shop settings</button></form></section>
+ <section className="cms-media-card catalogue-panel"><h2>Categories ({categories.length})</h2><p>Upload each image directly here, or paste its public Cloudinary URL. Enter descriptive alt text and save the category. Leave blank to use an illustration.</p><details><summary>Add category</summary><CategoryForm/></details>{categories.map(c=><details key={c._id}><summary>{c.name} · {c.published?"Published":"Draft"}</summary><CategoryForm item={c}/></details>)}</section>
  <section className="cms-media-card catalogue-panel"><h2>Products &amp; packages ({offers.length})</h2><p>Basic catalogue records only; variations, package components and ordering are planned separately.</p><details><summary>Add product or package</summary><OfferForm categories={categories}/></details>{offers.map(o=><details key={o._id}><summary>{o.name} · {o.published?"Published":"Draft"}</summary><OfferForm item={o} categories={categories}/></details>)}</section></>;
 }
