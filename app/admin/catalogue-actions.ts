@@ -28,7 +28,8 @@ export async function saveCategory(f:FormData){
 export async function saveOffer(f:FormData){
  await authorised();
  const _id=str(f,"slug"),category=str(f,"category"),name=str(f,"name"),description=str(f,"description"),kind=str(f,"kind"),pricing=str(f,"pricing"),rawPrice=str(f,"price"),imageUrl=str(f,"imageUrl"),imageAlt=str(f,"imageAlt"),published=str(f,"published")==="on";
- const productType=str(f,"productType"),attributes=Object.fromEntries(attributeNames.map((key,i)=>[key,str(f,"attribute"+i)]).filter(([,v])=>v)),flags=flagNames.filter((_,i)=>str(f,"flag"+i)==="on");
+ const productType=str(f,"productType"),attributes:Record<string,string>={},flags=flagNames.filter((_,i)=>str(f,"flag"+i)==="on");
+ attributeNames.forEach((key,i)=>{const value=str(f,"attribute"+i);if(value)attributes[key]=value;});
  if(productType.length>80||Object.values(attributes).some(v=>v.length>120))return back("error=catalogue");
  const featured=kind==="package"&&str(f,"featured")==="on",featuredSort=Number(str(f,"featuredSort")||100),seoTitle=str(f,"seoTitle")||name+" | Ziprus Creative",seoDescription=str(f,"seoDescription")||description.slice(0,300);
  const pricePence=pricing==="quote"?null:/^\d{1,6}(?:\.\d{1,2})?$/.test(rawPrice)?Math.round(Number(rawPrice)*100):null;
