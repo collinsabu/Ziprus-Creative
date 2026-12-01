@@ -15,7 +15,7 @@ export default async function CategoryPage({params,searchParams}:Props){
  const category=categories.find(c=>c._id===slug);
  if(!category)notFound();
  const family=familyFor(slug),isRoot=family?.id===slug;
- const ids=new Set([slug,...(isRoot?family.children.filter(id=>categories.some(c=>c._id===id)):[])]);
+ const ids=new Set([slug,...(isRoot&&family?family.children.filter(id=>categories.some(c=>c._id===id)):[])]);
  const all=(await getOffers()).filter(o=>ids.has(o.category));
  const read=(key:string)=>typeof query[key]==="string"?String(query[key]).slice(0,120):"";
  const q=read("q"),type=read("type"),sort=read("sort")||"popular",price=read("price");
@@ -43,7 +43,7 @@ export default async function CategoryPage({params,searchParams}:Props){
  <section className="category-store-hero"><div className="category-store-copy"><h1>{name}</h1><p>{category.summary}</p></div><div className="category-store-art">{category.bannerImage?<img src={category.bannerImage} alt={category.bannerAlt||name} width={800} height={250}/>:<ShopVisual category={category}/>}</div></section>
  <nav className="category-tabs" aria-label="Product types"><Link href={tabUrl("")} aria-current={!type?"page":undefined}>All {name==="Personalised Gifts"?"Gifts":name==="Clothing & Sportswear"?"Clothing":name==="Corporate Merchandise"?"Merchandise":name==="Event Packages"?"Packages":name}</Link>{types.map(t=><Link key={t} href={tabUrl(t)} aria-current={type===t?"page":undefined}>{t}</Link>)}</nav>
  <form action={base} method="get" className="category-browser">
- <aside className="category-filters"><details className="category-filter-details"><summary>Filter Products</summary><div className="category-filter-fields">
+ <aside className="category-filters"><details className="category-filter-details" open><summary>Filter Products</summary><div className="category-filter-fields">
  <label>Product Type<select name="type" defaultValue={type}><option value="">All types</option>{types.map(v=><option key={v}>{v}</option>)}</select></label>
  {facets.map((key,i)=><label key={key}>{key}<select name={"f"+i} defaultValue={read("f"+i)}><option value="">Any {key.toLowerCase()}</option>{options(key).map(v=><option key={v}>{v}</option>)}</select></label>)}
  <label>Price Range<select name="price" defaultValue={price}><option value="">All prices</option><option value="0-2500">Under £25</option><option value="2500-10000">£25–£99.99</option><option value="10000-50000">£100–£499.99</option><option value="50000-100000000">£500 and above</option><option value="quote">Price on request</option></select></label>
