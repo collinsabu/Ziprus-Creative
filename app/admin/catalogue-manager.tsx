@@ -1,4 +1,5 @@
 import { getCategories,getAdminOffers,getShop,type Category,type Offer } from "@/lib/shop-catalogue";
+import { attributeNames,flagNames,inferType,categoryFamilies } from "@/lib/category-layout";
 import { saveCategory,saveOffer,saveShopSettings } from "./catalogue-actions";
 import { CatalogueImageField } from "./catalogue-image-field";
 
@@ -11,6 +12,8 @@ function CategoryForm({item}:{item?:Category}){
  <label>Example products (one per line)<textarea name="examples" rows={4} defaultValue={item?.examples.join("\n")}/></label>
  <CatalogueImageField initial={item?.imageUrl}/>
  <label>Image alt text<input name="imageAlt" maxLength={180} defaultValue={item?.imageAlt}/></label>
+ <CatalogueImageField name="bannerImage" initial={item?.bannerImage} label="Category page banner artwork URL"/>
+ <label>Banner image alt text<input name="bannerAlt" maxLength={180} defaultValue={item?.bannerAlt}/></label>
  <label>SEO title<input name="seoTitle" required maxLength={100} defaultValue={item?.seoTitle}/></label>
  <label>SEO description<textarea name="seoDescription" required maxLength={300} defaultValue={item?.seoDescription}/></label>
  <label>Display order<input type="number" name="sort" min={0} max={10000} required defaultValue={item?.sort??100}/></label>
@@ -24,6 +27,8 @@ function OfferForm({item,categories,packageMode=false}:{item?:Offer;categories:C
  <label>Category<select name="category" defaultValue={item?.category??categories[0]?._id}>{categories.map(c=><option key={c._id} value={c._id}>{c.name}</option>)}</select></label>
  <label>Name<input name="name" maxLength={100} required defaultValue={item?.name}/></label>
  <label>Description<textarea name="description" required maxLength={500} defaultValue={item?.description}/></label>
+ <label>Product type / category tab<input name="productType" maxLength={80} list="catalogue-product-types" defaultValue={item?inferType(item):""}/></label>
+ <details><summary>Product filter attributes</summary><p>Enter the actual product specifications. Blank values are not offered as filters.</p>{attributeNames.map((key,i)=><label key={key}>{key}<input name={"attribute"+i} maxLength={120} defaultValue={item?.attributes?.[key]}/></label>)}{flagNames.map((key,i)=><label className="catalogue-check" key={key}><input name={"flag"+i} type="checkbox" defaultChecked={item?.flags?.includes(key)??false}/>{key}</label>)}</details>
  <label>Offering type<select name="kind" defaultValue={item?.kind??(packageMode?"package":"product")}><option value="product">Product</option><option value="package">Package</option></select></label>
  <label>Pricing<select name="pricing" defaultValue={item?.pricing??"quote"}><option value="quote">Price on request</option><option value="fixed">Fixed price</option><option value="from">Starting price</option></select></label>
  <label>Price (£, leave blank for quote)<input name="price" type="number" min="0.01" max="999999.99" step="0.01" defaultValue={item?.pricePence==null?"":(item.pricePence/100).toFixed(2)}/></label>
@@ -38,7 +43,7 @@ function OfferForm({item,categories,packageMode=false}:{item?:Offer;categories:C
 }
 export async function CatalogueManager(){
  const [shop,categories,offers]=await Promise.all([getShop(),getCategories(true),getAdminOffers()]);
- return <><p className="eyebrow">Website &amp; catalogue</p><h1>Shop management</h1><p>Manage the shop landing page, categories and catalogue offerings. Featured packages can display confirmed prices on the shop homepage. New records are drafts by default.</p>
+ return <><datalist id="catalogue-product-types">{[...new Set(categoryFamilies.flatMap(f=>f.tabs))].map(v=><option key={v} value={v}/>)}</datalist><p className="eyebrow">Website &amp; catalogue</p><h1>Shop management</h1><p>Manage the shop landing page, categories and catalogue offerings. Featured packages can display confirmed prices on the shop homepage. New records are drafts by default.</p>
  <section className="cms-media-card catalogue-panel"><h2>Shop homepage &amp; SEO</h2><form action={saveShopSettings} className="staff-form">
  <label>Headline<input name="title" required maxLength={100} defaultValue={shop.title}/></label><label>Subtitle<textarea name="subtitle" required maxLength={300} defaultValue={shop.subtitle}/></label>
  <label>SEO title<input name="seoTitle" required maxLength={100} defaultValue={shop.seoTitle}/></label><label>SEO description<textarea name="seoDescription" required maxLength={300} defaultValue={shop.seoDescription}/></label>
