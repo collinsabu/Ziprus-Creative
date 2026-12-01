@@ -637,3 +637,75 @@ body:has(.welcome) .basket-count{width:28px;height:28px;top:-13px;right:-14px;fo
 .receipt-actions{grid-template-columns:1fr;gap:10px;margin-top:20px}.receipt-actions a{min-height:49px;padding:12px;font-size:15px}.receipt-actions a svg{width:23px;height:23px}.receipt-wave{height:48px}
 }
 @media(max-width:360px){.receipt-intro{gap:8px}.receipt-success{width:42px}.receipt-heading h1{font-size:27px}.receipt-item{grid-template-columns:62px minmax(0,1fr) auto;gap:8px}.receipt-item h3{font-size:14px}}
+
+/* Dedicated package details — approved corporate event package design. */
+.package-approved-grid{display:grid;grid-template-columns:minmax(0,47fr) minmax(0,53fr);gap:clamp(22px,3vw,44px);align-items:start}
+.package-approved .offer-main-image{aspect-ratio:1.44;border-radius:16px}
+.package-gallery-nav{display:flex;align-items:center;gap:12px;margin:16px 0 0}
+.package-gallery-nav>button{border:1px solid #ccd7e6;background:white;color:#102447;border-radius:50%;width:32px;height:32px;font-size:25px;line-height:1;flex:none;cursor:pointer}
+.package-gallery-nav .offer-thumbnails{flex:1;min-width:0;margin:0;gap:10px}
+.package-gallery-nav .offer-thumbnails button{flex:1;min-width:58px;max-width:120px;border:1px solid #e2e8ef;padding:2px;background:#f3f5f8}
+.package-gallery-nav .offer-thumbnails button[aria-pressed=true]{border:2px solid #0a9fa5}
+.package-gallery-nav .offer-thumbnails img{width:100%;height:auto;aspect-ratio:1.12;object-fit:contain}
+.package-approved-info{min-width:0}
+.package-approved-info .offer-category-chip{display:inline-flex;gap:7px;align-items:center;background:#d5f6f3;color:#078b8d}
+.package-approved-info .offer-category-chip svg{width:20px;height:20px}
+.package-approved-info h1{font-size:clamp(30px,3.25vw,48px);letter-spacing:-.035em;line-height:1.12;margin:0 0 8px;color:#08183d}
+.package-approved-info .offer-description{font-size:clamp(15px,1.5vw,20px);line-height:1.45;margin:0 0 15px}
+.package-inclusion-grid{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(160px,1fr);gap:20px;border-top:1px solid #dce4ed;padding-top:18px;margin-bottom:18px;align-items:start}
+.package-inclusion-grid h2{font-size:21px;margin:0 0 10px}
+.package-inclusion-grid ul{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.package-inclusion-grid li{font-size:16px;line-height:1.35;display:flex;gap:12px}
+.package-inclusion-grid li::before{content:"✓";color:#08a3a6;font-weight:800;font-size:21px;line-height:1.05;flex:none}
+.package-benefit-panel{border-radius:14px;background:#edf5fb;padding:13px 16px;display:grid;gap:0}
+.package-benefit-panel>div{display:flex;gap:14px;align-items:center;padding:13px 0;font-size:14px;line-height:1.4}
+.package-benefit-panel>div+div{border-top:1px solid #d2e0ea}
+.package-benefit-panel svg{width:40px;height:40px;flex:none;color:#07949a}
+.package-approved-price{margin:6px 0 18px;color:#091a41}
+.package-approved-price>span{display:block;font-size:16px}
+.package-approved-price strong{font-size:clamp(28px,3.3vw,44px);letter-spacing:-.03em;line-height:1.2}
+.package-approved-price small{font-size:13px;color:#42526c}
+.package-approved-form{display:grid;gap:10px}
+.package-standard-options{display:flex;gap:12px;flex-wrap:wrap}
+.package-standard-options label,.package-design-choice label{font-size:13px;font-weight:650;display:grid;gap:5px}
+.package-standard-options label{flex:1 1 140px}
+.package-standard-options select,.package-design-choice select{font:inherit;min-height:38px;border:1px solid #cdd9e6;border-radius:8px;background:#fff;color:#102447;padding:7px}
+.package-design-choice{font-size:13px;color:#42526c}
+.package-design-choice summary{cursor:pointer}
+.package-design-choice label{margin-top:8px}
+.package-order-actions{display:grid;grid-template-columns:auto minmax(0,1.2fr) minmax(0,1fr);align-items:center;gap:12px}
+.package-quantity{display:flex;gap:8px;align-items:center;font-size:14px;font-weight:650}
+.package-quantity .offer-quantity input{width:48px}
+.package-quantity .offer-quantity button{width:32px;min-height:44px}
+.package-add,.package-enquire{display:flex;gap:9px;justify-content:center;align-items:center;text-align:center;min-height:52px;padding:10px 14px;border-radius:11px;font-size:14px;font-weight:750;cursor:pointer}
+.package-add{border:1px solid #0a204a;color:white;background:linear-gradient(105deg,#06316b,#07163d)}
+.package-add:disabled{opacity:.5;cursor:not-allowed}
+.package-enquire{border:1.5px solid #0a204a;background:#fff;color:#0a204a}
+.package-add svg,.package-enquire svg{width:25px;height:25px;flex:none}
+.package-add:hover:not(:disabled){background:#17467a}.package-enquire:hover{background:#edf6fa}
+.package-estimate{font-size:14px;margin:0}
+.package-approved-form [role=status]:empty{display:none}
+.package-approved-form [role=status]{margin:0;color:#087f83}
+.package-bottom{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(0,1fr);gap:clamp(22px,4vw,50px);align-items:start;margin:35px 0 25px}
+.package-tabs{display:flex;gap:8px;border-bottom:1px solid #cfdbe6}
+.package-tabs button{font:inherit;font-size:15px;font-weight:650;color:#101d3d;background:transparent;border:0;border-bottom:4px solid transparent;padding:12px 16px 10px;cursor:pointer}
+.package-tabs button[aria-pressed=true]{border-bottom-color:#0b9caf;background:white;border-radius:10px 10px 0 0;box-shadow:0 -2px 8px #172e5008}
+.package-tab-content{padding:18px 0;line-height:1.6;font-size:15px;white-space:normal}
+.package-tab-content>p{margin:0 0 12px;white-space:pre-line}
+.package-tab-content a{color:#087d90;font-weight:650;text-decoration:underline}
+.package-tab-content ul{list-style:none;padding:0;margin:0 0 12px}
+.package-tab-content li{display:flex;gap:14px;justify-content:space-between;align-items:center;padding:10px 0;border-bottom:1px solid #e3eaf2}
+.package-tab-content li a{flex:none;font-size:13px}
+.package-tab-content details{padding:10px 0;border-bottom:1px solid #e3eaf2}
+.package-tab-content details summary{cursor:pointer;font-weight:650}
+.package-tab-content details p{margin:10px 0 0}
+.package-tab-content dl{display:grid;gap:6px}
+.package-tab-content dl div{display:flex;gap:12px}.package-tab-content dt{font-weight:650}.package-tab-content dd{margin:0}
+.package-support{position:relative;isolation:isolate;overflow:hidden;display:flex;gap:18px;align-items:center;background:linear-gradient(130deg,#dcf6f6,#e8f8fa);border-radius:17px;padding:25px 22px 34px;margin-top:18px}
+.package-support>svg{width:60px;height:60px;flex:none;color:#099ca0}
+.package-support h2{font-size:20px;line-height:1.2;margin:0 0 7px}
+.package-support p{font-size:14px;margin:0 0 7px;line-height:1.5}
+.package-support a{font-size:13px;font-weight:700;color:#087d90;text-decoration:underline}
+.package-support::after{content:"";position:absolute;bottom:-30px;right:-12px;width:55%;height:65px;border-radius:100% 0 0;background:linear-gradient(145deg,#71d8e7,#0e9ac6 55%,#0860a3 56%);z-index:-1}
+@media(max-width:1100px){.package-order-actions{grid-template-columns:1fr 1fr}.package-quantity{grid-column:1/-1}.package-inclusion-grid{grid-template-columns:1fr}.package-benefit-panel{grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;padding:10px}.package-benefit-panel>div{flex-direction:column;text-align:center;padding:5px 0;font-size:12px;gap:6px}.package-benefit-panel>div+div{border-top:0;border-left:1px solid #d2e0ea}.package-benefit-panel svg{width:29px;height:29px}}
+@media(max-width:760px){.package-approved-grid,.package-bottom{grid-template-columns:1fr;gap:20px}.package-approved .offer-main-image{aspect-ratio:1.4}.package-gallery-nav{gap:7px}.package-gallery-nav>button{width:27px;height:27px}.package-gallery-nav .offer-thumbnails{gap:5px}.package-gallery-nav .offer-thumbnails button{min-width:50px}.package-inclusion-grid li{font-size:14px}.package-approved-price{margin-bottom:10px}.package-bottom{margin-top:23px}.package-tabs{gap:0}.package-tabs button{flex:1;padding:10px 5px 8px;font-size:13px}.package-tab-content{font-size:14px;padding:14px 0}.package-tab-content li{align-items:flex-start;flex-direction:column;gap:4px}.package-support{margin-top:0;padding:20px 16px 27px}.package-support>svg{width:44px;height:44px}.package-support h2{font-size:18px}.package-add,.package-enquire{font-size:13px;padding:9px 7px;min-height:46px;gap:6px}.package-add svg,.package-enquire svg{width:20px;height:20px}}
