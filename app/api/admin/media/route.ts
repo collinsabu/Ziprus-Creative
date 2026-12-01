@@ -37,15 +37,16 @@ export async function POST(request:Request){
   stage="cloudinary";
   cloudinary.config({cloud_name:cloudName()!,api_key:process.env.CLOUDINARY_API_KEY?.trim(),api_secret:process.env.CLOUDINARY_API_SECRET?.trim(),secure:true});
   const mime=jpg?"image/jpeg":png?"image/png":"image/webp";
-  const uploaded=await cloudinary.uploader.upload("data:"+mime+";base64,"+buffer.toString("base64"),{public_id:slot==="catalogue"?"ziprus-creative/catalogue/"+randomUUID():mediaSlots[slot].id,resource_type:"image",type:"upload",format:"webp",allowed_formats:["jpg","jpeg","png","webp"],overwrite:slot!=="catalogue",invalidate:slot!=="catalogue"});
+  const uploaded=await cloudinary.uploader.upload("data:"+mime+";base64,"+buffer.toString("base64"),{public_id:slot==="catalogue"?"ziprus-creative/catalogue/"+randomUUID():mediaSlots[slot].id,resource_type:"image",type:"upload",allowed_formats:["jpg","jpeg","png","webp"],overwrite:slot!=="catalogue",invalidate:slot!=="catalogue"});
   if(targetOffer){
    stage="database";
    const result=await (await offersCollection()).updateOne({_id:targetOffer._id,kind:"package"},{$set:{imageUrl:uploaded.secure_url,imageAlt:targetOffer.imageAlt||targetOffer.name+" by Ziprus Creative",updatedAt:new Date()}});
    if(!result.matchedCount)return fail("Image uploaded, but the package no longer exists.",409,"offer");
    revalidatePath("/shop");revalidatePath("/shop/packages");revalidatePath("/shop/packages/"+targetOffer._id);revalidatePath("/shop/[slug]","page");revalidatePath("/admin");
   }
+  if(slot!=="catalogue")revalidatePath("/","layout");
   console.info("Public marketing media uploaded",{slot,packageImageSaved:!!targetOffer});
-  return Response.json({url:uploaded.secure_url,saved:!!targetOffer},{headers});
+  return Response.json({url:uploaded.secure_url,saved:!!targetOffer,width:uploaded.width,height:uploaded.height},{headers});
  }catch(error){
   const e=error as {http_code?:number;error?:{http_code?:number};code?:string};
   const raw=e?.http_code??e?.error?.http_code;
