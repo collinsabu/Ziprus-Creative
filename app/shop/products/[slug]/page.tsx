@@ -1,10 +1,9 @@
-import Link from "next/link";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { getCategories,offersCollection,formatGBP } from "@/lib/shop-catalogue";
-import { ShopVisual } from "@/components/shop-visual";
+import { getCategories,offersCollection } from "@/lib/shop-catalogue";
+import { OfferDetail } from "@/components/offer-detail";
 export const dynamic="force-dynamic";
 type Props={params:Promise<{slug:string}>};
 async function product(slug:string){const o=await (await offersCollection()).findOne({_id:slug,kind:"product",published:true});if(!o)return null;const c=(await getCategories()).find(c=>c._id===o.category);return c?{o,c}:null;}
 export async function generateMetadata({params}:Props):Promise<Metadata>{const result=await product((await params).slug);if(!result)return {title:"Product not found",robots:{index:false,follow:false}};const {o}=result;return {title:o.seoTitle?{absolute:o.seoTitle}:o.name,description:o.seoDescription||o.description,openGraph:{title:o.seoTitle||o.name,description:o.seoDescription||o.description,...(o.imageUrl?{images:[{url:o.imageUrl,alt:o.imageAlt||o.name}]}:{})}};}
-export default async function ProductPage({params}:Props){const result=await product((await params).slug);if(!result)notFound();const {o,c}=result;return <div className="shop-page"><nav className="shop-breadcrumb" aria-label="Breadcrumb"><Link href="/">Home</Link><span>/</span><Link href="/shop">Shop</Link><span>/</span><Link href={"/shop/"+c._id}>{c.name}</Link><span>/</span><span aria-current="page">{o.name}</span></nav><section className="package-detail"><div>{o.imageUrl?<img className="shop-category-image" src={o.imageUrl} alt={o.imageAlt||o.name} width={800} height={600}/>:<ShopVisual category={c}/>}</div><div><p className="eyebrow">{c.name}</p><h1>{o.name}</h1><p>{o.description}</p><strong className="shop-price">{o.pricing==="quote"||o.pricePence==null?"Price on request":(o.pricing==="from"?"From ":"")+formatGBP(o.pricePence)}</strong>{Object.keys(o.attributes||{}).length>0&&<dl>{Object.entries(o.attributes||{}).map(([k,v])=><div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>}{o.flags?.length? <p>{o.flags.join(" · ")}</p>:null}<p>Personalisation and ordering will be available before launch.</p><Link className="welcome-button pink" href="/contact">Enquire about this product →</Link></div></section><Link className="back" href={"/shop/"+c._id}>← Back to {c.name}</Link></div>;}
+export default async function ProductPage({params}:Props){const result=await product((await params).slug);if(!result)notFound();return <OfferDetail offer={result.o} category={result.c}/>;}
