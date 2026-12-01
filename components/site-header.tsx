@@ -28,6 +28,7 @@ export function SiteHeader({logo}:{logo:ReactNode}){
     </button>
    </div>
   </div>
+  {!pathname.startsWith("/admin")&&<form className="shell mobile-search-form" role="search" action="/search" method="get" onSubmit={close}><div className="mobile-search-field"><input name="q" type="search" placeholder="Search products, services..." aria-label="Search products or services" maxLength={120} required/><button type="submit" aria-label="Search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 6 6"/></svg></button></div></form>}
   <nav id="mobile-navigation" className="mobile-navigation" aria-label="Mobile navigation" hidden={!open}>{links.map(({href,label})=><Link key={href} href={href} aria-current={active(href)?"page":undefined} onClick={close}>{label}<span aria-hidden="true">›</span></Link>)}</nav>
  </header>;
 }
