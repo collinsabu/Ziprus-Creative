@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useBasket } from "@/lib/basket";
 import { usePathname } from "next/navigation";
 import { useRef, useState, type ReactNode } from "react";
 
@@ -8,6 +9,7 @@ const links=[{href:"/",label:"Home"},{href:"/shop",label:"Shop"},{href:"/busines
 
 export function SiteHeader({logo}:{logo:ReactNode}){
  const pathname=usePathname();
+ const basketCount=useBasket().reduce((sum,line)=>sum+line.quantity,0);
  const [openFor,setOpenFor]=useState<string|null>(null);
  const open=openFor===pathname;
  const toggle=useRef<HTMLButtonElement>(null);
@@ -19,7 +21,7 @@ export function SiteHeader({logo}:{logo:ReactNode}){
    <nav className="desktop-nav" aria-label="Main navigation">{links.map(({href,label})=><Link key={href} href={href} aria-current={active(href)?"page":undefined} onClick={close}>{label}</Link>)}</nav>
    <div className="nav-tools">
     <Link href="/search" aria-label="Search" onClick={close}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 6 6"/></svg></Link>
-    <Link href="/basket" aria-label="Basket, empty" onClick={close}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" aria-hidden="true"><path d="M1 3h3l3 13h13l3-10H5M8 19h12"/><circle cx="9" cy="21" r="1"/><circle cx="19" cy="21" r="1"/></svg><span className="basket-count" aria-hidden="true">0</span></Link>
+    <Link href="/basket" aria-label={"Basket, "+basketCount+" items"} onClick={close}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" aria-hidden="true"><path d="M1 3h3l3 13h13l3-10H5M8 19h12"/><circle cx="9" cy="21" r="1"/><circle cx="19" cy="21" r="1"/></svg><span className="basket-count" aria-hidden="true">{basketCount}</span></Link>
     <button ref={toggle} className="mobile-menu-toggle" type="button" aria-label={open?"Close navigation menu":"Open navigation menu"} aria-expanded={open} aria-controls="mobile-navigation" onClick={()=>setOpenFor(open?null:pathname)}>
      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">{open?<path d="m5 5 14 14M19 5 5 19"/>:<path d="M3 6h18M3 12h18M3 18h18"/>}</svg>
     </button>
