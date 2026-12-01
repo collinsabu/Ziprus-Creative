@@ -15,7 +15,7 @@ export function SiteHeader({logo}:{logo:ReactNode}){
  const toggle=useRef<HTMLButtonElement>(null);
  const close=()=>setOpenFor(null);
  const active=(href:string)=>href==="/"?pathname==="/":pathname===href||pathname.startsWith(href+"/");
- return <header className="header site-header" onKeyDown={event=>{if(event.key==="Escape"&&open){close();toggle.current?.focus();}}}>
+ return <header className={"header site-header "+(pathname.startsWith("/shop/products/")||pathname.startsWith("/shop/packages/")||pathname==="/basket"?"order-theme-header":"")} onKeyDown={event=>{if(event.key==="Escape"&&open){close();toggle.current?.focus();}}}>
   <div className="shell nav">
    <Link className="brand" href="/" aria-label="Ziprus Creative home" onClick={close}>{logo}</Link>
    <nav className="desktop-nav" aria-label="Main navigation">{links.map(({href,label})=><Link key={href} href={href} aria-current={active(href)?"page":undefined} onClick={close}>{label}</Link>)}</nav>
