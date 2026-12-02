@@ -8,7 +8,7 @@ export type Article={_id:string;title:string;topic:string;excerpt:string;body:st
 export async function articles(){return (await getDatabase()).collection<Article>("website_blog_articles");}
 export async function blogSettings(){return (await getDatabase()).collection<BlogSettings & {_id:string}>("website_blog_settings");}
 export async function readBlog(){try{const row=await (await blogSettings()).findOne({_id:"blog"});return {...blogDefaults,...row};}catch{return blogDefaults;}}
-export async function publishedArticles(){try{return await (await articles()).find({published:true,publishedAt:{$ne:null}}).sort({publishedAt:-1}).limit(200).toArray();}catch{return [];}}
+export async function publishedArticles(){try{return await (await articles()).find({published:true,publishedAt:{$ne:null}}).sort({publishedAt:-1,_id:1}).limit(200).toArray();}catch{return [];}}
 export function articleImage(value:string){try{const u=new URL(value);return u.origin==="https://res.cloudinary.com"&&u.pathname.startsWith("/"+(process.env.CLOUDINARY_CLOUD_NAME||"")+"/image/upload/")&&!u.username&&!u.password&&!u.search&&!u.hash?u.href:null;}catch{return null;}}
 export function blogImage(a:Article){return articleImage(a.imageUrl);}
 export function blogBanner(){return mediaUrl("blogBanner");}
