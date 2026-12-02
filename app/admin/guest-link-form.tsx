@@ -1,0 +1,4 @@
+import {linkGuestRequest} from "./guest-link-actions";
+export function GuestLinkForm({kind,id}:{kind:"idea"|"order";id:string}){
+ return <details className="guest-link-panel"><summary>Link guest request to verified account</summary><p>Ask the customer to register using the original request email. Independently verify the requester controls that email and can supply the original request reference. Never link based on a matching email alone.</p><form action={linkGuestRequest} className="staff-form"><input type="hidden" name="kind" value={kind}/><input type="hidden" name="id" value={id}/><label>Original reference supplied by customer<input name="reference" required maxLength={100}/></label><label className="footer-check"><input type="checkbox" name="ownershipConfirmed" required/> I independently verified ownership of this request with the customer.</label><button className="action">Link verified account</button></form></details>;
+}
