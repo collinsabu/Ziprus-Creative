@@ -12,5 +12,5 @@ export async function publishedArticles(){try{return await (await articles()).fi
 export function articleImage(value:string){try{const u=new URL(value);return u.origin==="https://res.cloudinary.com"&&u.pathname.startsWith("/"+(process.env.CLOUDINARY_CLOUD_NAME||"")+"/image/upload/")&&!u.username&&!u.password&&!u.search&&!u.hash?u.href:null;}catch{return null;}}
 export function blogImage(a:Article){return articleImage(a.imageUrl);}
 export function blogBanner(){return mediaUrl("blogBanner");}
-export type Subscriber={_id:string;status:"pending"|"unsubscribed";requestedAt:Date;consentVersion:string;withdrawalHash:string;withdrawnAt?:Date};
+export type Subscriber={_id:string;status:"pending"|"confirmed"|"unsubscribed";requestedAt:Date;consentVersion:string;withdrawalHash:string;withdrawnAt?:Date;withdrawalSource?:"staff"|"subscriber";confirmedAt?:Date;verificationHash?:string;verificationExpiresAt?:Date;verificationRequestedAt?:Date;verificationAcceptedAt?:Date;verificationFailedAt?:Date;unsubscribeId?:string};
 export async function subscribers(){return (await getDatabase()).collection<Subscriber>("website_newsletter_subscribers");}
