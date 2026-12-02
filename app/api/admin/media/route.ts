@@ -1,8 +1,9 @@
 import { randomUUID } from "node:crypto";
 import { offersCollection } from "@/lib/shop-catalogue";
-import { revalidatePath } from "next/cache";
+import { defaultFooter,footerCollection,safeFooterLogo } from "@/lib/footer-settings";
+import { revalidateTag,revalidatePath } from "next/cache";
 import { v2 as cloudinary } from "cloudinary";
-import { isAdmin } from "@/lib/cms-auth";
+import { currentStaff,canManageMedia } from "@/lib/cms-auth";
 import { cloudName, isMediaSlot, mediaConfigured, mediaSlots } from "@/lib/brand-media";
 export const runtime="nodejs";
 const headers={"Cache-Control":"no-store"};
@@ -11,7 +12,8 @@ function fail(error:string,status:number,reason:string){
  return Response.json({error},{status,headers});
 }
 export async function POST(request:Request){
- if(!await isAdmin())return fail("Your staff session may have expired. Sign in again with a media-authorised account.",401,"session");
+ const user=await currentStaff();
+ if(!canManageMedia(user))return fail("Your staff session may have expired. Sign in again with a media-authorised account.",401,"session");
  const origin=request.headers.get("origin");
  if(!origin||origin!==new URL(request.url).origin)return fail("Open the administration portal directly in Safari or Chrome and try again.",403,"origin");
  if(!mediaConfigured())return fail("Cloudinary is not configured for this deployment.",503,"configuration");
@@ -21,6 +23,7 @@ export async function POST(request:Request){
  try{
   const form=await request.formData();const slot=form.get("slot");const file=form.get("file");
   const offerId=form.get("offerId");
+  if(slot==="footerLogo"&&(!user||!["owner","manager"].includes(user.role)))return fail("Only the owner or a manager can change the footer logo.",403,"permission");
   let targetOffer:null|{_id:string;name:string;imageAlt:string}=null;
   if(offerId!==null){
    if(slot!=="catalogue"||typeof offerId!=="string"||offerId.length>80||!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(offerId))return fail("Invalid package reference.",400,"offer");
@@ -38,6 +41,12 @@ export async function POST(request:Request){
   cloudinary.config({cloud_name:cloudName()!,api_key:process.env.CLOUDINARY_API_KEY?.trim(),api_secret:process.env.CLOUDINARY_API_SECRET?.trim(),secure:true});
   const mime=jpg?"image/jpeg":png?"image/png":"image/webp";
   const uploaded=await cloudinary.uploader.upload("data:"+mime+";base64,"+buffer.toString("base64"),{public_id:slot==="catalogue"?"ziprus-creative/catalogue/"+randomUUID():mediaSlots[slot].id,resource_type:"image",type:"upload",allowed_formats:["jpg","jpeg","png","webp"],overwrite:slot!=="catalogue",invalidate:slot!=="catalogue"});
+  if(slot==="footerLogo"){
+   stage="footer-database";
+   const url=safeFooterLogo(uploaded.secure_url);if(!url)throw Error("Unexpected footer logo URL");
+   await (await footerCollection()).updateOne({_id:"footer"},{$setOnInsert:defaultFooter(),$set:{logoUrl:url,updatedAt:new Date(),updatedBy:user!._id}},{upsert:true});
+   revalidateTag("ziprus-footer",{expire:0});
+  }
   if(targetOffer){
    stage="database";
    const result=await (await offersCollection()).updateOne({_id:targetOffer._id,kind:"package"},{$set:{imageUrl:uploaded.secure_url,imageAlt:targetOffer.imageAlt||targetOffer.name+" by Ziprus Creative",updatedAt:new Date()}});
@@ -53,6 +62,7 @@ export async function POST(request:Request){
   const status=typeof raw==="number"&&raw>=400&&raw<=599?raw:undefined;
   const code=typeof e?.code==="string"&&["ENOTFOUND","ETIMEDOUT","ECONNRESET","ECONNREFUSED","EAI_AGAIN"].includes(e.code)?e.code:undefined;
   console.error("Media upload failed",{stage,providerStatus:status,networkCode:code});
+  if(stage==="footer-database")return Response.json({error:"The image reached Cloudinary but the footer setting could not be saved. Please try again."},{status:503,headers});
   if(stage==="database")return Response.json({error:"The image reached Cloudinary but could not be saved to the package. Try again."},{status:503,headers});
   if(stage==="form")return Response.json({error:"The image request could not be read. Select the file again."},{status:400,headers});
   const message=status===401||status===403?"Cloudinary rejected the credentials or API key permissions. Check the configured API key and secret.":status===400?"Cloudinary rejected the image or upload settings (400).":status===429||status===420?"Cloudinary is limiting requests. Check your usage allowance.":code?"Cloudinary connection failed ("+code+"). Try again.":"Cloudinary upload failed"+(status?" ("+status+")":"")+". The administrator can check the runtime logs.";
