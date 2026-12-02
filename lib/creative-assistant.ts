@@ -8,9 +8,9 @@ import {getCategories,getAdminOffers} from "@/lib/shop-catalogue";
 import {readServices} from "@/lib/business-services";
 import {communicationStaff} from "@/lib/creative-communication";
 import {getDatabase} from "@/lib/mongodb";
-export const assistantTasks=["priorities","marketing","sales","operations","finance","social-caption","newsletter","seo-content","customer-reply","question"] as const;
+export const assistantTasks=["priorities","marketing","sales","operations","finance","social-caption","newsletter","seo-content","customer-reply","product-copy","service-copy","blog-article","sms-copy","question"] as const;
 export type AssistantTask=typeof assistantTasks[number];
-export const businessProfile={name:"Ziprus Creative",location:"Cardiff, Wales, UK",market:"United Kingdom",language:"British English",currency:"GBP",divisions:["Shop products: printing, personalised gifts, clothing and branded merchandise","Business solutions: websites, software, CRM/ERP, AI automation, graphic design, digital marketing and corporate printing"],constraints:["Enquiry-led order requests, no online checkout payments","No invented prices, delivery dates, discounts, technical guarantees or customer details","No external platform metrics connected","No autonomous publishing or messaging"]};
+export const businessProfile={name:"Ziprus Creative",assistantName:"Hannah",location:"Cardiff, Wales, UK",market:"United Kingdom",language:"British English",currency:"GBP",divisions:["Shop products: printing, personalised gifts, clothing and branded merchandise","Business solutions: websites, software, CRM/ERP, AI automation, graphic design, digital marketing and corporate printing"],constraints:["Enquiry-led order requests, no online checkout payments","No invented prices, delivery dates, discounts, technical guarantees or customer details","No external platform metrics connected","No autonomous publishing or messaging"]};
 export function aiConfigured(){return process.env.CREATIVE_AI_ENABLED==="true"&&!!process.env.CREATIVE_GROQ_API_KEY?.trim()&&["openai/gpt-oss-20b","openai/gpt-oss-120b","llama-3.1-8b-instant","llama-3.3-70b-versatile"].includes(process.env.CREATIVE_GROQ_MODEL||"");}
 export async function businessSnapshot(){
  if(!await communicationStaff())throw Error("Forbidden");
