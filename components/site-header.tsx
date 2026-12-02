@@ -26,7 +26,7 @@ export function SiteHeader({logo}:{logo:ReactNode}){
   return()=>document.removeEventListener("pointerdown",outside);
  },[searchOpen]);
  const active=(href:string)=>href==="/shop"&&(pathname==="/basket"||pathname==="/search")?true:href==="/"?pathname==="/":pathname===href||pathname.startsWith(href+"/");
- return <header ref={header} className={"header site-header "+(pathname.startsWith("/shop/products/")||pathname.startsWith("/shop/packages/")||pathname==="/basket"||pathname==="/shop/submit-idea"||pathname==="/shop/order-confirmation"||pathname==="/search"?"order-theme-header":"")} onKeyDown={event=>{if(event.key==="Escape"){if(searchOpen){event.preventDefault();closeSearch(true);}else if(open){close();toggle.current?.focus();}}}}>
+ return <header ref={header} className={"header site-header "+(pathname.startsWith("/shop/products/")||pathname.startsWith("/shop/packages/")||pathname==="/basket"||pathname==="/shop/submit-idea"||pathname==="/shop/order-confirmation"||pathname==="/search"||pathname==="/contact"?"order-theme-header":"")} onKeyDown={event=>{if(event.key==="Escape"){if(searchOpen){event.preventDefault();closeSearch(true);}else if(open){close();toggle.current?.focus();}}}}>
   <div className="shell nav">
    <Link className="brand" href="/" aria-label="Ziprus Creative home" onClick={close}>{logo}</Link>
    <nav className="desktop-nav" aria-label="Main navigation">{links.map(({href,label})=><Link key={href} href={href} aria-current={active(href)?"page":undefined} onClick={close}>{label}</Link>)}</nav>
