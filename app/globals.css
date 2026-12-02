@@ -775,3 +775,61 @@ body:has(.welcome) .basket-count{width:28px;height:28px;top:-13px;right:-14px;fo
 .order-theme-header .brand-logo-pair .navy-generated-logo{display:block;filter:none!important;mix-blend-mode:normal!important;background:transparent!important;padding:0!important;border-radius:0!important}
 .order-theme-header .brand-logo-pair .brand-wordmark.navy-generated-logo{color:#fff}
 .order-theme-header .brand-logo-pair .brand-wordmark.navy-generated-logo small{color:#fff}
+
+/* Customer care and utility pages — approved white, navy and soft-grey layout. */
+.main:has(>.care-page),.main:has(>.care-not-found){width:100%;max-width:none;padding:0}
+.care-page{background:#f4f6f9;color:#101d3d;min-height:65vh}
+.care-banner{position:relative;overflow:hidden;isolation:isolate;background:linear-gradient(110deg,#09172b,#0d2e50);color:white;padding:42px 0 46px}
+.care-banner:after{content:"";position:absolute;z-index:-1;right:-170px;top:50%;transform:translateY(-50%);width:510px;aspect-ratio:1;border:1px solid #ffffff12;border-radius:50%;box-shadow:0 0 0 45px #ffffff04,0 0 0 90px #ffffff03;pointer-events:none}
+.care-banner>div{width:min(1220px,calc(100% - 64px));margin:auto}
+.care-banner p{font-size:12px;letter-spacing:2px;color:#82dbe2;font-weight:700;margin:0 0 12px}
+.care-banner h1{font-size:clamp(30px,3.2vw,44px);letter-spacing:-.035em;line-height:1.15;margin:0 0 10px}
+.care-banner span{font-size:17px;color:#dbe7f5;line-height:1.5}
+.care-shell{width:min(1120px,calc(100% - 64px));margin:auto;padding:38px 0 48px}
+.care-crumb{display:flex;align-items:center;gap:5px;color:#66778d;font-size:13px;font-weight:400;margin:0 0 20px}
+.care-crumb a:hover{text-decoration:underline}
+.care-cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px;margin-bottom:30px}
+.care-card{background:white;border:1px solid #e3eaf2;box-shadow:0 7px 24px #172e5009;border-radius:15px;padding:25px;min-width:0}
+.care-cards .care-card{min-height:190px}
+.care-icon{display:grid;place-items:center;width:45px;height:45px;border-radius:12px;background:#e2f4f5;color:#008c98;flex:none}
+.care-icon svg{width:23px;height:23px}
+.care-card h2,.care-help h2{font-size:19px;line-height:1.35;letter-spacing:-.012em;margin:12px 0 6px}
+.care-card p,.care-help p{font-size:16px;line-height:1.55;color:#4d607b;margin:0 0 8px}
+.care-steps{margin-bottom:28px;padding-bottom:40px}
+.care-steps>h2,.cookie-card>h2{font-size:26px;letter-spacing:-.035em;margin:0 0 22px}
+.care-steps ol{display:flex;gap:26px;list-style:none;padding:0;margin:0}
+.care-steps li{flex:1;min-width:0}
+.care-steps li>span{display:grid;place-items:center;background:#e3f4f5;color:#00858f;border-radius:50%;width:33px;height:33px;font-weight:700;margin-bottom:8px}
+.care-steps h3,.cookie-row h3{font-size:19px;font-weight:700;margin:0 0 6px;line-height:1.4}
+.care-help{background:#e8f1f8;display:flex;align-items:center;justify-content:space-between;gap:22px;border-radius:12px;padding:22px 26px}
+.care-help h2{margin:0 0 6px}.care-help p{margin:0}
+.care-button,.care-outline{display:inline-flex;align-items:center;justify-content:center;text-align:center;min-height:47px;padding:12px 21px;background:#0c284d;border:1px solid #0c284d;color:white!important;border-radius:9px;font:inherit;font-size:14px;font-weight:700;cursor:pointer}
+.care-outline{color:#0c284d!important;background:white}
+.care-button:hover{background:#1b4473}.care-outline:hover{background:#edf5fa}
+.care-policy-grid{display:grid;grid-template-columns:250px minmax(0,1fr);gap:24px;align-items:start}
+.care-toc{padding:23px;position:sticky;top:20px}.care-toc h2{margin:0 0 15px}.care-toc nav{display:grid;gap:17px;font-size:14px;font-weight:500;color:#075a9b;line-height:1.5}
+.care-policy{padding:32px 38px}.care-policy .care-draft{font-size:12px;color:#65768c;margin-bottom:18px}
+.care-policy section{padding:18px 0;border-bottom:1px solid #e0e7ef;scroll-margin-top:24px}
+.care-policy section:last-child{border:0;padding-bottom:0}.care-policy section:first-of-type{padding-top:0}
+.care-policy section h2{margin:0 0 7px}.care-policy p{margin:0}
+.care-policy a,.care-policy-note a,.cookie-note a{color:#075a9b;text-decoration:underline}
+.care-policy-note{font-size:13px;color:#536479;line-height:1.6;margin:0 0 24px;padding:12px 18px;border-left:3px solid #0a929a;background:#fff}
+.cookie-card{max-width:780px;margin:auto;padding:25px}
+.cookie-card>h2{margin:0 0 10px}.cookie-card>p{margin-bottom:14px}
+.cookie-row{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:18px;padding:19px 0;border-bottom:1px solid #e1e8f0}
+.cookie-row p{font-size:14px;margin:0}.cookie-essential{font-size:12px;color:#65758c}
+.cookie-switch{position:relative;width:46px;height:27px;border:0;border-radius:24px;background:#c4cfda;cursor:pointer;flex:none;padding:3px}
+.cookie-switch span{display:block;width:21px;height:21px;background:white;border-radius:50%;transition:transform .15s}
+.cookie-switch[aria-checked=true]{background:#008a94}.cookie-switch[aria-checked=true] span{transform:translateX(19px)}
+.cookie-switch:focus-visible,.care-button:focus-visible,.care-outline:focus-visible{outline:3px solid #1695b8;outline-offset:3px}
+.cookie-buttons{display:flex;gap:12px;flex-wrap:wrap;margin:24px 0 15px}
+.cookie-card .cookie-note{font-size:12px;color:#65758c;line-height:1.6}.cookie-card .cookie-feedback{font-size:14px;color:#087f83;margin:12px 0 0}
+.care-not-found{text-align:center;display:flex;flex-direction:column;align-items:center;justify-content:center;background:#f4f6f9;padding:60px 18px 90px;min-height:60vh}
+.care-error-number{font-size:clamp(95px,10vw,142px);font-weight:800;letter-spacing:-.075em;color:#0d294d;line-height:1.1;margin-bottom:25px}.care-error-number span{color:#008c98}
+.care-not-found h1{font-size:clamp(27px,3vw,41px);letter-spacing:-.035em;margin:0 0 15px}.care-not-found p{font-size:18px;margin:0 0 25px}
+.care-error-actions{display:flex;justify-content:center;gap:12px;flex-wrap:wrap;margin-bottom:25px}
+.care-error-search{display:flex;gap:6px;width:min(480px,100%);background:white;border:1px solid #ccd8e7;padding:6px;border-radius:10px}
+.care-error-search input{flex:1;min-width:0;border:0;padding:10px 12px;font:inherit;font-size:16px;color:#101d3d}
+.creative-footer .care-footer-links{display:flex;justify-content:center;margin-top:24px;padding-top:17px;border-top:1px solid #ffffff24}
+.care-footer-links nav{justify-content:center;gap:12px 24px;font-size:13px;font-weight:400;color:#dbe7f5}.care-footer-links a:hover{text-decoration:underline}
+@media(max-width:760px){.care-banner{padding:29px 0 32px}.care-banner>div,.care-shell{width:calc(100% - 32px)}.care-banner p{font-size:10px;letter-spacing:1.5px}.care-banner span{font-size:15px}.care-shell{padding:24px 0 32px}.care-cards{grid-template-columns:1fr;gap:12px;margin-bottom:18px}.care-cards .care-card{min-height:0}.care-card{padding:19px}.care-card p,.care-help p{font-size:14px}.care-steps{margin-bottom:18px}.care-steps ol{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px 15px}.care-steps h3,.cookie-row h3{font-size:16px}.care-steps>h2,.cookie-card>h2{font-size:23px}.care-help{align-items:flex-start;flex-direction:column;padding:18px;gap:12px}.care-policy-grid{grid-template-columns:1fr;gap:16px}.care-toc{position:static}.care-toc nav{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;font-size:13px}.care-policy{padding:20px}.care-policy section{padding:15px 0}.cookie-row{gap:10px;padding:15px 0}.cookie-row p{font-size:12px}.cookie-essential{font-size:10px}.cookie-row .care-icon{width:35px;height:35px}.cookie-row .care-icon svg{width:20px;height:20px}.cookie-buttons{gap:8px}.cookie-buttons button{flex:1 1 130px;font-size:13px;padding:10px}.care-not-found{padding:40px 16px 58px;min-height:60vh}.care-not-found p{font-size:15px}.care-footer-links nav{gap:10px 15px;font-size:12px}}
