@@ -35,7 +35,7 @@ async function prepareImage(file:File):Promise<File>{
 }
 
 export function MediaManager({slots,enabled}:{slots:Slot[];enabled:boolean}){
- const [busy,setBusy]=useState<string|null>(null);
+ const [busy,setBusy]=useState<string|null>(null);const [query,setQuery]=useState("");const match=(s:Slot)=>!query.trim()||[s.key,s.label,s.description].join(" ").toLowerCase().includes(query.trim().toLowerCase());
  const inFlight=useRef(false);
  const [selected,setSelected]=useState<Record<string,File|undefined>>({});
  const [status,setStatus]=useState<Record<string,string>>({});
@@ -87,7 +87,7 @@ export function MediaManager({slots,enabled}:{slots:Slot[];enabled:boolean}){
    return new File([blob],key+".webp",{type:"image/webp"});
   });
  }
- return <><p className="note">Development imports: approved public marketing images can be staged in GitHub and reviewed here before publishing to Cloudinary. Customer artwork and confidential files must never be staged in the repository. Use original, sharp artwork rather than cropped screenshots; aim for 1200–1600 pixels wide for banners and at least 800 pixels for logos.</p><div className="cms-media-grid">{slots.map(slot=><article key={slot.key} className="cms-media-card">
+ return <><p className="note">Development imports: approved public marketing images can be staged in GitHub and reviewed here before publishing to Cloudinary. Customer artwork and confidential files must never be staged in the repository. Use original, sharp artwork rather than cropped screenshots; aim for 1200–1600 pixels wide for banners and at least 800 pixels for logos.</p>{slots.length>1&&<div className="media-search"><label>Find artwork<input type="search" value={query} onChange={e=>setQuery(e.target.value)} placeholder="Search logo, banner, service…" maxLength={120}/></label><span>{slots.filter(match).length} of {slots.length} image slots</span></div>}<div className="cms-media-grid admin-media-grid">{slots.map(slot=><article hidden={!match(slot)} key={slot.key} className="cms-media-card">
   <h2>{slot.label}</h2><p>{slot.description}</p>
   <div className="cms-preview">{previews[slot.key]||slot.url?<img key={previews[slot.key]||slot.url} src={previews[slot.key]||slot.url||""} alt={slot.label} onError={e=>{e.currentTarget.style.visibility="hidden";}}/>:null}<span>Current public image</span></div>
   {staged[slot.key]?<div style={{border:"1px solid #d4e1ed",borderRadius:10,padding:12,marginBottom:16}}><strong>Staged development image</strong><div className="cms-preview"><img src={STAGED[slot.key]} alt={"Staged "+slot.label}/></div><button className="action secondary" type="button" disabled={!enabled||busy!==null} onClick={()=>importStaged(slot.key)}>Publish staged image</button></div>:<p>No development image staged for this slot.</p>}
