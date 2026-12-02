@@ -13,4 +13,4 @@ export const canViewJobs=(s:Staff|null)=>canManageJobs(s)||!!s&&!s.mustChange&&s
 export async function jobStaff(){const s=await currentStaff();return canViewJobs(s)?s:null;}
 export const isJobClosed=(j:Job)=>j.status==="completed"||j.status==="cancelled";
 export function validDueDate(s:string){if(!s)return true;if(!/^\d{4}-\d{2}-\d{2}$/.test(s))return false;const d=new Date(s+"T00:00:00Z");return Number.isFinite(d.getTime())&&d.toISOString().slice(0,10)===s;}
-export function overdue(j:Job){const today=new Intl.DateTimeFormat("en-CA",{timeZone:"Europe/London",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());return !isJobClosed(j)&&!!j.dueDate&&j.dueDate<today;}
+export function overdue(j:Job){const parts=new Intl.DateTimeFormat("en-GB",{timeZone:"Europe/London",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date());const get=(type:string)=>parts.find(p=>p.type===type)?.value||"";const today=get("year")+"-"+get("month")+"-"+get("day");return !isJobClosed(j)&&!!j.dueDate&&j.dueDate<today;}
