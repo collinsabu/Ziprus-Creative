@@ -15,7 +15,7 @@ export async function saveShopSettings(f:FormData){
  const title=str(f,"title"),subtitle=str(f,"subtitle"),seoTitle=str(f,"seoTitle"),seoDescription=str(f,"seoDescription"),heroImage=str(f,"heroImage"),heroAlt=str(f,"heroAlt");
  if(!validText(title,100)||!validText(subtitle,300)||!validText(seoTitle,100)||!validText(seoDescription,300)||!safeMedia(heroImage)||(heroImage&&!validText(heroAlt,180)))return back("error=catalogue");
  try{await (await settingsCollection()).updateOne({_id:"shop"},{$set:{title,subtitle,seoTitle,seoDescription,heroImage,heroAlt,updatedAt:new Date()}},{upsert:true});}catch{return back("error=catalogue");}
- refresh();back("notice=saved");
+ refresh();redirect("/admin?section=catalogue&view=settings&notice=saved");
 }
 export async function saveCategory(f:FormData){
  await authorised();
@@ -23,7 +23,7 @@ export async function saveCategory(f:FormData){
  const bannerImage=str(f,"bannerImage"),bannerAlt=str(f,"bannerAlt")||name+" by Ziprus Creative";
  if(!safeMedia(bannerImage)||bannerAlt.length>180||!validSlug(_id)||!validText(name,100)||!validText(summary,300)||examples.length>12||examples.some(s=>s.length>100)||!safeMedia(imageUrl)||(imageUrl&&!validText(imageAlt,180))||!validText(seoTitle,100)||!validText(seoDescription,300)||!Number.isInteger(sort)||sort<0||sort>10000)return back("error=catalogue");
  try{const collection=await categoriesCollection();const existing=await getCategories(true);if(str(f,"mode")==="new"&&existing.some(c=>c._id===_id))return back("error=duplicate");await collection.updateOne({_id},{$set:{name,summary,examples,imageUrl,imageAlt,bannerImage,bannerAlt,seoTitle,seoDescription,sort,published,updatedAt:new Date()}},{upsert:true});}catch(error){if(error&&typeof error==="object"&&"digest" in error)throw error;return back("error=catalogue");}
- refresh();back("notice=saved");
+ refresh();redirect("/admin?section=catalogue&view=categories&item="+encodeURIComponent(_id)+"&edit=category&notice=saved");
 }
 export async function saveOffer(f:FormData){
  await authorised();
@@ -45,5 +45,5 @@ export async function saveOffer(f:FormData){
  const pricePence=pricing==="quote"?null:/^\d{1,6}(?:\.\d{1,2})?$/.test(rawPrice)?Math.round(Number(rawPrice)*100):null;
  if(!Number.isInteger(featuredSort)||featuredSort<0||featuredSort>10000||!validText(seoTitle,150)||!validText(seoDescription,300)||!validSlug(_id)||!validSlug(category)||!validText(name,100)||!validText(description,500)||!["product","package"].includes(kind)||!["quote","fixed","from"].includes(pricing)||(pricing!=="quote"&&(pricePence===null||pricePence<=0))||!safeMedia(imageUrl)||(imageUrl&&!validText(imageAlt,180)))return back("error=catalogue");
  try{if(!(await getCategories(true)).some(c=>c._id===category))return back("error=catalogue");const c=await offersCollection();const values={category,name,description,kind:kind as Offer["kind"],pricing:pricing as Offer["pricing"],pricePence,imageUrl,imageAlt,published,featured,featuredSort,seoTitle,seoDescription,productType,attributes,flags,details,includes,minQuantity,quantityStep,gallery,printTypes,colours,packageOptions,packageFaqs,updatedAt:new Date()};if(str(f,"mode")==="new")await c.insertOne({_id,...values});else await c.updateOne({_id},{$set:values},{upsert:starterPackages.some(o=>o._id===_id)});}catch(error){if(error&&typeof error==="object"&&"digest" in error)throw error;return back("error=catalogue");}
- refresh();back("notice=saved");
+ refresh();redirect("/admin?section=catalogue&view=products&item="+encodeURIComponent(_id)+"&notice=saved");
 }

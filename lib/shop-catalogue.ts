@@ -57,7 +57,7 @@ export const starterPackages:Offer[]=[
 ];
 export function sortFeatured(offers:Offer[]){return [...offers].sort((a,b)=>(a.featuredSort??100)-(b.featuredSort??100)||a.name.localeCompare(b.name));}
 export async function getAdminOffers(){
- const records=await getOffers(undefined,true);
+ const records=await (await offersCollection()).find({}).sort({name:1}).toArray();
  const saved=new Set(records.map(o=>o._id));
  return [...records,...starterPackages.filter(o=>!saved.has(o._id))];
 }
