@@ -41,7 +41,7 @@ export default async function Search({searchParams}:{searchParams:Promise<Query>
  const perPage=8,pages=Math.max(1,Math.ceil(filtered.length/perPage)),page=Math.max(1,Math.min(pages,Math.floor(Number(read("page"))||1))),rows=filtered.slice((page-1)*perPage,page*perPage);
  const url=(overrides:Record<string,string>={})=>{const p=new URLSearchParams();if(q)p.set("q",q);for(const v of chosenCats)p.append("category",v);for(const v of chosenTypes)p.append("type",v);for(const v of chosenCustom)p.append("custom",v);if(priceEnabled){p.set("priced","1");p.set("min",String(low));p.set("max",String(high));}p.set("sort",sort);p.set("view",view);p.set("page",String(page));for(const [k,v] of Object.entries(overrides))p.set(k,v);return "/search?"+p.toString();};
  const clear="/search"+(q?"?q="+encodeURIComponent(q):"");
- const [businessOfferings,businessServices]=q&&tokens.length?await Promise.all([getOfferings(),getServices()]):[[],[]];
+ const [businessOfferings,businessServices]:[Awaited<ReturnType<typeof getOfferings>>,Awaited<ReturnType<typeof getServices>>]=q&&tokens.length?await Promise.all([getOfferings(),getServices()]):[[],[]];
  const offeringMatches=businessOfferings.filter(o=>matches([o.name,o.description,o.includes,o.seoTitle,o.seoDescription].join(" ")));
  const serviceMatches=businessServices.filter(s=>s.published&&matches([s.name,s.keywords,s.description,s.detail,s.includes].join(" ")));
  const serviceCount=offeringMatches.length+serviceMatches.length;
