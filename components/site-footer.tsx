@@ -1,9 +1,10 @@
 import Link from "next/link";
+import {contactPhone,contactTel,contactEmail} from "@/lib/contact-info";
 import { BrandImage } from "@/components/brand-image";
 
 const links=[["/","Home"],["/shop","Shop"],["/shop/packages","Packages"],["/business-solutions","Business Solutions"],["/contact","Contact"]];
-const phone=process.env.ZIPRUS_CONTACT_PHONE?.trim()||"";
-const email=process.env.ZIPRUS_CONTACT_EMAIL?.trim()||"";
+const phone=contactPhone;
+const email=contactEmail;
 const validPhone=/^\+?[0-9 ()-]{7,24}$/.test(phone);
 const validEmail=/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
 const networks=[
@@ -23,7 +24,7 @@ export function SiteFooter(){
  return <footer className="footer creative-footer"><div className="shell creative-footer-grid">
  <div className="creative-footer-brand"><Link href="/" aria-label="Ziprus Creative home"><BrandImage kind="logo"/></Link></div>
  <div className="creative-footer-links"><h2>Quick Links</h2><nav aria-label="Footer navigation">{links.map(([href,label])=><Link key={href} href={href}>{label}</Link>)}</nav></div>
- <div className="creative-footer-contact"><h2>Get in Touch</h2>{validPhone&&<a href={"tel:"+phone.replace(/[ ()-]/g,"")}><ContactIcon type="phone"/>{phone}</a>}{validEmail&&<a href={"mailto:"+email}><ContactIcon type="mail"/>{email}</a>}{!validPhone&&!validEmail&&<><span><ContactIcon type="pin"/>Cardiff, Wales · UK</span><Link href="/contact"><ContactIcon type="mail"/>Contact us</Link></>}</div>
+ <div className="creative-footer-contact"><h2>Get in Touch</h2>{validPhone&&<a href={"tel:"+contactTel}><ContactIcon type="phone"/>{phone}</a>}{validEmail&&<a href={"mailto:"+email}><ContactIcon type="mail"/>{email}</a>}{!validPhone&&!validEmail&&<><span><ContactIcon type="pin"/>Cardiff, Wales · UK</span><Link href="/contact"><ContactIcon type="mail"/>Contact us</Link></>}</div>
  <div className="creative-footer-social"><h2>Follow Us</h2><div className="creative-footer-social-icons">{socials.map(n=>n.href?<a key={n.name} href={n.href} aria-label={n.name}><SocialIcon name={n.name}/></a>:<span key={n.name} aria-label={n.name+" link coming soon"} role="img"><SocialIcon name={n.name}/></span>)}</div>{socials.some(n=>!n.href)&&<span className="creative-footer-social-note">{socials.every(n=>!n.href)?"Social links coming soon":"More channels coming soon"}</span>}</div>
  <div className="creative-footer-tagline"><span>Design</span><i aria-hidden="true"/><span>Print</span><i aria-hidden="true"/><span>Technology</span><i aria-hidden="true"/><span>Digital Solutions</span></div>
  </div><div className="shell care-footer-links"><nav aria-label="Customer care and policies">{[["/delivery-information","Delivery Information"],["/returns-refunds","Returns & Refunds"],["/privacy-policy","Privacy Policy"],["/terms-and-conditions","Terms & Conditions"],["/cookie-preferences","Cookie Preferences"]].map(([href,label])=><Link key={href} href={href}>{label}</Link>)}</nav></div></footer>;
