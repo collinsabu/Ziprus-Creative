@@ -1,9 +1,10 @@
 import Link from "next/link";
+import type {Filter} from "mongodb";
 import type {Staff} from "@/lib/cms-auth";
 import {canManageOrders,orderRequests} from "@/lib/order-requests";
 import {ideaRequests} from "@/lib/idea-requests";
 import {quotations,proofs,gbp} from "@/lib/customer-projects";
-import {jobs,canManageJobs,canViewJobs,jobLabels} from "@/lib/creative-jobs";
+import {jobs,canManageJobs,canViewJobs,jobLabels,type Job} from "@/lib/creative-jobs";
 import {purchases,canManageProcurement} from "@/lib/creative-procurement";
 import {jobFinances,canManageFinance,ukToday} from "@/lib/creative-finance";
 type Metric={label:string;value:string|number;href:string};
@@ -14,7 +15,7 @@ async function Sales(){try{
  return <section className="overview-block"><h2>Sales & customer requests</h2><Tiles items={[{label:"New order requests",value:newOrders,href:"/admin?section=orders"},{label:"New enquiries (incl. contact)",value:newIdeas,href:"/admin?section=ideas"},{label:"Orders & project enquiries · last 30 days",value:recentOrders+recentIdeas,href:"/admin?section=pipeline"},{label:"Quotes awaiting response",value:awaiting,href:"/admin?section=quotations"},{label:"Expired quotations",value:expired,href:"/admin?section=quotations"},{label:"Accepted quotations · all time",value:accepted,href:"/admin?section=quotations"},{label:"Artwork awaiting approval",value:designs,href:"/admin?section=designs"}]}/></section>;
  }catch{return <section className="overview-block"><h2>Sales & customer requests</h2><p role="status">Sales figures are temporarily unavailable.</p></section>;}}
 async function Operations({staff}:{staff:Staff}){try{
- const col=await jobs(),scope=canManageJobs(staff)?{}:{assigneeId:staff._id},active={...scope,status:{$nin:["completed","cancelled"]}},late={...active,dueDate:{$ne:"",$lt:ukToday()}};
+ const col=await jobs();const scope:Filter<Job>=canManageJobs(staff)?{}:{assigneeId:staff._id};const active:Filter<Job>={...scope,status:{$nin:["completed","cancelled"]}};const late:Filter<Job>={...active,dueDate:{$ne:"",$lt:ukToday()}};
  const [open,overdue,ready,completed,urgent]=await Promise.all([col.countDocuments(active),col.countDocuments(late),col.countDocuments({...scope,status:"ready"}),col.countDocuments({...scope,status:"completed"}),col.find(late,{projection:{title:1,reference:1,dueDate:1,status:1}}).sort({dueDate:1}).limit(5).toArray()]);
  return <section className="overview-block"><h2>{canManageJobs(staff)?"Projects & operations":"My assigned jobs"}</h2><Tiles items={[{label:"Active jobs",value:open,href:"/admin?section=jobs"},{label:"Overdue jobs",value:overdue,href:"/admin?section=jobs"},{label:"Ready for delivery",value:ready,href:"/admin?section=jobs"},{label:"Completed jobs · all time",value:completed,href:"/admin?section=jobs"}]}/>{urgent.length>0&&<div className="cms-media-card overview-attention"><h3>Overdue work</h3>{urgent.map(j=><Link key={j._id} href={"/admin?section=jobs&job="+encodeURIComponent(j._id)}><strong>{j.title}</strong><span>{j.reference} · {jobLabels[j.status]} · Due {j.dueDate}</span></Link>)}</div>}</section>;
  }catch{return <section className="overview-block"><h2>Projects & operations</h2><p role="status">Job figures are temporarily unavailable.</p></section>;}}
