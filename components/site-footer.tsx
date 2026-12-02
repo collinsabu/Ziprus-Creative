@@ -1,6 +1,7 @@
 import Link from "next/link";
 import {Fragment} from "react";
-import {getFooter,validPhone,validEmail,telFor,socialOptions,safeSocial} from "@/lib/footer-settings";
+import {getFooter,validPhone,validEmail,telFor,socialOptions,safeSocial,safeFooterLogo} from "@/lib/footer-settings";
+import {FooterLogo} from "@/components/footer-logo";
 import { BrandImage } from "@/components/brand-image";
 
 function SocialIcon({name}:{name:string}){
@@ -13,7 +14,7 @@ export async function SiteFooter(){
  const s=await getFooter();
  const socials=socialOptions.map(n=>({...n,href:safeSocial(s.socials[n.key]||"",n.host)})).filter(n=>n.href);
  return <footer className="footer creative-footer"><div className="shell creative-footer-grid">
- <div className="creative-footer-brand"><Link href="/" aria-label="Ziprus Creative home"><BrandImage kind="logo"/></Link>{s.description&&<p className="creative-footer-description">{s.description}</p>}</div>
+ <div className="creative-footer-brand"><Link href="/" aria-label="Ziprus Creative home"><FooterLogo url={safeFooterLogo(s.logoUrl)} fallback={<BrandImage kind="logo"/>}/></Link>{s.description&&<p className="creative-footer-description">{s.description}</p>}</div>
  <div className="creative-footer-links"><h2>{s.quickHeading}</h2><nav aria-label="Footer navigation">{s.links.map(({href,label})=><Link key={href} href={href}>{label}</Link>)}</nav></div>
  <div className="creative-footer-contact"><h2>{s.contactHeading}</h2>{validPhone(s.phone)&&<a href={"tel:"+telFor(s.phone)}><ContactIcon type="phone"/>{s.phone}</a>}{validEmail(s.email)&&<a href={"mailto:"+s.email}><ContactIcon type="mail"/>{s.email}</a>}{s.location&&<span><ContactIcon type="pin"/>{s.location}</span>}{s.hours&&<span>{s.hours}</span>}<Link href="/contact">Contact us →</Link></div>
  <div className="creative-footer-social"><h2>{s.socialHeading}</h2><div className="creative-footer-social-icons">{socials.map(n=><a key={n.name} href={n.href} aria-label={n.name}><SocialIcon name={n.name}/></a>)}</div>{!socials.length&&<span className="creative-footer-social-note">Social links coming soon</span>}</div>
