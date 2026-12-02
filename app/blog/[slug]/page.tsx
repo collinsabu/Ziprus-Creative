@@ -1,0 +1,9 @@
+import Link from "next/link";
+import {notFound} from "next/navigation";
+import type {Metadata} from "next";
+import {articles,blogImage} from "@/lib/blog-settings";
+import {IdeaArtwork} from "@/components/idea-form";
+export const dynamic="force-dynamic";
+async function article(slug:string){if(!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)||slug.length>100)return null;return (await articles()).findOne({_id:slug,published:true,publishedAt:{$ne:null}});}
+export async function generateMetadata({params}:{params:Promise<{slug:string}>}):Promise<Metadata>{const a=await article((await params).slug);return a?{title:a.seoTitle||a.title,description:a.seoDescription||a.excerpt,openGraph:{type:"article",title:a.title,description:a.excerpt,...(blogImage(a)?{images:[blogImage(a)!]}:{})}}:{title:"Article not found",robots:{index:false,follow:false}};}
+export default async function ArticlePage({params}:{params:Promise<{slug:string}>}){const a=await article((await params).slug);if(!a)notFound();return <article className="blog-article"><nav className="care-crumb"><Link href="/">Home</Link><span>/</span><Link href="/blog">Blog & Resources</Link></nav><p className="eyebrow">{a.topic}</p><h1>{a.title}</h1><p className="article-intro">{a.excerpt}</p>{a.publishedAt&&<time dateTime={a.publishedAt.toISOString()}>{new Intl.DateTimeFormat("en-GB",{dateStyle:"long",timeZone:"Europe/London"}).format(a.publishedAt)}</time>}{blogImage(a)&&<IdeaArtwork url={blogImage(a)} fallback={null} alt={a.imageAlt||a.title}/>}<div className="article-body">{a.body.split(/\n\s*\n/).filter(Boolean).map((p,i)=>p.startsWith("## ")?<h2 key={i}>{p.slice(3)}</h2>:<p key={i}>{p}</p>)}</div><div className="care-help"><div><h2>Need help with your project?</h2><p>Tell us what you have in mind.</p></div><Link className="care-button" href="/contact">Get in Touch →</Link></div><p><Link href="/blog">← All articles</Link></p></article>}
