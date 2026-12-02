@@ -1,7 +1,8 @@
 import "server-only";
 import {getDatabase} from "@/lib/mongodb";
+import {getServices} from "@/lib/business-services";
 import type {MediaSlot} from "@/lib/brand-media";
-export type OfferingKind="complete"|"website"|"enhancement";
+export type OfferingKind="complete"|"website"|"enhancement"|"systems"|"industry"|"modules";
 export type Offering={_id:string;kind:OfferingKind;name:string;description:string;includes:string;guidePrice:string;alt:string;slot:MediaSlot|null;published:boolean;order:number;seoTitle:string;seoDescription:string};
 type Seed=[string,OfferingKind,string,string,string,MediaSlot|null];
 const seeds:Seed[]=[
@@ -26,11 +27,28 @@ const seeds:Seed[]=[
 ["website-crm","enhancement","CRM Integration","Connect website enquiries to customer management.","Lead capture\nCRM connection\nWorkflow testing",null],
 ["website-portal","enhancement","Customer Portal Integration","Add customer accounts and self-service functionality.","Account access\nCustomer dashboard\nPermission design",null],
 ["website-analytics","enhancement","Website Analytics","Understand website traffic and conversion activity.","Analytics setup\nConsent-aware measurement\nReporting",null],
-["website-hosting","enhancement","Domain & Hosting Setup","Configure hosting and domain connections.","Domain configuration\nHosting setup\nDeployment support",null]
+["website-hosting","enhancement","Domain & Hosting Setup","Configure hosting and domain connections.","Domain configuration\nHosting setup\nDeployment support",null],
+["crm-software","systems","CRM Solutions","Organise leads, customers and appointments in one business system.","Lead management\nCustomer management\nAppointment management\nDocument storage\nReporting",null],
+["erp-software","systems","ERP Solutions","Coordinate business resources, people and operations.","HR\nFinance\nProcurement\nInventory\nProject management",null],
+["booking-software","systems","Booking Systems","Manage appointments for salons, restaurants, consultants, coaches and personal trainers.","Appointment and booking workflows\nScheduling requirements\nCustomer booking interface",null],
+["membership-software","systems","Membership Systems","Manage memberships for football clubs, churches, associations and community groups.","Membership records\nMember access\nMembership administration",null],
+["care-compliance","industry","Care Agency Management","Digital tools for care agency administration and staff management.","Compliance portal: policies, staff records and audits\nRecruitment portal: job posting and applicant tracking\nStaff platform: training records, supervision logs and annual reviews\nPerformance dashboard and KPI reporting",null],
+["recruitment-crm","industry","Recruitment Agency CRM","Organise customer and candidate management in a dedicated platform.","CRM\nCandidate management systems",null],
+["trades-crm","industry","Trades Business CRM","Manage customers and quotation workflows for trades businesses.","Customer relationship management\nQuotation system",null],
+["church-management","industry","Church Management Systems","Support church administration and community participation.","Membership system\nVolunteer management",null],
+["club-management","industry","Club Management Systems","Support the administration of grassroots football clubs.","Player registration\nMembership fees\nAttendance tracking\nFixtures management",null],
+["business-reporting","modules","Reporting & Dashboards","Bring key operational information into useful reports.","Reporting requirements\nBusiness performance dashboards",null],
+["lead-management","modules","Lead & Customer Management","Track enquiries and customer relationships.","Lead management\nCustomer management",null],
+["staff-management","modules","HR & Staff Management","Organise staff information and HR workflows.","HR requirements\nStaff records",null],
+["inventory-procurement","modules","Inventory & Procurement","Coordinate stock and purchasing workflows.","Inventory\nProcurement",null],
+["finance-module","modules","Finance Management","Develop finance workflows suited to the business.","Finance requirements\nReporting",null],
+["project-management","modules","Project Management","Coordinate project information and management workflows.","Project management\nReporting",null],
+["document-management","modules","Document Storage","Organise business documents and access requirements.","Document storage\nAccess requirements",null]
 ];
 export function defaultOfferings():Offering[]{return seeds.map(([id,kind,name,description,includes,slot],order)=>({_id:id,kind,name,description,includes,slot,guidePrice:"",alt:name+" illustrative artwork",published:true,order,seoTitle:name+" | Ziprus Creative",seoDescription:description}));}
 export async function businessOfferings(){return (await getDatabase()).collection<Offering>("website_business_offerings");}
 export async function readOfferings():Promise<Offering[]>{const rows=await (await businessOfferings()).find({}).toArray();return defaultOfferings().map(s=>{const r=rows.find(v=>v._id===s._id);return {...s,...r,_id:s._id,kind:s.kind,slot:s.slot};}).sort((a,b)=>a.order-b.order);}
-export async function getOfferings(){try{return (await readOfferings()).filter(s=>s.published);}catch{return [];}}
+export function offeringParent(kind:OfferingKind){return kind==="complete"?null:kind==="website"||kind==="enhancement"?"website-development":"crm-erp";}
+export async function getOfferings(){try{const [rows,services]=await Promise.all([readOfferings(),getServices()]);return rows.filter(s=>s.published&&(s.kind==="complete"||services.some(v=>v.published&&v.id===offeringParent(s.kind))));}catch{return [];}}
 export const offeringUrl=(o:Offering)=>"/business-solutions/packages/"+o._id;
 export const offeringEnquiry=(o:Offering)=>"/business-solutions/enquire?offering="+encodeURIComponent(o._id);
