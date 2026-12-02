@@ -4,6 +4,7 @@ import {redirect} from "next/navigation";
 import {revalidatePath} from "next/cache";
 import {communicationStaff} from "@/lib/creative-communication";
 import {emailConversations,emailSource,conversationChannel,normaliseAddress,type ConversationChannel,type EmailConversation,type EmailEntry} from "@/lib/creative-email";
+import {validDueDate} from "@/lib/creative-jobs";
 import {validProjectId} from "@/lib/customer-projects";
 const val=(f:FormData,k:string)=>String(f.get(k)||"").trim();
 function back(ok:boolean,id="",channel:ConversationChannel="email"){revalidatePath("/admin");redirect("/admin?section=communication&view=inbox&kind="+channel+(validProjectId(id)?"&item="+encodeURIComponent(id):"")+"&"+(ok?"notice=email-workspace-saved":"error=email-workspace"));}
@@ -24,7 +25,9 @@ export async function saveEmailConversation(f:FormData){
  if(current){
  channel=current.channel||"email";
  const filter={_id:id,revision},stamp={updatedAt:now,updatedBy:staff._id};
- if(mode==="draft"&&current.status!=="closed"){
+ if(mode==="follow-up"&&current.status!=="closed"){
+ const followUpDate=val(f,"followUpDate"),followUpNote=val(f,"followUpNote");if(validDueDate(followUpDate)&&(!followUpDate||followUpDate>="2000-01-01"&&followUpDate<="2099-12-31")&&followUpNote.length<=400){const r=await col.updateOne(filter,{$set:{...stamp,followUpDate,followUpNote:followUpDate?followUpNote:""},$inc:{revision:1}});ok=r.modifiedCount===1;}
+ }else if(mode==="draft"&&current.status!=="closed"){
  const draft=val(f,"draft");if(draft.length<=12000){const r=await col.updateOne(filter,{$set:{...stamp,draft},$inc:{revision:1}});ok=r.modifiedCount===1;}
  }else if(mode==="status"){
  const status=val(f,"status") as EmailConversation["status"];if(["open","waiting","closed"].includes(status)&&(status!=="closed"||f.get("confirmed")==="on")){
