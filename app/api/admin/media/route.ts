@@ -23,7 +23,7 @@ export async function POST(request:Request){
  try{
   const form=await request.formData();const slot=form.get("slot");const file=form.get("file");
   const offerId=form.get("offerId");
-  if(slot==="footerLogo"&&(!user||!["owner","manager"].includes(user.role)))return fail("Only the owner or a manager can change the footer logo.",403,"permission");
+  if((slot==="footerLogo"||slot==="businessBanner"||(typeof slot==="string"&&slot.startsWith("service")))&&(!user||!["owner","manager"].includes(user.role)))return fail("Only the owner or a manager can change this artwork.",403,"permission");
   let targetOffer:null|{_id:string;name:string;imageAlt:string}=null;
   if(offerId!==null){
    if(slot!=="catalogue"||typeof offerId!=="string"||offerId.length>80||!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(offerId))return fail("Invalid package reference.",400,"offer");
