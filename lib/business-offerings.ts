@@ -2,7 +2,7 @@ import "server-only";
 import {getDatabase} from "@/lib/mongodb";
 import {getServices} from "@/lib/business-services";
 import type {MediaSlot} from "@/lib/brand-media";
-export type OfferingKind="complete"|"website"|"enhancement"|"systems"|"industry"|"modules";
+export type OfferingKind="complete"|"website"|"enhancement"|"systems"|"industry"|"modules"|"ai"|"automation";
 export type Offering={_id:string;kind:OfferingKind;name:string;description:string;includes:string;guidePrice:string;alt:string;slot:MediaSlot|null;published:boolean;order:number;seoTitle:string;seoDescription:string};
 type Seed=[string,OfferingKind,string,string,string,MediaSlot|null];
 const seeds:Seed[]=[
@@ -43,12 +43,20 @@ const seeds:Seed[]=[
 ["inventory-procurement","modules","Inventory & Procurement","Coordinate stock and purchasing workflows.","Inventory\nProcurement",null],
 ["finance-module","modules","Finance Management","Develop finance workflows suited to the business.","Finance requirements\nReporting",null],
 ["project-management","modules","Project Management","Coordinate project information and management workflows.","Project management\nReporting",null],
-["document-management","modules","Document Storage","Organise business documents and access requirements.","Document storage\nAccess requirements",null]
+["document-management","modules","Document Storage","Organise business documents and access requirements.","Document storage\nAccess requirements",null],
+["ai-chatbots","ai","AI Chatbots","Explore AI-powered chat assistants for websites, WhatsApp and Facebook Messenger.","Website chatbots\nWhatsApp chatbots\nFacebook Messenger chatbots\nAnswer enquiries\nAppointment booking and lead generation",null],
+["ai-knowledge-assistants","ai","AI Knowledge Assistants","Help authorised employees find answers from your organisation’s approved documents.","Policies\nProcedures\nTraining manuals\nDocument-based question answering",null],
+["ai-customer-service","ai","AI Customer Service","Explore round-the-clock automated support for routine customer enquiries.","24/7 automated support assistants\nRoutine enquiry handling\nHuman escalation arrangements agreed during planning",null],
+["ai-content-creation","ai","AI Content Creation","Support your content production with AI-assisted drafting and review.","Blog posts\nSocial media content\nProduct descriptions",null],
+["ai-data-analysis","ai","AI Data Analysis","Explore business intelligence tools to help make sense of your business information.","Business intelligence dashboards\nData analysis requirements",null],
+["workflow-automation","automation","Workflow Automation","Reduce repetitive administration through tailored automated workflows.","Email workflows\nInvoice workflows\nReports\nStaff onboarding\nCustomer onboarding",null],
+["microsoft-automation","automation","Microsoft Automation","Connect supported Microsoft tools to streamline internal business processes.","Power Automate\nMicrosoft Forms\nSharePoint\nTeams workflows",null],
+["crm-automation","automation","CRM Automation","Connect lead capture and follow-up workflows to your customer management system.","Lead capture\nFollow-up sequences",null]
 ];
 export function defaultOfferings():Offering[]{return seeds.map(([id,kind,name,description,includes,slot],order)=>({_id:id,kind,name,description,includes,slot,guidePrice:"",alt:name+" illustrative artwork",published:true,order,seoTitle:name+" | Ziprus Creative",seoDescription:description}));}
 export async function businessOfferings(){return (await getDatabase()).collection<Offering>("website_business_offerings");}
 export async function readOfferings():Promise<Offering[]>{const rows=await (await businessOfferings()).find({}).toArray();return defaultOfferings().map(s=>{const r=rows.find(v=>v._id===s._id);return {...s,...r,_id:s._id,kind:s.kind,slot:s.slot};}).sort((a,b)=>a.order-b.order);}
-export function offeringParent(kind:OfferingKind){return kind==="complete"?null:kind==="website"||kind==="enhancement"?"website-development":"crm-erp";}
+export function offeringParent(kind:OfferingKind){return kind==="complete"?null:kind==="website"||kind==="enhancement"?"website-development":kind==="ai"||kind==="automation"?"ai-automation":"crm-erp";}
 export async function getOfferings(){try{const [rows,services]=await Promise.all([readOfferings(),getServices()]);return rows.filter(s=>s.published&&(s.kind==="complete"||services.some(v=>v.published&&v.id===offeringParent(s.kind))));}catch{return [];}}
 export const offeringUrl=(o:Offering)=>"/business-solutions/packages/"+o._id;
 export const offeringEnquiry=(o:Offering)=>"/business-solutions/enquire?offering="+encodeURIComponent(o._id);
