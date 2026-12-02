@@ -5,7 +5,7 @@ import {validProjectId} from "@/lib/customer-projects";
 import {jobs,isJobClosed,validDueDate} from "@/lib/creative-jobs";
 import {suppliers,purchases,procurementStaff,supplierKinds,purchaseStatuses,transitions,purchaseClosed,parseSupplierCost,type Supplier,type PurchaseStatus,type Purchase} from "@/lib/creative-procurement";
 const v=(f:FormData,k:string)=>String(f.get(k)||"").trim();
-function back(section:string,ok:boolean,job=""){revalidatePath("/admin");redirect("/admin?section="+section+(validProjectId(job)?"&job="+encodeURIComponent(job):"")+"&"+(ok?"notice=procurement-saved":"error=procurement"));}
+function back(section:string,ok:boolean,job="",item=""){revalidatePath("/admin");redirect("/admin?section="+section+(validProjectId(job)?"&job="+encodeURIComponent(job):"")+(validProjectId(item)?"&item="+encodeURIComponent(item):"")+"&"+(ok?"notice=procurement-saved":"error=procurement"));}
 export async function saveSupplier(f:FormData){
  const s=await procurementStaff();if(!s)redirect("/admin?error=forbidden");const id=v(f,"id"),revision=Number(v(f,"revision"));let ok=false;
  try{const name=v(f,"name"),kind=v(f,"kind") as Supplier["kind"],contact=v(f,"contact"),email=v(f,"email"),phone=v(f,"phone"),website=v(f,"website"),notes=v(f,"notes"),active=f.get("active")==="on";
@@ -14,7 +14,7 @@ export async function saveSupplier(f:FormData){
  const col=await suppliers(),now=new Date(),data={name,kind,contact,email,phone,website,notes,active,updatedAt:now,updatedBy:s._id};
  if(revision===0){const r=await col.updateOne({_id:id},{$setOnInsert:{_id:id,...data,createdAt:now,revision:1}},{upsert:true});ok=r.upsertedCount===1||r.matchedCount===1;}
  else{const r=await col.updateOne({_id:id,revision},{$set:data,$inc:{revision:1}});ok=r.modifiedCount===1;}
- }}catch{console.error("Supplier save failed");}back("suppliers",ok);
+ }}catch{console.error("Supplier save failed");}back("suppliers",ok,"",id);
 }
 export async function savePurchase(f:FormData){
  const s=await procurementStaff();if(!s)redirect("/admin?error=forbidden");
@@ -29,5 +29,5 @@ export async function savePurchase(f:FormData){
  }else if(old&&!purchaseClosed(old)&&transitions[old.status].includes(status)&&(!["ordered","cancelled","received"].includes(status)||old.status===status||f.get("confirmStatus")==="on")){
  const r=await col.updateOne({_id:id,revision,jobId,status:old.status},{$set:data,$inc:{revision:1}});ok=r.modifiedCount===1;
  }
- }}catch{console.error("Procurement record save failed");}back("procurement",ok,jobId);
+ }}catch{console.error("Procurement record save failed");}back("procurement",ok,jobId,id);
 }
