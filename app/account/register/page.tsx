@@ -1,0 +1,6 @@
+import Link from "next/link";
+import {AuthCard} from "@/components/customer-auth-card";
+import {PasswordField} from "@/components/password-field";
+import {register} from "../actions";
+import {mailReady} from "@/lib/customer-auth";
+export default async function Register({searchParams}:{searchParams:Promise<{message?:string}>}){return <AuthCard title="Create Your Account" description="Register to place orders, get quotations and manage your projects." message={(await searchParams).message||(!mailReady()?"mail":undefined)}><form action={register} className="customer-form"><label>Full name<input name="name" autoComplete="name" required maxLength={100}/></label><label>Email address<input name="email" type="email" autoComplete="email" required maxLength={254}/></label><PasswordField newPassword/><PasswordField name="confirm" label="Confirm password" newPassword/><small>Use at least 12 characters.</small><label className="customer-check"><input type="checkbox" name="terms" required/> I accept the <Link href="/terms-and-conditions">Terms &amp; Conditions</Link> and have read the <Link href="/privacy-policy">Privacy Policy</Link>.</label><button className="customer-primary" disabled={!mailReady()}>Create Account →</button></form><Link className="customer-outline" href="/account/login">Already registered? Sign in</Link></AuthCard>;}

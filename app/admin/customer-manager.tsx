@@ -1,0 +1,5 @@
+import {redirect} from "next/navigation";
+import {currentStaff} from "@/lib/cms-auth";
+import {canManageFooter} from "./footer-manager";
+import {customers} from "@/lib/customer-auth";
+export async function CustomerManager(){if(!canManageFooter(await currentStaff()))redirect("/admin?error=forbidden");let rows;try{rows=await (await customers()).find({verified:true},{projection:{name:1,email:1,createdAt:1,phone:1,organisation:1}}).sort({createdAt:-1}).limit(100).toArray();}catch{return <p>Customer records unavailable.</p>;}return <><h1>Customer Accounts</h1><p>Latest 100 verified customer accounts. Passwords and session tokens are never displayed.</p><section className="cms-media-card">{rows.map(u=><div className="newsletter-admin-row" key={u._id}><div><strong>{u.name}</strong><p>{u.email} · {u.phone||"No phone supplied"}</p><p>{u.organisation||""} · Registered {u.createdAt.toLocaleDateString("en-GB")}</p></div></div>)}{!rows.length&&<p>No verified customer accounts yet.</p>}</section></>;}

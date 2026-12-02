@@ -1,3 +1,4 @@
+import {currentCustomer} from "@/lib/customer-auth";
 import {randomBytes,createHash} from "node:crypto";
 import {NextResponse} from "next/server";
 import {orderRequests,type OrderRequest} from "@/lib/order-requests";
@@ -20,8 +21,10 @@ export async function POST(req:Request){
  const body=JSON.parse(raw);if(!body||typeof body!=="object"||body.website)return fail("Invalid request.");
  const id=str(body.requestId),name=str(body.name),email=str(body.email).toLowerCase(),phone=str(body.phone),organisation=str(body.organisation),instructions=str(body.instructions);
  if(!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(id)||!name||name.length>100||email.length>254||!/^\S+@[^\s@]+\.[^\s@]+$/.test(email)||!/^\+?[0-9 ()-]{7,24}$/.test(phone)||organisation.length>150||instructions.length>2000||!Array.isArray(body.items)||body.items.length<1||body.items.length>40)return fail("Check your details and order selections.");
+ const account=await currentCustomer();if(account&&account.email!==email)return fail("Use your verified account email when placing an order.",400);
+ const ownership=account?{customerId:account._id}:{customerId:{$exists:false as const}};
  const collection=await orderRequests();
- const old=await collection.findOne({_id:id,"customer.email":email},{projection:{reference:1}});
+ const old=await collection.findOne({_id:id,"customer.email":email,...ownership},{projection:{reference:1}});
  if(old)return receipt(id,old.reference);
  const now=Date.now(),bucket=Math.floor(now/3600000),ip=req.headers.get("x-vercel-forwarded-for")||"unknown";
  const attempts=(await getDatabase()).collection<{_id:string;count:number;expiresAt:Date}>("order_request_limits");
@@ -35,7 +38,7 @@ export async function POST(req:Request){
  if(!Number.isInteger(q)||q<(o.minQuantity||1)||q>10000||(q-(o.minQuantity||1))%(o.quantityStep||1)!==0||!["ready","help","discuss"].includes(design)||(printType&&!o.printTypes?.includes(printType))||(colour&&!o.colours?.some(v=>v.name===colour))||(o.printTypes?.length&&!printType)||(o.colours?.length&&!colour))return fail("Review the quantity or customisation for "+o.name+".",409);
  items.push({id:o._id,name:o.name,description:o.description,imageUrl:o.imageUrl,quantity:q,design,printType,colour,pricePence:o.pricePence,pricing:o.pricing});}
  const reference="ZC-"+randomBytes(6).toString("hex").toUpperCase();
- try{await collection.insertOne({_id:id,reference,createdAt:new Date(),status:"new",customer:{name,email,phone,organisation},instructions,items});}catch(e){const previous=await collection.findOne({_id:id,"customer.email":email},{projection:{reference:1}});if(previous)return receipt(id,previous.reference);throw e;}
+ try{await collection.insertOne({_id:id,reference,createdAt:new Date(),status:"new",...(account?{customerId:account._id}:{}),customer:{name,email,phone,organisation},instructions,items});}catch(e){const previous=await collection.findOne({_id:id,"customer.email":email,...ownership},{projection:{reference:1}});if(previous)return receipt(id,previous.reference);throw e;}
  return receipt(id,reference,201);
  }catch{console.error("Order request could not be saved");return fail("Could not submit your request. Please try again.",503);}
 }

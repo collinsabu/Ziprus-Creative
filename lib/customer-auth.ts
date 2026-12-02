@@ -1,0 +1,25 @@
+import "server-only";
+import {createHash,randomBytes,scrypt,timingSafeEqual} from "node:crypto";
+import {cookies,headers} from "next/headers";
+import {getDatabase} from "@/lib/mongodb";
+export type Address={line1:string;line2:string;city:string;postcode:string;country:string};
+export type Customer={_id:string;name:string;email:string;passwordHash:string;verified:boolean;version:number;createdAt:Date;phone?:string;organisation?:string;address?:Address;saved?:string[];verifyHash?:string;verifyExpires?:Date;resetHash?:string;resetExpires?:Date;resetVersion?:number};
+type Session={_id:string;customerId:string;version:number;expiresAt:Date};
+export const customerCookie="zc_customer_session";
+export const digest=(s:string)=>createHash("sha256").update(s).digest("hex");
+export const token=()=>randomBytes(32).toString("base64url");
+export const validToken=(s:string)=>/^[A-Za-z0-9_-]{43}$/.test(s);
+export const emailValue=(s:string)=>s.trim().toLowerCase();
+export const validEmail=(s:string)=>s.length<=254&&/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s);
+export const validPassword=(s:string)=>s.length>=12&&s.length<=128;
+function derive(password:string,salt:string):Promise<Buffer>{return new Promise((resolve,reject)=>scrypt(password,salt,64,{N:32768,r:8,p:1,maxmem:64*1024*1024},(e,k)=>e?reject(e):resolve(k)));}
+export async function passwordHash(password:string){const salt=randomBytes(24).toString("hex");return salt+":"+(await derive(password,salt)).toString("hex");}
+export async function passwordMatches(password:string,stored?:string){if(!validPassword(password))return false;const [salt,hash]=(stored||"0".repeat(48)+":"+"0".repeat(128)).split(":");if(!/^[a-f0-9]{48}$/.test(salt)||!/^[a-f0-9]{128}$/.test(hash||""))return false;return timingSafeEqual(await derive(password,salt),Buffer.from(hash,"hex"));}
+export async function customers(){return (await getDatabase()).collection<Customer>("customer_accounts");}
+async function sessions(){return (await getDatabase()).collection<Session>("customer_sessions");}
+export async function customerThrottle(action:string,email:string,max=6){const db=await getDatabase(),h=await headers(),ip=(h.get("x-vercel-forwarded-for")||"unknown").split(",")[0].trim(),bucket=Math.floor(Date.now()/900000);const col=db.collection<{_id:string;count:number;expiresAt:Date}>("customer_attempts");await col.createIndex({expiresAt:1},{expireAfterSeconds:0});for(const [key,cap] of [["ip:"+ip,30],["email:"+email,max]] as const){const row=await col.findOneAndUpdate({_id:digest(action+":"+key+":"+bucket)},{$inc:{count:1},$setOnInsert:{expiresAt:new Date((bucket+2)*900000)}},{upsert:true,returnDocument:"after"});if(!row||row.count>cap)return false;}return true;}
+export async function startCustomerSession(user:Customer,remember=false){const t=token(),seconds=remember?30*86400:8*3600;const col=await sessions();await col.createIndex({expiresAt:1},{expireAfterSeconds:0});const jar=await cookies(),old=jar.get(customerCookie)?.value;if(old)await col.deleteOne({_id:digest(old)});await col.insertOne({_id:digest(t),customerId:user._id,version:user.version,expiresAt:new Date(Date.now()+seconds*1000)});jar.set(customerCookie,t,{httpOnly:true,secure:process.env.NODE_ENV==="production",sameSite:"lax",path:"/",...(remember?{maxAge:seconds}:{})});}
+export async function currentCustomer(){const t=(await cookies()).get(customerCookie)?.value;if(!t||!validToken(t))return null;const session=await (await sessions()).findOne({_id:digest(t),expiresAt:{$gt:new Date()}});if(!session)return null;return (await customers()).findOne({_id:session.customerId,verified:true,version:session.version});}
+export async function endCustomerSession(){const jar=await cookies(),t=jar.get(customerCookie)?.value;try{if(t&&validToken(t))await (await sessions()).deleteOne({_id:digest(t)});}finally{jar.delete(customerCookie);}}
+export function mailReady(){try{const u=new URL(process.env.CUSTOMER_APP_URL||"");return !!process.env.CUSTOMER_RESEND_API_KEY&&!!process.env.CUSTOMER_EMAIL_FROM&&u.protocol==="https:"&&u.pathname==="/"&&!u.search&&!u.hash&&!u.username&&!u.password;}catch{return false;}}
+export async function customerMail(email:string,kind:"verify"|"reset",t:string){if(!mailReady())throw Error("Mail unavailable");const u=new URL(kind==="verify"?"/account/verify":"/account/reset-password",process.env.CUSTOMER_APP_URL!);u.searchParams.set("token",t);const r=await fetch("https://api.resend.com/emails",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+process.env.CUSTOMER_RESEND_API_KEY},body:JSON.stringify({from:process.env.CUSTOMER_EMAIL_FROM,to:[email],subject:kind==="verify"?"Verify your Ziprus Creative account":"Reset your Ziprus Creative password",text:(kind==="verify"?"Complete your account registration (valid for 24 hours). You will need the password you chose.":"Set a new password (valid for 30 minutes).")+"\n\n"+u.href+"\n\nIf you did not request this, ignore this email."}),signal:AbortSignal.timeout(10000)});if(!r.ok)throw Error("Mail delivery rejected");}
