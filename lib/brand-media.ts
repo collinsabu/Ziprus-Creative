@@ -5,6 +5,7 @@ export const mediaSlots = {
  logoDark: {id:"ziprus-creative/website/logo-dark",label:"Official logo for navy menus",description:"Upload the approved full-colour logo with white lettering and transparent background, suitable for a navy menu.",width:1400},
  shop: {id:"ziprus-creative/homepage/shop",label:"Shop Products image",description:"Branded shirt, mug and cap from the approved welcome mockup.",width:1000},
  confirmation: {id:"ziprus-creative/website/order-confirmation",label:"Order Confirmation artwork",description:"High-resolution branded shopping bag and ceramic mug artwork for the order received page. Use original artwork at least 1200 pixels wide.",width:1600},
+ faqBanner: {id:"ziprus-creative/website/faq-banner",label:"FAQ banner artwork",description:"High-resolution landscape printing workspace artwork without website text.",width:2400},
  aboutBanner: {id:"ziprus-creative/website/about-banner",label:"About Us banner",description:"High-resolution printing and design workspace, without page headings or buttons.",width:2400},
  aboutStudio: {id:"ziprus-creative/website/about-studio",label:"Who We Are artwork",description:"Illustrative creative studio or actual company workspace. Use sharp landscape artwork.",width:1800},
  contact: {id:"ziprus-creative/website/contact",label:"Contact Us artwork",description:"High-resolution customer support or creative workspace image. Use original artwork at least 1600 pixels wide.",width:1600},
