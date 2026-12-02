@@ -1,3 +1,4 @@
+import {getOfferings} from "@/lib/business-offerings";
 import {currentCustomer} from "@/lib/customer-auth";
 import {randomBytes,createHash} from "node:crypto";
 import {ideaRequests} from "@/lib/idea-requests";
@@ -15,6 +16,7 @@ export async function POST(req:Request){
  const id=str(b.requestId),name=str(b.name),email=str(b.email).toLowerCase(),phone=str(b.phone),title=str(b.title),description=str(b.description),source=str(b.source);
  const contact=source==="contact";
  if(!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(id)||!name||name.length>100||email.length>254||!/^\S+@[^\s@]+\.[^\s@]+$/.test(email)||((!contact||phone)&&(!/^\+?[0-9 ()-]{7,24}$/.test(phone)||phone.replace(/\D/g,"").length<7))||(!contact&&!title)||title.length>150||description.length<5||description.length>3000||source.length>120)return fail("Please check all required fields.");
+ if(source.startsWith("business-offering:")&&!(await getOfferings()).some(o=>"business-offering:"+o._id===source))return fail("This offering is no longer available.",400);
  const account=await currentCustomer();if(account&&account.email!==email&&source!=="contact")return fail("Use your verified account email when submitting an enquiry.",400);
  const linked=account&&account.email===email?account:null;
  const ownership=linked?{customerId:linked._id}:{customerId:{$exists:false as const}};

@@ -1,0 +1,10 @@
+import Link from "next/link";
+import {notFound} from "next/navigation";
+import type {Metadata} from "next";
+import {getOfferings,offeringEnquiry} from "@/lib/business-offerings";
+import {mediaUrl} from "@/lib/brand-media";
+import {IdeaArtwork} from "@/components/idea-form";
+export const dynamic="force-dynamic";
+async function find(id:string){return (await getOfferings()).find(o=>o._id===id);}
+export async function generateMetadata({params}:{params:Promise<{id:string}>}):Promise<Metadata>{const o=await find((await params).id);return o?{title:o.seoTitle,description:o.seoDescription}:{title:"Package not found",robots:{index:false,follow:false}};}
+export default async function OfferingPage({params}:{params:Promise<{id:string}>}){const o=await find((await params).id);if(!o)notFound();const back=o.kind==="complete"?"/business-solutions":"/business-solutions/website-development";return <div className="solutions-detail"><nav className="shop-breadcrumb" aria-label="Breadcrumb"><Link href="/">Home</Link><span>›</span><Link href={back}>{o.kind==="complete"?"Business Solutions":"Website Development"}</Link><span>›</span><strong>{o.name}</strong></nav><section className="solutions-detail-hero"><div><p className="solutions-eyebrow">{o.kind==="complete"?"COMPLETE BUSINESS PACKAGE":o.kind==="website"?"WEBSITE PACKAGE":"WEBSITE ENHANCEMENT"}</p><h1>{o.name}</h1><p>{o.description}</p><p>{o.guidePrice||"Personalised quotation"}</p><Link className="solutions-primary" href={offeringEnquiry(o)}>Request a Consultation →</Link></div>{o.slot&&<IdeaArtwork url={mediaUrl(o.slot)} fallback={null} alt={o.alt}/>}</section><section className="solutions-detail-body"><h2 className="content-section-title">What’s included</h2><div className="solutions-includes">{o.includes.split("\n").filter(Boolean).map((v,i)=><div key={i}><span aria-hidden="true">✓</span>{v}</div>)}</div><p>Final scope, price, third-party costs and delivery arrangements are agreed after consultation. No online payment is required.</p><Link className="solutions-primary" href={offeringEnquiry(o)}>Discuss your requirements →</Link></section></div>}
