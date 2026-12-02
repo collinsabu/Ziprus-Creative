@@ -1,0 +1,13 @@
+import "server-only";
+import {getDatabase} from "@/lib/mongodb";
+import {currentStaff,type Staff} from "@/lib/cms-auth";
+export const paymentMethods=["Bank transfer","Card (external)","Cash","Other"] as const;
+export const expenseKinds=["Delivery","Materials (not supplier procurement)","Software & licences","Freelance services (not supplier procurement)","Other direct costs"] as const;
+export type FinanceEntry={id:string;kind:"payment"|"expense";amountPence:number;date:string;category:string;reference:string;notes:string;createdAt:Date;createdBy:string;voidedAt?:Date;voidedBy?:string;voidReason?:string};
+export type JobFinance={_id:string;reference:string;quoteReference:string;totalPence:number;depositPence:number;dueDate:string;notes:string;entries:FinanceEntry[];revision:number;createdAt:Date;updatedAt:Date;updatedBy:string};
+export const canManageFinance=(s:Staff|null)=>!!s&&!s.mustChange&&["owner","manager"].includes(s.role);
+export async function financeStaff(){const s=await currentStaff();return canManageFinance(s)?s:null;}
+export async function jobFinances(){return (await getDatabase()).collection<JobFinance>("creative_job_finances");}
+export function amountPence(s:string){if(!/^\d{1,7}(?:\.\d{1,2})?$/.test(s))return null;const [a,b=""]=s.split(".");const n=Number(a)*100+Number(b.padEnd(2,"0"));return Number.isSafeInteger(n)?n:null;}
+export function financeTotals(f:JobFinance){const active=f.entries.filter(e=>!e.voidedAt);const paid=active.filter(e=>e.kind==="payment").reduce((n,e)=>n+e.amountPence,0);const expense=active.filter(e=>e.kind==="expense").reduce((n,e)=>n+e.amountPence,0);return {paid,expense,balance:f.totalPence-paid,depositRemaining:Math.max(0,f.depositPence-paid)};}
+export function ukToday(){const p=new Intl.DateTimeFormat("en-GB",{timeZone:"Europe/London",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date());const g=(k:string)=>p.find(v=>v.type===k)?.value||"";return g("year")+"-"+g("month")+"-"+g("day");}
