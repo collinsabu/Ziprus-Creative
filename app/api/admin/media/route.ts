@@ -23,7 +23,7 @@ export async function POST(request:Request){
  try{
   const form=await request.formData();const slot=form.get("slot");const file=form.get("file");
   const offerId=form.get("offerId");
-  if((slot==="footerLogo"||slot==="businessBanner"||(typeof slot==="string"&&(slot.startsWith("service")||slot.startsWith("bundle"))))&&(!user||!["owner","manager"].includes(user.role)))return fail("Only the owner or a manager can change this artwork.",403,"permission");
+  if((slot==="social"||slot==="footerLogo"||slot==="businessBanner"||(typeof slot==="string"&&(slot.startsWith("service")||slot.startsWith("bundle"))))&&(!user||!["owner","manager"].includes(user.role)))return fail("Only the owner or a manager can change this artwork.",403,"permission");
   let targetOffer:null|{_id:string;name:string;imageAlt:string}=null;
   if(offerId!==null){
    if(slot!=="catalogue"||typeof offerId!=="string"||offerId.length>80||!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(offerId))return fail("Invalid package reference.",400,"offer");
@@ -31,7 +31,7 @@ export async function POST(request:Request){
    if(!existing)return fail("Save the package before uploading its image.",404,"offer");
    targetOffer=existing;
   }
-  if((slot!=="catalogue"&&!isMediaSlot(slot))||!(file instanceof File)||file.size===0||file.size>3*1024*1024)return fail("Select a JPG, PNG or WebP image up to 3 MB.",400,"file");
+  if((slot!=="catalogue"&&slot!=="social"&&!isMediaSlot(slot))||!(file instanceof File)||file.size===0||file.size>3*1024*1024)return fail("Select a JPG, PNG or WebP image up to 3 MB.",400,"file");
   const buffer=Buffer.from(await file.arrayBuffer());
   const jpg=buffer.length>3&&buffer[0]===255&&buffer[1]===216&&buffer[2]===255;
   const png=buffer.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10]));
@@ -40,7 +40,7 @@ export async function POST(request:Request){
   stage="cloudinary";
   cloudinary.config({cloud_name:cloudName()!,api_key:process.env.CLOUDINARY_API_KEY?.trim(),api_secret:process.env.CLOUDINARY_API_SECRET?.trim(),secure:true});
   const mime=jpg?"image/jpeg":png?"image/png":"image/webp";
-  const uploaded=await cloudinary.uploader.upload("data:"+mime+";base64,"+buffer.toString("base64"),{public_id:slot==="catalogue"?"ziprus-creative/catalogue/"+randomUUID():mediaSlots[slot].id,resource_type:"image",type:"upload",allowed_formats:["jpg","jpeg","png","webp"],overwrite:slot!=="catalogue",invalidate:slot!=="catalogue"});
+  const uploaded=await cloudinary.uploader.upload("data:"+mime+";base64,"+buffer.toString("base64"),{public_id:slot==="catalogue"||slot==="social"?"ziprus-creative/"+(slot==="social"?"social":"catalogue")+"/"+randomUUID():mediaSlots[slot].id,resource_type:"image",type:"upload",allowed_formats:["jpg","jpeg","png","webp"],overwrite:slot!=="catalogue"&&slot!=="social",invalidate:slot!=="catalogue"&&slot!=="social"});
   if(slot==="footerLogo"){
    stage="footer-database";
    const url=safeFooterLogo(uploaded.secure_url);if(!url)throw Error("Unexpected footer logo URL");
@@ -53,7 +53,7 @@ export async function POST(request:Request){
    if(!result.matchedCount)return fail("Image uploaded, but the package no longer exists.",409,"offer");
    revalidatePath("/shop");revalidatePath("/shop/packages");revalidatePath("/shop/packages/"+targetOffer._id);revalidatePath("/shop/[slug]","page");revalidatePath("/admin");
   }
-  if(slot!=="catalogue")revalidatePath("/","layout");
+  if(slot!=="catalogue"&&slot!=="social")revalidatePath("/","layout");
   console.info("Public marketing media uploaded",{slot,packageImageSaved:!!targetOffer});
   return Response.json({url:uploaded.secure_url,saved:!!targetOffer,width:uploaded.width,height:uploaded.height},{headers});
  }catch(error){
