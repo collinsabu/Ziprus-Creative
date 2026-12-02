@@ -46,6 +46,6 @@ export async function unsubscribeNewsletter(token:string){
  const col=await subscribers(),r=await col.updateOne({unsubscribeId:id,status:{$in:["pending","confirmed"]}},{$set:{status:"unsubscribed",withdrawnAt:new Date(),withdrawalSource:"subscriber"},$unset:{verificationHash:"",verificationExpiresAt:""}});
  return r.modifiedCount===1||!!await col.findOne({unsubscribeId:id,status:"unsubscribed"},{projection:{_id:1}});
 }
-export async function eligibleNewsletterCount(){
- return (await subscribers()).countDocuments({status:"confirmed",consentVersion:CONSENT_VERSION,confirmedAt:{$type:"date"},unsubscribeId:{$regex:/^[a-f0-9]{48}$/},withdrawnAt:{$exists:false}});
-}
+export function eligibleNewsletterFilter(){return {status:"confirmed" as const,consentVersion:CONSENT_VERSION,confirmedAt:{$type:"date" as const},unsubscribeId:{$regex:/^[a-f0-9]{48}$/},withdrawnAt:{$exists:false},suppressedAt:{$exists:false}};}
+export async function eligibleNewsletterCount(){return (await subscribers()).countDocuments(eligibleNewsletterFilter());}
+
