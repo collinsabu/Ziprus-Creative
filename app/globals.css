@@ -881,3 +881,16 @@ body:has(.welcome) .basket-count{width:28px;height:28px;top:-13px;right:-14px;fo
 .creative-footer-description{font-size:12px;line-height:1.5;color:#dbe7f5;margin:9px 0 0;overflow-wrap:anywhere}
 .creative-footer-copyright{text-align:center;color:#c8d7e8;font-size:11px;margin:17px 12px 0}
 @media(max-width:600px){.footer-manager-form>.cms-media-card{padding:16px}.footer-link-editor{grid-template-columns:minmax(0,1fr) 70px;gap:9px}.footer-link-editor .footer-check{grid-column:1/-1}.footer-save-actions{gap:12px}.footer-manager-form h2{font-size:19px}}
+
+/* Footer-specific artwork: preserve uploaded colours and transparency. */
+.creative-footer-brand .custom-footer-logo,.footer-logo-preview .custom-footer-logo{display:block;width:100%;height:auto;object-fit:contain;filter:none!important;mix-blend-mode:normal!important;background:transparent!important;padding:0!important}
+.footer-logo-manager{max-width:900px;margin:0 0 20px;display:grid;gap:12px}
+.footer-logo-manager h2,.footer-logo-manager p{margin:0}
+.footer-logo-preview-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:15px}
+.footer-logo-preview-grid strong{font-size:13px}
+.footer-logo-preview{min-height:120px;margin-top:8px;background:linear-gradient(105deg,#061934,#0d2347);border-radius:12px;padding:20px;display:grid;place-items:center}
+.footer-logo-preview .custom-footer-logo,.footer-logo-preview .footer-logo-fallback{width:min(100%,250px)}
+.footer-logo-preview .official-logo{margin:auto}
+.footer-logo-preview .brand-wordmark{color:white}
+.footer-logo-manager .footer-save-actions{padding:0;gap:10px}
+@media(max-width:600px){.footer-logo-manager{padding:16px}.footer-logo-preview{min-height:100px;padding:16px}}
