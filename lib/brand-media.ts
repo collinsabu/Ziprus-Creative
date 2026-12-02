@@ -1,6 +1,7 @@
 import "server-only";
 export const mediaSlots = {
  logo: {id:"ziprus-creative/homepage/logo",label:"Official company logo",description:"Use the approved wide logo, preferably on white or transparent background.",width:1600},
+ footerLogo: {id:"ziprus-creative/website/footer-logo",label:"Footer logo",description:"Independent logo for the navy footer. Transparent PNG or WebP recommended.",width:1000},
  logoDark: {id:"ziprus-creative/website/logo-dark",label:"Official logo for navy menus",description:"Upload the approved full-colour logo with white lettering and transparent background, suitable for a navy menu.",width:1400},
  shop: {id:"ziprus-creative/homepage/shop",label:"Shop Products image",description:"Branded shirt, mug and cap from the approved welcome mockup.",width:1000},
  confirmation: {id:"ziprus-creative/website/order-confirmation",label:"Order Confirmation artwork",description:"High-resolution branded shopping bag and ceramic mug artwork for the order received page. Use original artwork at least 1200 pixels wide.",width:1600},
