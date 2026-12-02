@@ -2,7 +2,7 @@ import "server-only";
 import {getDatabase} from "@/lib/mongodb";
 import {getServices} from "@/lib/business-services";
 import type {MediaSlot} from "@/lib/brand-media";
-export type OfferingKind="complete"|"website"|"enhancement"|"systems"|"industry"|"modules"|"ai"|"automation";
+export type OfferingKind="complete"|"website"|"enhancement"|"systems"|"industry"|"modules"|"ai"|"automation"|"design"|"design-item";
 export type Offering={_id:string;kind:OfferingKind;name:string;description:string;includes:string;guidePrice:string;alt:string;slot:MediaSlot|null;published:boolean;order:number;seoTitle:string;seoDescription:string};
 type Seed=[string,OfferingKind,string,string,string,MediaSlot|null];
 const seeds:Seed[]=[
@@ -51,12 +51,43 @@ const seeds:Seed[]=[
 ["ai-data-analysis","ai","AI Data Analysis","Explore business intelligence tools to help make sense of your business information.","Business intelligence dashboards\nData analysis requirements",null],
 ["workflow-automation","automation","Workflow Automation","Reduce repetitive administration through tailored automated workflows.","Email workflows\nInvoice workflows\nReports\nStaff onboarding\nCustomer onboarding",null],
 ["microsoft-automation","automation","Microsoft Automation","Connect supported Microsoft tools to streamline internal business processes.","Power Automate\nMicrosoft Forms\nSharePoint\nTeams workflows",null],
-["crm-automation","automation","CRM Automation","Connect lead capture and follow-up workflows to your customer management system.","Lead capture\nFollow-up sequences",null]
+["crm-automation","automation","CRM Automation","Connect lead capture and follow-up workflows to your customer management system.","Lead capture\nFollow-up sequences",null],
+["logo-design","design","Logo Design","Create or refresh a logo that reflects your business identity.","Startup Logo Design\nPremium Logo Design\nBrand Refresh\nBrand Modernisation",null],
+["startup-logo","design-item","Startup Logo Design","Create a logo for a new business.","Startup Logo Design\nFinal artwork requirements agreed during consultation",null],
+["premium-logo","design-item","Premium Logo Design","Discuss a more detailed logo design brief.","Premium Logo Design\nFinal artwork requirements agreed during consultation",null],
+["brand-refresh","design-item","Brand Refresh","Refresh your existing logo and visual identity.","Brand Refresh\nFinal artwork requirements agreed during consultation",null],
+["brand-modernisation","design-item","Brand Modernisation","Modernise your existing brand appearance.","Brand Modernisation\nFinal artwork requirements agreed during consultation",null],
+["brand-identity-design","design","Brand Identity Design","Develop a consistent visual identity across your business.","Brand Guidelines\nColour Palettes\nTypography Selection\nBrand Assets",null],
+["brand-guidelines","design-item","Brand Guidelines","Define how your visual identity should be used.","Brand Guidelines\nFinal artwork requirements agreed during consultation",null],
+["colour-palettes","design-item","Colour Palettes","Develop a coordinated brand colour palette.","Colour Palettes\nFinal artwork requirements agreed during consultation",null],
+["typography-selection","design-item","Typography Selection","Choose typography appropriate to your brand.","Typography Selection\nFinal artwork requirements agreed during consultation",null],
+["brand-assets","design-item","Brand Assets","Develop visual assets for consistent branding.","Brand Assets\nFinal artwork requirements agreed during consultation",null],
+["marketing-design","design","Marketing Design","Professional promotional artwork for your campaigns and events.","Flyer Design\nPoster Design\nBrochure Design\nBanner Design\nRoll-up Display Design\nEvent Graphics",null],
+["flyer-design","design-item","Flyer Design","Design artwork for promotional flyers.","Flyer Design\nFinal artwork requirements agreed during consultation",null],
+["poster-design","design-item","Poster Design","Design posters for marketing and events.","Poster Design\nFinal artwork requirements agreed during consultation",null],
+["brochure-design","design-item","Brochure Design","Design brochures to communicate your offering.","Brochure Design\nFinal artwork requirements agreed during consultation",null],
+["banner-design","design-item","Banner Design","Design artwork for banners.","Banner Design\nFinal artwork requirements agreed during consultation",null],
+["roll-up-display-design","design-item","Roll-up Display Design","Design artwork for roll-up displays.","Roll-up Display Design\nFinal artwork requirements agreed during consultation",null],
+["event-graphics","design-item","Event Graphics","Create graphics for your events.","Event Graphics\nFinal artwork requirements agreed during consultation",null],
+["social-media-design","design","Social Media Design","Create coordinated visual content for your social media channels.","Instagram Templates\nFacebook Templates\nLinkedIn Creatives\nStory Designs\nCampaign Graphics",null],
+["instagram-templates","design-item","Instagram Templates","Design reusable Instagram templates.","Instagram Templates\nFinal artwork requirements agreed during consultation",null],
+["facebook-templates","design-item","Facebook Templates","Design reusable Facebook templates.","Facebook Templates\nFinal artwork requirements agreed during consultation",null],
+["linkedin-creatives","design-item","LinkedIn Creatives","Create professional LinkedIn graphics.","LinkedIn Creatives\nFinal artwork requirements agreed during consultation",null],
+["story-design","design-item","Story Designs","Design social media story graphics.","Story Designs\nFinal artwork requirements agreed during consultation",null],
+["campaign-graphics","design-item","Campaign Graphics","Create graphics for social media campaigns.","Campaign Graphics\nFinal artwork requirements agreed during consultation",null],
+["corporate-design","design","Corporate Design","Present your organisation consistently through professional documents and stationery.","Letterhead Design\nBusiness Card Design\nCompany Profile Design\nPresentation Deck Design\nEmployee Handbook Design",null],
+["letterhead-design","design-item","Letterhead Design","Create professional letterhead artwork.","Letterhead Design\nFinal artwork requirements agreed during consultation",null],
+["business-card-design","design-item","Business Card Design","Design business card artwork.","Business Card Design\nFinal artwork requirements agreed during consultation",null],
+["company-profile-design","design-item","Company Profile Design","Design the layout of your company profile.","Company Profile Design\nFinal artwork requirements agreed during consultation",null],
+["presentation-deck-design","design-item","Presentation Deck Design","Design professional presentation slides.","Presentation Deck Design\nFinal artwork requirements agreed during consultation",null],
+["employee-handbook-design","design-item","Employee Handbook Design","Design and format employee handbook content supplied by your organisation.","Employee Handbook Design\nFinal artwork requirements agreed during consultation",null]
 ];
 export function defaultOfferings():Offering[]{return seeds.map(([id,kind,name,description,includes,slot],order)=>({_id:id,kind,name,description,includes,slot,guidePrice:"",alt:name+" illustrative artwork",published:true,order,seoTitle:name+" | Ziprus Creative",seoDescription:description}));}
 export async function businessOfferings(){return (await getDatabase()).collection<Offering>("website_business_offerings");}
 export async function readOfferings():Promise<Offering[]>{const rows=await (await businessOfferings()).find({}).toArray();return defaultOfferings().map(s=>{const r=rows.find(v=>v._id===s._id);return {...s,...r,_id:s._id,kind:s.kind,slot:s.slot};}).sort((a,b)=>a.order-b.order);}
-export function offeringParent(kind:OfferingKind){return kind==="complete"?null:kind==="website"||kind==="enhancement"?"website-development":kind==="ai"||kind==="automation"?"ai-automation":"crm-erp";}
-export async function getOfferings(){try{const [rows,services]=await Promise.all([readOfferings(),getServices()]);return rows.filter(s=>s.published&&(s.kind==="complete"||services.some(v=>v.published&&v.id===offeringParent(s.kind))));}catch{return [];}}
+export function offeringParent(kind:OfferingKind){return kind==="complete"?null:kind==="website"||kind==="enhancement"?"website-development":kind==="ai"||kind==="automation"?"ai-automation":kind==="design"||kind==="design-item"?"graphic-design-branding":"crm-erp";}
+const designGroupIds:Record<string,string>={"startup-logo":"logo-design","premium-logo":"logo-design","brand-refresh":"logo-design","brand-modernisation":"logo-design","brand-guidelines":"brand-identity-design","colour-palettes":"brand-identity-design","typography-selection":"brand-identity-design","brand-assets":"brand-identity-design","flyer-design":"marketing-design","poster-design":"marketing-design","brochure-design":"marketing-design","banner-design":"marketing-design","roll-up-display-design":"marketing-design","event-graphics":"marketing-design","instagram-templates":"social-media-design","facebook-templates":"social-media-design","linkedin-creatives":"social-media-design","story-design":"social-media-design","campaign-graphics":"social-media-design","letterhead-design":"corporate-design","business-card-design":"corporate-design","company-profile-design":"corporate-design","presentation-deck-design":"corporate-design","employee-handbook-design":"corporate-design"};
+export function designGroupFor(id:string){return Object.hasOwn(designGroupIds,id)?designGroupIds[id]:null;}
+export async function getOfferings(){try{const [rows,services]=await Promise.all([readOfferings(),getServices()]);return rows.filter(s=>s.published&&(s.kind==="complete"||services.some(v=>v.published&&v.id===offeringParent(s.kind)))&&(s.kind!=="design-item"||rows.some(g=>g.kind==="design"&&g._id===designGroupFor(s._id)&&g.published)));}catch{return [];}}
 export const offeringUrl=(o:Offering)=>"/business-solutions/packages/"+o._id;
 export const offeringEnquiry=(o:Offering)=>"/business-solutions/enquire?offering="+encodeURIComponent(o._id);
