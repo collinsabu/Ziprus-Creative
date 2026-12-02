@@ -1,0 +1,17 @@
+import "server-only";
+import {getDatabase} from "@/lib/mongodb";
+import {currentStaff,type Staff} from "@/lib/cms-auth";
+export const channels=[
+ {id:"instagram",name:"Instagram",priority:"Launch",purpose:"Visual product and design portfolio",url:"https://www.instagram.com/",method:"Meta publishing API after account authorisation"},
+ {id:"facebook",name:"Facebook",priority:"Launch",purpose:"Local and consumer marketing",url:"https://business.facebook.com/",method:"Meta Pages API after account authorisation"},
+ {id:"linkedin",name:"LinkedIn",priority:"Launch",purpose:"Corporate and technology sales",url:"https://www.linkedin.com/",method:"Company Page API subject to approved access"},
+ {id:"pinterest",name:"Pinterest",priority:"Next",purpose:"Gift, wedding and print discovery",url:"https://business.pinterest.com/",method:"Pinterest API subject to access"},
+ {id:"tiktok",name:"TikTok",priority:"Next",purpose:"Short-form demonstrations",url:"https://www.tiktok.com/",method:"Manual or approved scheduling provider; internal direct-post utilities are not eligible"},
+ {id:"youtube",name:"YouTube",priority:"Next",purpose:"Tutorials and product showcases",url:"https://studio.youtube.com/",method:"YouTube API after authorisation"},
+ {id:"google-business",name:"Google Business Profile",priority:"Eligibility required",purpose:"Local discovery and reviews",url:"https://www.google.com/business/",method:"Only if eligible for in-person customer contact; API access separate"}
+] as const;
+export type Channel=typeof channels[number]["id"];
+export type ContentDraft={_id:string;channel:Channel;title:string;caption:string;plannedDate:string;status:"draft"|"planned"|"published-manually";publishedUrl?:string;publishedAt?:Date;createdAt:Date;updatedAt:Date;updatedBy:string;revision:number};
+export function canManageCommunication(s:Staff|null){return !!s&&s.active&&!s.mustChange&&["owner","manager"].includes(s.role);}
+export async function communicationStaff(){const s=await currentStaff();return canManageCommunication(s)?s:null;}
+export async function contentDrafts(){return (await getDatabase()).collection<ContentDraft>("creative_content_drafts");}

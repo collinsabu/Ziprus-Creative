@@ -1,7 +1,7 @@
 import Link from "next/link";
 import {AdminIcon} from "./admin-icon";
 const groupIcons:Record<string,string>={"Sales & Customers":"sales","Projects & Operations":"jobs","Finance":"finance","Website & Catalogue":"web","Marketing & Content":"marketing","Administration":"settings"};
-type Access={owner:boolean;footer:boolean;media:boolean;orders:boolean;jobAccess:boolean;procurement:boolean;finance:boolean};
+type Access={owner:boolean;footer:boolean;media:boolean;orders:boolean;jobAccess:boolean;procurement:boolean;finance:boolean;communication:boolean};
 type Module={id:string;name:string;description:string;visible:boolean};
 export function adminGroups(a:Access):{name:string;modules:Module[]}[]{
  return [
@@ -9,7 +9,7 @@ export function adminGroups(a:Access):{name:string;modules:Module[]}[]{
  {name:"Projects & Operations",modules:[{id:"jobs",name:"Projects & Jobs",description:"Track job assignments, progress and deadlines.",visible:a.jobAccess},{id:"designs",name:"Design Approvals",description:"Manage private artwork proofs.",visible:a.orders},{id:"suppliers",name:"Suppliers & Partners",description:"Manage private supplier relationships.",visible:a.procurement},{id:"procurement",name:"Procurement & Fulfilment",description:"Track supplier commitments and deliveries.",visible:a.procurement}]},
  {name:"Finance",modules:[{id:"finance",name:"Finance & Profitability",description:"Manage billing records, receipts and job costs.",visible:a.finance}]},
  {name:"Website & Catalogue",modules:[{id:"catalogue",name:"Shop & Catalogue",description:"Manage categories, products and packages.",visible:a.media},{id:"services",name:"Business Solutions",description:"Manage services, artwork and SEO.",visible:a.footer},{id:"media",name:"Website & Media",description:"Manage public website artwork.",visible:a.media},{id:"about",name:"About Us",description:"Manage the company profile.",visible:a.footer},{id:"contact",name:"Contact Page",description:"Manage contact details and SEO.",visible:a.footer},{id:"faq",name:"FAQ Management",description:"Manage questions and topics.",visible:a.footer},{id:"footer",name:"Footer Management",description:"Manage website footer and links.",visible:a.footer}]},
- {name:"Marketing & Content",modules:[{id:"blog",name:"Blog & Resources",description:"Manage articles, artwork and SEO.",visible:a.footer},{id:"newsletter",name:"Newsletter Management",description:"Review consent and withdrawals.",visible:a.footer}]},
+ {name:"Marketing & Content",modules:[{id:"communication",name:"Communication Hub",description:"Plan social content, SEO and customer communication.",visible:a.communication},{id:"blog",name:"Blog & Resources",description:"Manage articles, artwork and SEO.",visible:a.footer},{id:"newsletter",name:"Newsletter Management",description:"Review consent and withdrawals.",visible:a.footer}]},
  {name:"Administration",modules:[{id:"staff",name:"Staff & Permissions",description:"Manage staff accounts and roles.",visible:a.owner}]}
  ].map(g=>({...g,modules:g.modules.filter(m=>m.visible)})).filter(g=>g.modules.length>0);
 }
