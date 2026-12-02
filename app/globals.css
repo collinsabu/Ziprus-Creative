@@ -767,3 +767,11 @@ body:has(.welcome) .basket-count{width:28px;height:28px;top:-13px;right:-14px;fo
  .order-theme-header .mobile-search-field{border-color:#c9d5e4}
 }
 @media(max-width:380px){.site-header .mobile-search-form{width:calc(100% - 20px)}}
+
+/* Navy logo: no box, no grayscale or inversion. White-menu original stays intact. */
+.brand-logo-pair .logo-dark{display:none}
+.order-theme-header .brand-logo-pair:has(.logo-dark) .logo-primary{display:none!important}
+.order-theme-header .brand-logo-pair .logo-dark{display:block!important;background:transparent!important;padding:0!important;filter:none!important;mix-blend-mode:normal!important;max-width:100%}
+.order-theme-header .brand-logo-pair .navy-generated-logo{display:block;filter:none!important;mix-blend-mode:normal!important;background:transparent!important;padding:0!important;border-radius:0!important}
+.order-theme-header .brand-logo-pair .brand-wordmark.navy-generated-logo{color:#fff}
+.order-theme-header .brand-logo-pair .brand-wordmark.navy-generated-logo small{color:#fff}
