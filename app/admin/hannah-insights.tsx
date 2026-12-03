@@ -9,18 +9,18 @@ import {ukToday} from "@/lib/creative-finance";
 import {aiConfigured} from "@/lib/creative-assistant";
 import {AdminIcon} from "./admin-icon";
 
-type Insight={count:number;label:string;href:string;urgent?:boolean};
+type Insight={count:number;label:string;singular:string;href:string;urgent?:boolean};
 const root="/admin?section=communication";
 async function readInsights(){
  const today=ukToday(),now=new Date();
  // Deliberately use bounded count queries, not the full analytics/AI snapshot.
  const results=await Promise.allSettled([
- (async():Promise<Insight>=>({count:await (await jobs()).countDocuments({status:{$nin:["completed","cancelled"]},dueDate:{$gte:"2000-01-01",$lt:today}}),label:"overdue jobs need attention",href:"/admin?section=jobs&status=overdue",urgent:true}))(),
- (async():Promise<Insight>=>({count:await (await emailConversations()).countDocuments({status:{$in:["open","waiting"]},followUpDate:{$gte:"2000-01-01",$lte:today}}),label:"customer follow-ups due",href:root+"&view=inbox&kind=conversations&status=due",urgent:true}))(),
- (async():Promise<Insight>=>{const [orders,ideas]=await Promise.all([(await orderRequests()).countDocuments({status:"new"}),(await ideaRequests()).countDocuments({status:"new"})]);return {count:orders+ideas,label:"new website requests to review",href:root+"&view=inbox&status=new"};})(),
- (async():Promise<Insight>=>({count:await (await quotations()).countDocuments({status:"awaiting",expiresAt:{$gt:now}}),label:"quotations awaiting customer response",href:"/admin?section=quotations&status=awaiting"}))(),
- (async():Promise<Insight>=>({count:await (await proofs()).countDocuments({status:"awaiting"}),label:"artwork approvals pending",href:"/admin?section=designs&status=awaiting"}))(),
- (async():Promise<Insight>=>({count:await (await contentDrafts()).countDocuments({status:"planned",plannedDate:{$gte:"2000-01-01",$lte:today}}),label:"social posts due for manual publishing",href:root+"&view=social&status=due"}))()
+ (async():Promise<Insight>=>({count:await (await jobs()).countDocuments({status:{$nin:["completed","cancelled"]},dueDate:{$gte:"2000-01-01",$lt:today}}),label:"overdue jobs need attention",singular:"overdue job needs attention",href:"/admin?section=jobs&status=overdue",urgent:true}))(),
+ (async():Promise<Insight>=>({count:await (await emailConversations()).countDocuments({status:{$in:["open","waiting"]},followUpDate:{$gte:"2000-01-01",$lte:today}}),label:"customer follow-ups due",singular:"customer follow-up due",href:root+"&view=inbox&kind=conversations&status=due",urgent:true}))(),
+ (async():Promise<Insight>=>{const [orders,ideas]=await Promise.all([(await orderRequests()).countDocuments({status:"new"}),(await ideaRequests()).countDocuments({status:"new"})]);return {count:orders+ideas,label:"new website requests to review",singular:"new website request to review",href:root+"&view=inbox&status=new"};})(),
+ (async():Promise<Insight>=>({count:await (await quotations()).countDocuments({status:"awaiting",expiresAt:{$gt:now}}),label:"quotations awaiting customer response",singular:"quotation awaiting customer response",href:"/admin?section=quotations&status=awaiting"}))(),
+ (async():Promise<Insight>=>({count:await (await proofs()).countDocuments({status:"awaiting"}),label:"artwork approvals pending",singular:"artwork approval pending",href:"/admin?section=designs&status=awaiting"}))(),
+ (async():Promise<Insight>=>({count:await (await contentDrafts()).countDocuments({status:"planned",plannedDate:{$gte:"2000-01-01",$lte:today}}),label:"social posts due for manual publishing",singular:"social post due for manual publishing",href:root+"&view=social&status=due"}))()
  ]);
  const available=results.flatMap(r=>r.status==="fulfilled"?[r.value]:[]);
  return {available,unavailable:results.length-available.length};
@@ -44,8 +44,8 @@ export async function HannahInsights(){
  if(!await communicationStaff())return null;
  const {available,unavailable}=await readInsights(),active=available.filter(r=>r.count>0),shown=active.slice(0,4);
  return <section className="hannah-insights-card" aria-labelledby="hannah-insights-title">
- <div className="hannah-insights-heading"><div className="hannah-avatar-wrap"><HannahAvatar/></div><div className="hannah-insights-intro"><span className="hannah-insights-eyebrow">YOUR BUSINESS ASSISTANT</span><h2 id="hannah-insights-title">Hannah Insights</h2><p>Your next priorities, at a glance.</p></div><span className="hannah-insights-mode"><span aria-hidden="true"/>Live records</span></div>
- {shown.length>0?<ul className="hannah-insights-list">{shown.map(r=><li key={r.href}><Link href={r.href}><span className={"hannah-insight-marker"+(r.urgent?" urgent":"")}><AdminIcon kind={r.urgent?"clock":"document"}/></span><span><strong>{r.count.toLocaleString("en-GB")}</strong> {r.label}</span><span className="hannah-insight-arrow" aria-hidden="true">›</span></Link></li>)}</ul>:<div className="hannah-insights-empty"><span className="hannah-insight-marker"><AdminIcon kind="sparkles"/></span><p>{available.length===0?"I couldn't read the business records right now. Please open the relevant workspaces to review your priorities.":"No outstanding priorities found in the available records. Review your marketing plan and prepare for new customer enquiries."}</p></div>}
+ <div className="hannah-insights-heading"><div className="hannah-avatar-wrap"><HannahAvatar/></div><div className="hannah-insights-intro"><span className="hannah-insights-eyebrow">YOUR BUSINESS ASSISTANT</span><h2 id="hannah-insights-title">Hannah Insights</h2><p>Your next priorities, at a glance.</p></div><span className="hannah-insights-mode"><span aria-hidden="true"/>{available.length===0?"Records unavailable":"Live records"}</span></div>
+ {shown.length>0?<ul className="hannah-insights-list">{shown.map(r=><li key={r.href}><Link href={r.href}><span className={"hannah-insight-marker"+(r.urgent?" urgent":"")}><AdminIcon kind={r.urgent?"clock":"document"}/></span><span><strong>{r.count.toLocaleString("en-GB")}</strong> {r.count===1?r.singular:r.label}</span><span className="hannah-insight-arrow" aria-hidden="true">›</span></Link></li>)}</ul>:<div className="hannah-insights-empty"><span className="hannah-insight-marker"><AdminIcon kind="sparkles"/></span><p>{available.length===0?"I couldn't read the business records right now. Please open the relevant workspaces to review your priorities.":"No outstanding priorities found in the available records. Review your marketing plan and prepare for new customer enquiries."}</p></div>}
  {unavailable>0&&<p className="hannah-insights-warning" role="status">Some insight sources are unavailable. Missing figures have not been treated as zero.</p>}
  <div className="hannah-insights-footer"><Link className="hannah-insights-cta" href="/admin?section=assistant#hannah-ask"><AdminIcon kind="sparkles"/><span>Ask Hannah a question</span><span aria-hidden="true">→</span></Link><p>{active.length>4?"Showing the first four priorities. ":""}Based on stored business records · {aiConfigured()?"AI assistance available":"AI connection pending"}</p></div>
  </section>;
