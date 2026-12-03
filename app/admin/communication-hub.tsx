@@ -1,4 +1,5 @@
 import Link from "next/link";
+import type {Filter} from "mongodb";
 import {randomUUID} from "node:crypto";
 import {cloudName,mediaConfigured,mediaUrl} from "@/lib/brand-media";
 import {validDueDate} from "@/lib/creative-jobs";
@@ -17,7 +18,7 @@ import {validProjectId} from "@/lib/customer-projects";
 import {ukToday} from "@/lib/creative-finance";
 import {saveContentDraft} from "./communication-actions";
 import {AdminIcon} from "./admin-icon";
-import {cleanSales,searchMatch,pageRows,SalesTable,SalesState,SalesDetail,shortDate} from "./sales-ui";
+import {cleanSales,databasePage,literalSearch,SalesTable,SalesState,SalesDetail,shortDate} from "./sales-ui";
 const root="/admin?section=communication";
 const tabs=[["overview","Overview"],["social","Social media"],["seo","SEO & analytics"],["inbox","Customer inbox"],["campaigns","Newsletter & campaigns"],["connections","Connections"]] as const;
 const dayShift=(d:string,n:number)=>{const t=new Date(d+"T12:00:00Z");t.setUTCDate(t.getUTCDate()+n);return t.toISOString().slice(0,10);};
@@ -30,9 +31,11 @@ async function ContentCalendar({date,today}:{date:string;today:string}){
 export async function CommunicationHub({params={}}:{params?:{view?:string;item?:string;q?:string;status?:string;page?:string;kind?:string;category?:string;edit?:string;source?:string}}){
  const staff=await communicationStaff();if(!staff)redirect("/admin?error=forbidden");
  const view=tabs.some(t=>t[0]===params.view)?params.view:"overview";
- let rows:ContentDraft[]=[];try{if(view==="social")rows=await (await contentDrafts()).find({}).sort({updatedAt:-1}).limit(200).toArray();}catch{return <><h1>Communication Hub</h1><p role="alert">Content planner unavailable. Check database connectivity.</p></>;}
+
  const today=ukToday(),requestedDate=cleanSales(params.category,10),calendarDate=requestedDate&&validDueDate(requestedDate)&&requestedDate>="2000-01-01"&&requestedDate<="2099-12-31"?requestedDate:today,calendar=params.kind==="calendar";const choices=channels.map(c=>({id:c.id,name:c.name}));const cloudPrefix=cloudName()?"https://res.cloudinary.com/"+cloudName()+"/image/upload/":"";
- const q=cleanSales(params.q),status=["draft","planned","due","published-manually"].includes(cleanSales(params.status))?cleanSales(params.status):"",matching=rows.filter(r=>(!status||(status==="due"?r.status==="planned"&&r.plannedDate<=today:r.status===status))&&searchMatch(q,r.title,r.caption,channels.find(c=>c.id===r.channel)?.name));const paged=pageRows(matching,params.page);
+ const q=cleanSales(params.q),status=["draft","planned","due","published-manually"].includes(cleanSales(params.status))?cleanSales(params.status):"";
+ let paged={...databasePage(0,params.page),visible:[] as ContentDraft[]};
+ if(view==="social"&&!calendar){try{const col=await contentDrafts(),filter:Filter<ContentDraft>=status==="due"?{status:"planned",plannedDate:{$gte:"2000-01-01",$lte:today}}:status?{status:status as ContentDraft["status"]}:{};if(q){const re=literalSearch(q);filter.$or=[{title:re},{caption:re},{channel:{$in:channels.filter(c=>re.test(c.name)).map(c=>c.id)}}];}const pg=databasePage(await col.countDocuments(filter),params.page),visible=await col.find(filter).sort(status==="due"?{plannedDate:1,plannedTime:1,_id:1}:{updatedAt:-1,_id:1}).skip(pg.skip).limit(pg.limit).toArray();paged={...pg,visible};}catch{return <><h1>Communication Hub</h1><p role="alert">Content planner unavailable. Check database connectivity.</p></>;}}
  const id=cleanSales(params.item,36),selected=view==="social"&&validProjectId(id)?await (await contentDrafts()).findOne({_id:id}):null;
  const newGroupId=randomUUID();const related=selected?.groupId?await (await contentDrafts()).find({groupId:selected.groupId,_id:{$ne:selected._id}}).limit(channels.length).toArray():[];
  const socialHref=(changes:Record<string,string|number>={})=>{const p=new URLSearchParams({section:"communication",view:"social"});for(const [k,v] of Object.entries({q,status,page:paged.page,...changes}))if(v!=="")p.set(k,String(v));return "/admin?"+p.toString();};

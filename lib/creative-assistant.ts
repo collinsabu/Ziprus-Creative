@@ -30,6 +30,7 @@ export function attentionItems(s:Snapshot):Attention[]{
 }
 export async function reserveAssistantRequest(staffId:string){
  const day=ukToday(),col=(await getDatabase()).collection<{_id:string;count:number;expiresAt:Date}>("creative_ai_limits"),expiry=new Date(Date.now()+3*86400000);
+ await col.createIndex({expiresAt:1},{expireAfterSeconds:0});
  const personal=await col.findOneAndUpdate({_id:"staff:"+staffId+":"+day},{$inc:{count:1},$setOnInsert:{expiresAt:expiry}},{upsert:true,returnDocument:"after"});if(!personal||personal.count>20)return false;
  const global=await col.findOneAndUpdate({_id:"all:"+day},{$inc:{count:1},$setOnInsert:{expiresAt:expiry}},{upsert:true,returnDocument:"after"});return !!global&&global.count<=50;
 }

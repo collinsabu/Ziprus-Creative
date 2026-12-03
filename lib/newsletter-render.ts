@@ -3,7 +3,8 @@ import {type NewsletterCampaign,newsletterDestinations,newsletterThemes} from "@
 import {safeSocialArtwork} from "@/lib/creative-communication";
 import {mediaUrl} from "@/lib/brand-media";
 import {marketingOrigin} from "@/lib/creative-marketing";
-const esc=(s:string)=>s.replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]||c));
+const htmlEntities:Record<string,string>={"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"};
+const esc=(s:string)=>s.replace(/[&<>"']/g,c=>htmlEntities[c]||c);
 export function newsletterRenderCheck(c:NewsletterCampaign){
  const issues:string[]=[];
  if(!c.name.trim()||!c.subject.trim()||!c.headline.trim()||!c.body.trim())issues.push("Required content missing");
