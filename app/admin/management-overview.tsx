@@ -1,5 +1,7 @@
 import Link from "next/link";
 import {AdminIcon} from "./admin-icon";
+import {HannahInsights} from "./hannah-insights";
+import {canManageCommunication} from "@/lib/creative-communication";
 import type {Filter} from "mongodb";
 import type {Staff} from "@/lib/cms-auth";
 import {canManageOrders,orderRequests} from "@/lib/order-requests";
@@ -54,4 +56,4 @@ async function SalesVisuals(){try{
  }catch{return <p role="status" className="cms-warning">Recent activity charts are temporarily unavailable.</p>;}}
 function QuickActions({staff}:{staff:Staff}){const actions=[{name:"Review enquiries",href:"ideas",icon:"sales",show:canManageOrders(staff)},{name:"Manage quotations",href:"quotations",icon:"document",show:canManageOrders(staff)},{name:"Manage jobs",href:"jobs",icon:"jobs",show:canViewJobs(staff)},{name:"Manage suppliers",href:"suppliers",icon:"truck",show:canManageProcurement(staff)},{name:"Record payments",href:"finance",icon:"finance",show:canManageFinance(staff)}].filter(a=>a.show);return actions.length>0?<section className="overview-quick"><h2>Quick actions</h2><div>{actions.map(a=><Link key={a.href} href={"/admin?section="+a.href}><AdminIcon kind={a.icon}/><span>{a.name}</span></Link>)}</div></section>:null;}
 
-export async function ManagementOverview({staff}:{staff:Staff}){if(staff.mustChange||!staff.active)return null;return <div className="management-overview"><div className="overview-title"><div><h1>Overview Dashboard</h1><p>Welcome, {staff.name}. Monitor your business performance and key activities.</p></div><span className="overview-date"><AdminIcon kind="clock"/>{new Intl.DateTimeFormat("en-GB",{dateStyle:"long",timeZone:"Europe/London"}).format(new Date())}</span></div>{canManageOrders(staff)&&<><Sales/><SalesVisuals/></>}{canViewJobs(staff)&&<Operations staff={staff}/>}{canManageProcurement(staff)&&<Procurement/>}{canManageFinance(staff)&&<Finance/>}<QuickActions staff={staff}/></div>;}
+export async function ManagementOverview({staff}:{staff:Staff}){if(staff.mustChange||!staff.active)return null;return <div className="management-overview"><div className="overview-title"><div><h1>Overview Dashboard</h1><p>Welcome, {staff.name}. Monitor your business performance and key activities.</p></div><span className="overview-date"><AdminIcon kind="clock"/>{new Intl.DateTimeFormat("en-GB",{dateStyle:"long",timeZone:"Europe/London"}).format(new Date())}</span></div>{canManageCommunication(staff)&&<HannahInsights/>}{canManageOrders(staff)&&<><Sales/><SalesVisuals/></>}{canViewJobs(staff)&&<Operations staff={staff}/>}{canManageProcurement(staff)&&<Procurement/>}{canManageFinance(staff)&&<Finance/>}<QuickActions staff={staff}/></div>;}
