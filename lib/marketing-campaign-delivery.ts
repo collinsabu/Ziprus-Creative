@@ -40,17 +40,18 @@ async function reserveQuota(){
  const r=await col.findOneAndUpdate({_id:"campaign-pilot:"+ukToday()},{$inc:{count:1}},{upsert:true,returnDocument:"after"});
  return !!r&&r.count<=30;
 }
-export async function dispatchCampaignOne(id:string,revision:number,staffId:string){
+export async function dispatchCampaignOne(id:string,revision:number,staffId:string,scheduled=false){
  if(!campaignDeliveryEnabled())return "disabled" as const;
  const col=await newsletterCampaigns(),c=await col.findOne({_id:id,revision,status:"reviewed-held","dispatch.revision":revision,"dispatch.state":"queued"});
- if(!c?.dispatch||c.dispatch.recipients.some(r=>r.state==="sending"||r.state==="uncertain"))return "blocked" as const;
+ if(!c?.dispatch||(scheduled?(!c.dispatch.schedule?.enabled||c.dispatch.schedule.notBefore>new Date().toISOString()||c.dispatch.schedule.notAfter<=new Date().toISOString()):c.dispatch.schedule?.enabled)||c.dispatch.recipients.some(r=>r.state==="sending"||r.state==="uncertain"))return "blocked" as const;
  if(c.plannedDate&&c.plannedDate>ukToday())return "too-early" as const;
  const recipient=c.dispatch.recipients.find(r=>r.state==="queued");
  if(!recipient)return "complete" as const;
  if(!await reserveQuota())return "quota" as const;
  const email=recipient.email,now=new Date();
  // One active claim per campaign; concurrent requests cannot claim a different recipient.
- const claimed=await col.updateOne({_id:id,revision,status:"reviewed-held","dispatch.state":"queued",$and:[{"dispatch.recipients":{$elemMatch:{email,state:"queued"}}},{"dispatch.recipients":{$not:{$elemMatch:{state:{$in:["sending","uncertain"]}}}}}]},{$set:{"dispatch.recipients.$[r].state":"sending","dispatch.recipients.$[r].at":now,updatedAt:now,updatedBy:staffId}},{arrayFilters:[{"r.email":email,"r.state":"queued"}]});
+ const scheduledFilter=scheduled?{"dispatch.schedule.enabled":true,"dispatch.schedule.notBefore":{$lte:now.toISOString()},"dispatch.schedule.notAfter":{$gt:now.toISOString()}}:{"dispatch.schedule.enabled":{$ne:true}};
+ const claimed=await col.updateOne({_id:id,revision,status:"reviewed-held","dispatch.state":"queued",...scheduledFilter,$and:[{"dispatch.recipients":{$elemMatch:{email,state:"queued"}}},{"dispatch.recipients":{$not:{$elemMatch:{state:{$in:["sending","uncertain"]}}}}}]},{$set:{"dispatch.recipients.$[r].state":"sending","dispatch.recipients.$[r].at":now,updatedAt:now,updatedBy:staffId}},{arrayFilters:[{"r.email":email,"r.state":"queued"}]});
  if(!claimed.modifiedCount)return "blocked" as const;
  const filter={_id:id,revision,"dispatch.recipients":{$elemMatch:{email,state:"sending"}}};
  async function finish(state:CampaignRecipient["state"],providerId?:string){
