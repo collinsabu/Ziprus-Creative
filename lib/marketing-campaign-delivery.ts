@@ -10,10 +10,11 @@ import {parseCampaignAudience} from "@/lib/marketing-contact-types";
 import {campaignTests} from "@/lib/marketing-test-delivery";
 import {newsletterRenderCheck,renderCampaignDelivery} from "@/lib/newsletter-render";
 import {ukToday} from "@/lib/creative-finance";
+import {marketingWebhookConfigured} from "@/lib/marketing-webhook-verification";
 export const campaignPilotLimit=50;
 export function campaignDeliveryEnabled(){
  const sender=process.env.NEWSLETTER_EMAIL_FROM?.trim()||"";
- return process.env.NEWSLETTER_CAMPAIGN_SEND_ENABLED==="true"&&newsletterReadiness().verificationReady&&marketingOrigin()==="https://zipruscreative.co.uk"&&/^(?:[a-z0-9._+-]+@zipruscreative\.co\.uk|[a-z0-9 .&_-]+ <[a-z0-9._+-]+@zipruscreative\.co\.uk>)$/i.test(sender);
+ return process.env.NEWSLETTER_CAMPAIGN_SEND_ENABLED==="true"&&marketingWebhookConfigured()&&process.env.NEWSLETTER_DELIVERY_CHECKS_CONFIRMED==="true"&&newsletterReadiness().verificationReady&&marketingOrigin()==="https://zipruscreative.co.uk"&&/^(?:[a-z0-9._+-]+@zipruscreative\.co\.uk|[a-z0-9 .&_-]+ <[a-z0-9._+-]+@zipruscreative\.co\.uk>)$/i.test(sender);
 }
 const safeEmail=(v:string)=>v.length<=254&&/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(v)&&!/[\x00-\x1f\x7f]/.test(v);
 export async function reviewCampaignAudience(c:NewsletterCampaign){
@@ -64,7 +65,7 @@ export async function dispatchCampaignOne(id:string,revision:number,staffId:stri
   if(!token||!safeEmail(email)){await finish("skipped");return "skipped" as const;}
   const content=renderCampaignDelivery(c,token);
   const key=createHash("sha256").update(id+":"+revision+":"+email).digest("hex");
-  const response=await fetch("https://api.resend.com/emails",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+process.env.NEWSLETTER_RESEND_API_KEY,"Idempotency-Key":"creative-campaign-"+key},body:JSON.stringify({from:process.env.NEWSLETTER_EMAIL_FROM,to:[email],subject:content.subject,html:content.html,text:content.text}),signal:AbortSignal.timeout(10000)});
+  const response=await fetch("https://api.resend.com/emails",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+process.env.NEWSLETTER_RESEND_API_KEY,"Idempotency-Key":"creative-campaign-"+key},body:JSON.stringify({from:process.env.NEWSLETTER_EMAIL_FROM,to:[email],subject:content.subject,html:content.html,text:content.text,headers:{"List-Unsubscribe":"<"+marketingOrigin()+"/api/newsletter/one-click?token="+token+">","List-Unsubscribe-Post":"List-Unsubscribe=One-Click"},tags:[{name:"category",value:"creative_marketing_campaign"},{name:"campaign",value:id},{name:"revision",value:String(revision)}]}),signal:AbortSignal.timeout(10000)});
   if(!response.ok)throw Error("Provider acceptance unconfirmed");
   const data=await response.json(),providerId=typeof data?.id==="string"?data.id.slice(0,150):"";
   if(!providerId)throw Error("No provider id");
