@@ -37,7 +37,7 @@ export async function prepareDraft(actor:string,to:string,subject:string,body:st
  await (await col()).insertOne(d);
  return {status:"ready",draft:{_id:d._id,to:d.to,cc:d.cc,bcc:d.bcc,thread:d.thread,subject:d.subject,body:d.body,format:d.format,attachments:attachments.map(({name,size})=>({name,size}))}};
 }
-function escapeHtml(text:string){return text.replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]||c));}
+function escapeHtml(text:string){const entities:Record<string,string>={"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"};return text.replace(/[&<>"']/g,c=>entities[c]||c);}
 function brandedHtml(text:string){
  const paragraphs=text.replace(/\r\n?/g,"\n").split(/\n[ \t]*\n/).map(p=>'<p style="margin:0 0 16px;white-space:normal">'+escapeHtml(p).replace(/\n/g,"<br>")+"</p>").join("");
  return '<!doctype html><html lang="en-GB"><body style="margin:0;background:#f3f5f8;color:#172b49;font-family:Arial,sans-serif;font-size:15px;line-height:1.6"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:24px 12px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:640px;background:white;border:1px solid #e0e6ed"><tr><td style="padding:20px 26px;border-top:4px solid #235b9a;border-bottom:1px solid #e0e6ed;font-weight:bold;font-size:22px;color:#172b49">Ziprus Creative</td></tr><tr><td style="padding:26px;overflow-wrap:anywhere">'+paragraphs+'</td></tr></table></td></tr></table></body></html>';
