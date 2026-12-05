@@ -4,7 +4,15 @@ export const managementQuestions=[
  {id:"opportunities",label:"What printing, design or digital business opportunities have we received today?"},
  {id:"followups",label:"Which customers require follow-ups?"},
  {id:"quotations",label:"Which quotations need management attention?"},
- {id:"priorities",label:"What should I prioritise today?"}
+ {id:"priorities",label:"What should I prioritise today?"},
+ {id:"subscribers",label:"How many confirmed newsletter subscribers do we have?"},
+ {id:"eligible",label:"How many contacts are eligible for marketing campaigns?"},
+ {id:"groups",label:"Which audience group has the most subscribers?"},
+ {id:"schedules",label:"Are there any scheduled campaigns?"},
+ {id:"resend",label:"Is our Resend integration working?"},
+ {id:"campaign-focus",label:"What should our next marketing campaign focus on?"},
+ {id:"marketing-attention",label:"What marketing activities require my attention?"},
+ {id:"campaign-performance",label:"How are our email campaigns performing?"}
 ] as const;
 export type ManagementQuestion=typeof managementQuestions[number]["id"];
 export type ManagementItem={title:string;detail:string;href:string};
@@ -19,8 +27,26 @@ export function londonDate(date:Date){
  return get("year")+"-"+get("month")+"-"+get("day");
 }
 
+export const marketingQuestionIds=["subscribers","eligible","groups","schedules","resend","campaign-focus","marketing-attention","campaign-performance"] as const;
+export type MarketingQuestion=typeof marketingQuestionIds[number];
+export function isMarketingQuestion(q:ManagementQuestion|undefined):q is MarketingQuestion{return marketingQuestionIds.some(x=>x===q);}
 export function classifyManagementQuestion(raw:string):ManagementQuestion|null{
  const q=raw.trim().toLowerCase();
+ // Exact supported labels and bounded read-only paraphrases; never send or mutate records.
+ if(!q||q.length>240)return null;
+ const exact=managementQuestions.find(x=>x.label.toLowerCase().replace(/\?$/,"")===q.replace(/\?$/,""));if(exact)return exact.id;
+ const marketingMatches:ManagementQuestion[]=[];
+ if(!/\b(yesterday|last|tomorrow|week|month|year|between|since|before|after|send|delete|move|publish|create|change|update|automatically|remove|unsubscribe|subscribe)\b/.test(q)){
+ if(/\b(how many|count|number of)\b/.test(q)&&/\bsubscribers?\b/.test(q)&&!/\b(eligible|groups?|audiences?|pending|unsubscribed|suppressed)\b/.test(q))marketingMatches.push("subscribers");
+ if(/\b(how many|count|number of)\b/.test(q)&&/\beligible\b/.test(q)&&/\b(contacts?|subscribers?|recipients?|audiences?)\b/.test(q))marketingMatches.push("eligible");
+ if(/\b(groups?|segments?|audiences?)\b/.test(q)&&/\b(most|largest|biggest|breakdown|by group)\b/.test(q)&&/\b(subscribers?|contacts?|eligible)\b/.test(q))marketingMatches.push("groups");
+ if(/\b(scheduled|scheduling|scheduler)\b/.test(q)&&/\b(campaigns?|working|status|connection)\b/.test(q))marketingMatches.push("schedules");
+ if(/\b(resend|webhooks?)\b/.test(q)&&/\b(working|status|connected|integration|verified|connection)\b/.test(q))marketingMatches.push("resend");
+ if(/\b(campaigns?)\b/.test(q)&&/\b(focus|recommend|recommendation|ideas?)\b/.test(q)&&/\b(marketing|email|newsletter)\b/.test(q))marketingMatches.push("campaign-focus");
+ if(/\bmarketing\b/.test(q)&&/\b(attention|priorities|prioriti[sz]e)\b/.test(q))marketingMatches.push("marketing-attention");
+ if(/\b(campaigns?)\b/.test(q)&&/\b(performance|performing|analytics|delivery results)\b/.test(q))marketingMatches.push("campaign-performance");
+ }
+ if(marketingMatches.length)return marketingMatches.length===1?marketingMatches[0]:null;
  if(!q||q.length>240||/\b(yesterday|last|tomorrow|week|month|year|between|since|before|after|next|send|delete|move|publish|create|change|update|automatically|unread|unanswered|unreplied|replied|sent|outbox|spam|junk|trash|archive|attachment|attachments|unresponded|not replied|not answered|not responded|how much|total value|revenue|profit)\b|\b\d{1,4}[/-]\d{1,2}\b/.test(q))return null;
  const matches:ManagementQuestion[]=[];
  if(/\b(prioriti[sz]e|priorities|what should i do|what needs attention)\b/.test(q))matches.push("priorities");
