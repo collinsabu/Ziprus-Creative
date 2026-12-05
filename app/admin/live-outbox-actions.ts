@@ -22,7 +22,7 @@ export async function prepareLiveEmail(_state:DraftResult,form:FormData):Promise
   if(original.message.replyAddress.toLowerCase()!==to.toLowerCase())return {status:"invalid"};
   if(original.message.messageId)thread={messageId:original.message.messageId,references:original.message.references||[]};
  }
- return await prepareDraft(actor._id,to,String(form.get("subject")||"").trim(),text+signature,files,String(form.get("cc")||""),String(form.get("bcc")||""),thread);
+ return await prepareDraft(actor._id,to,String(form.get("subject")||"").trim(),text+signature,files,String(form.get("cc")||""),String(form.get("bcc")||""),thread,form.get("format")==="branded"?"branded":"plain");
  }catch{return {status:"unavailable"};}
 }
 export async function sendLiveEmail(_state:DraftResult,form:FormData):Promise<DraftResult>{

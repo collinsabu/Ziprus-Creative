@@ -1,7 +1,7 @@
 "use server";
 import {communicationStaff} from "@/lib/creative-communication";
 import {throttle} from "@/lib/cms-auth";
-import {mailboxConfigured,mailboxFolder,readMailboxHeaders,readMailboxMessage,setMailboxSeen,type SeenResult,type MailboxResult,type DetailResult} from "@/lib/creative-mailbox";
+import {mailboxConfigured,mailboxFolder,readMailboxHeaders,readMailboxMessage,setMailboxSeen,moveMailboxMessage,moveDestination,type MoveResult,type SeenResult,type MailboxResult,type DetailResult} from "@/lib/creative-mailbox";
 async function permitted(id:string){return await throttle("creative-mailbox-user:"+id)&&await throttle("creative-mailbox-info");}
 export async function loadLiveMailbox(_previous:MailboxResult,form:FormData):Promise<MailboxResult>{
  const actor=await communicationStaff();
@@ -38,4 +38,17 @@ export async function changeLiveMessageSeen(_previous:SeenResult,form:FormData):
   if(!folder||!/^\d{1,10}$/.test(uid)||(seen!=="true"&&seen!=="false"))return {status:"stale"};
   return await setMailboxSeen(Number(uid),validity,folder,seen==="true");
  }catch{return {status:"unavailable"};}
+}
+
+export async function moveLiveMessage(_previous:MoveResult,form:FormData):Promise<MoveResult>{
+ const actor=await communicationStaff();if(!actor)return {status:"forbidden"};
+ if(!mailboxConfigured())return {status:"unconfigured"};
+ try{
+  if(form.get("confirmed")!=="on")return {status:"invalid"};
+  const uid=String(form.get("uid")||""),validity=String(form.get("validity")||"");
+  const folder=mailboxFolder(form.get("folder")),destination=moveDestination(form.get("destination"));
+  if(!folder||!destination||!/^\d{1,10}$/.test(uid))return {status:"invalid"};
+  if(!await permitted(actor._id))return {status:"limited"};
+  return await moveMailboxMessage(Number(uid),validity,folder,destination);
+ }catch{return {status:"uncertain"};}
 }

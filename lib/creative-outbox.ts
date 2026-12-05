@@ -8,8 +8,8 @@ export function smtpEnabled(){return process.env.CREATIVE_SMTP_SEND_ENABLED==="t
 type StoredAttachment={name:string;size:number;base64:string};
 type AttachmentSummary=Pick<StoredAttachment,"name"|"size">;
 export type ReplyThread={messageId:string;references:string[]};
-type Draft={_id:string;actor:string;to:string;cc?:string[];bcc?:string[];thread?:ReplyThread;subject:string;body:string;state:"draft"|"sending"|"accepted"|"partial"|"uncertain";createdAt:Date;expiresAt:Date;sentAt?:Date;messageId?:string;attachments?:StoredAttachment[];attachmentCount?:number;sentCopy?:SentCopyStatus;acceptedCount?:number;recipientCount?:number};
-export type DraftResult={status:"idle"|"ready"|"accepted"|"partial"|"disabled"|"invalid"|"forbidden"|"limited"|"unavailable"|"uncertain"|"already-used";sentCopy?:SentCopyStatus;acceptedCount?:number;recipientCount?:number;draft?:(Pick<Draft,"_id"|"to"|"cc"|"bcc"|"subject"|"body"|"thread">&{attachments?:AttachmentSummary[]})};
+type Draft={_id:string;actor:string;to:string;cc?:string[];bcc?:string[];thread?:ReplyThread;subject:string;body:string;format?:"plain"|"branded";state:"draft"|"sending"|"accepted"|"partial"|"uncertain";createdAt:Date;expiresAt:Date;sentAt?:Date;messageId?:string;attachments?:StoredAttachment[];attachmentCount?:number;sentCopy?:SentCopyStatus;acceptedCount?:number;recipientCount?:number};
+export type DraftResult={status:"idle"|"ready"|"accepted"|"partial"|"disabled"|"invalid"|"forbidden"|"limited"|"unavailable"|"uncertain"|"already-used";sentCopy?:SentCopyStatus;acceptedCount?:number;recipientCount?:number;draft?:(Pick<Draft,"_id"|"to"|"cc"|"bcc"|"subject"|"body"|"thread"|"format">&{attachments?:AttachmentSummary[]})};
 const col=async()=>{const c=(await getDatabase()).collection<Draft>("creative_live_mail_drafts");await c.createIndex({expiresAt:1},{expireAfterSeconds:0});return c;};
 function validAddress(to:string){
  return to.length<=254&&/^[a-zA-Z0-9.!#$%&'*+\/=?^_`{|}~-]+@[a-zA-Z0-9-]+(?:\.[a-zA-Z0-9-]+)+$/.test(to)&&!to.includes("..");
@@ -20,7 +20,7 @@ function parseCopies(raw:string):string[]|null{
  const addresses=raw.split(/[;,]/).map(s=>s.trim());
  return addresses.length<=4&&addresses.every(validAddress)?addresses:null;
 }
-export async function prepareDraft(actor:string,to:string,subject:string,body:string,files:File[]=[],ccRaw="",bccRaw="",thread?:ReplyThread):Promise<DraftResult>{
+export async function prepareDraft(actor:string,to:string,subject:string,body:string,files:File[]=[],ccRaw="",bccRaw="",thread?:ReplyThread,format:"plain"|"branded"="plain"):Promise<DraftResult>{
  const cc=parseCopies(ccRaw),bcc=parseCopies(bccRaw);
  if(!cc||!bcc||!validAddress(to)||1+cc.length+bcc.length>5||new Set([to,...cc,...bcc].map(a=>a.toLowerCase())).size!==1+cc.length+bcc.length||!subject||subject.length>200||/[\r\n\x00-\x1f\x7f]/.test(subject)||!body||body.length>12000||body.includes("\x00"))return {status:"invalid"};
  if(thread&&(!validThreadId(thread.messageId)||thread.references.length>9||!thread.references.every(validThreadId)))return {status:"invalid"};
@@ -33,9 +33,14 @@ export async function prepareDraft(actor:string,to:string,subject:string,body:st
   if(bytes.length!==f.size)return {status:"invalid"};
   attachments.push({name,size:bytes.length,base64:bytes.toString("base64")});
  }
- const d:Draft={_id:randomUUID(),actor,to,cc,bcc,...(thread?{thread}:{}),subject,body,attachments,attachmentCount:attachments.length,state:"draft",createdAt:new Date(),expiresAt:new Date(Date.now()+30*60000)};
+ const d:Draft={_id:randomUUID(),actor,to,cc,bcc,...(thread?{thread}:{}),subject,body,format,attachments,attachmentCount:attachments.length,state:"draft",createdAt:new Date(),expiresAt:new Date(Date.now()+30*60000)};
  await (await col()).insertOne(d);
- return {status:"ready",draft:{_id:d._id,to:d.to,cc:d.cc,bcc:d.bcc,thread:d.thread,subject:d.subject,body:d.body,attachments:attachments.map(({name,size})=>({name,size}))}};
+ return {status:"ready",draft:{_id:d._id,to:d.to,cc:d.cc,bcc:d.bcc,thread:d.thread,subject:d.subject,body:d.body,format:d.format,attachments:attachments.map(({name,size})=>({name,size}))}};
+}
+function escapeHtml(text:string){return text.replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]||c));}
+function brandedHtml(text:string){
+ const paragraphs=text.replace(/\r\n?/g,"\n").split(/\n[ \t]*\n/).map(p=>'<p style="margin:0 0 16px;white-space:normal">'+escapeHtml(p).replace(/\n/g,"<br>")+"</p>").join("");
+ return '<!doctype html><html lang="en-GB"><body style="margin:0;background:#f3f5f8;color:#172b49;font-family:Arial,sans-serif;font-size:15px;line-height:1.6"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:24px 12px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:640px;background:white;border:1px solid #e0e6ed"><tr><td style="padding:20px 26px;border-top:4px solid #235b9a;border-bottom:1px solid #e0e6ed;font-weight:bold;font-size:22px;color:#172b49">Ziprus Creative</td></tr><tr><td style="padding:26px;overflow-wrap:anywhere">'+paragraphs+'</td></tr></table></td></tr></table></body></html>';
 }
 export async function sendPreparedDraft(actor:string,id:string):Promise<DraftResult>{
  if(!smtpEnabled())return {status:"disabled"};
@@ -48,7 +53,7 @@ export async function sendPreparedDraft(actor:string,id:string):Promise<DraftRes
   const composer=nodemailer.createTransport({streamTransport:true,buffer:true,newline:"windows",disableFileAccess:true,disableUrlAccess:true});
   const recipients=[draft.to,...(draft.cc||[]),...(draft.bcc||[])];
   // BCC recipients are included only in the SMTP envelope, never the MIME or shared Sent copy.
-  const composed=await composer.sendMail({from:{name:"Ziprus Creative",address:user},to:{address:draft.to,name:""},cc:(draft.cc||[]).map(address=>({address,name:""})),subject:draft.subject,text:draft.body,messageId,...(draft.thread?{inReplyTo:draft.thread.messageId,references:[...new Set([...draft.thread.references,draft.thread.messageId])]}:{}),attachments:(draft.attachments||[]).map(a=>({filename:a.name,content:Buffer.from(a.base64,"base64"),contentType:"application/octet-stream",contentDisposition:"attachment"})),disableFileAccess:true,disableUrlAccess:true});
+  const composed=await composer.sendMail({from:{name:"Ziprus Creative",address:user},to:{address:draft.to,name:""},cc:(draft.cc||[]).map(address=>({address,name:""})),subject:draft.subject,text:draft.body,...(draft.format==="branded"?{html:brandedHtml(draft.body)}:{}),messageId,...(draft.thread?{inReplyTo:draft.thread.messageId,references:[...new Set([...draft.thread.references,draft.thread.messageId])]}:{}),attachments:(draft.attachments||[]).map(a=>({filename:a.name,content:Buffer.from(a.base64,"base64"),contentType:"application/octet-stream",contentDisposition:"attachment"})),disableFileAccess:true,disableUrlAccess:true});
   const raw=composed.message;
   if(!Buffer.isBuffer(raw)||raw.length>2*1024*1024)throw Error("Invalid message source");
   const result=await transport.sendMail({raw,envelope:{from:user,to:recipients},disableFileAccess:true,disableUrlAccess:true});

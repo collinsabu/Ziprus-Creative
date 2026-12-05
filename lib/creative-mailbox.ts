@@ -174,3 +174,36 @@ export async function saveSentCopy(raw:Buffer,messageId:string):Promise<SentCopy
  }catch{return "unconfirmed";}
  finally{clearTimeout(deadline);client.close();}
 }
+
+export const moveDestinations=["inbox","archive","junk","trash"] as const;
+export type MoveDestination=typeof moveDestinations[number];
+export type MoveResult={status:"idle"|"ok"|"forbidden"|"unconfigured"|"limited"|"unavailable"|"unsupported"|"stale"|"invalid"|"uncertain";uid?:number;destination?:MoveDestination};
+export function moveDestination(value:unknown):MoveDestination|null{
+ return typeof value==="string"&&moveDestinations.some(f=>f===value)?value as MoveDestination:null;
+}
+export async function moveMailboxMessage(uid:number,validity:string,folder:MailboxFolder,destination:MoveDestination):Promise<MoveResult>{
+ if(!mailboxConfigured())return {status:"unconfigured"};
+ if(folder===destination||!moveDestination(destination)||folder==="sent"||folder==="drafts")return {status:"invalid"};
+ if(!Number.isSafeInteger(uid)||uid<1||uid>4294967295||!/^\d{1,20}$/.test(validity))return {status:"stale"};
+ const client=new ImapFlow({host,port:993,secure:true,auth:{user,pass:process.env.CREATIVE_EMAIL_PASSWORD!},tls:{rejectUnauthorized:true,minVersion:"TLSv1.2"},logger:false,logRaw:false,disableAutoIdle:true,connectionTimeout:4000,greetingTimeout:4000,socketTimeout:5000,maxResponseSize:3*1024*1024});
+ client.on("error",()=>{});
+ let expired=false,attempted=false;
+ const deadline=setTimeout(()=>{expired=true;client.close();},12000);
+ try{
+  await client.connect();
+  // Require native MOVE; do not fall back to COPY + DELETE/EXPUNGE.
+  if(!client.capabilities.has("MOVE"))return {status:"unsupported"};
+  const sourcePath=await resolveFolder(client,folder),targetPath=await resolveFolder(client,destination);
+  if(sourcePath===targetPath)return {status:"invalid"};
+  const lock=await client.getMailboxLock(sourcePath,{readOnly:false});
+  try{
+   if(!client.mailbox||expired||String(client.mailbox.uidValidity)!==validity)return {status:"stale"};
+   const before=await client.fetchOne(uid,{uid:true},{uid:true});
+   if(!before||before.uid!==uid||expired)return {status:"stale"};
+   attempted=true;
+   const moved=await client.messageMove(uid,targetPath,{uid:true});
+   return moved&&!expired?{status:"ok",uid,destination}:{status:"uncertain"};
+  }finally{lock.release();}
+ }catch{return {status:attempted?"uncertain":"unavailable"};}
+ finally{clearTimeout(deadline);client.close();}
+}
