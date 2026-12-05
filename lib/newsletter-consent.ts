@@ -17,7 +17,7 @@ export async function recordNewsletterRequest(email:string){
  if(!newsletterReadiness().verificationReady)return;
  // Reserve a bounded attempt before any provider request. Do not re-enable withdrawn subscribers.
  const token=randomBytes(32).toString("hex"),verificationHash=hash(token),unsubscribeId=randomBytes(24).toString("hex");
- const row=await col.findOneAndUpdate({_id:email,status:"pending",$or:[{verificationRequestedAt:{$exists:false}},{verificationRequestedAt:{$lte:new Date(now.getTime()-60*60*1000)}}]},{$set:{requestedAt:now,consentVersion:CONSENT_VERSION,verificationHash,verificationExpiresAt:new Date(now.getTime()+24*60*60*1000),verificationRequestedAt:now,unsubscribeId},$unset:{verificationAcceptedAt:"",verificationFailedAt:""}},{returnDocument:"after"});
+ const row=await col.findOneAndUpdate({_id:email,status:"pending",suppressedAt:{$exists:false},withdrawnAt:{$exists:false},$or:[{verificationRequestedAt:{$exists:false}},{verificationRequestedAt:{$lte:new Date(now.getTime()-60*60*1000)}}]},{$set:{requestedAt:now,consentVersion:CONSENT_VERSION,verificationHash,verificationExpiresAt:new Date(now.getTime()+24*60*60*1000),verificationRequestedAt:now,unsubscribeId},$unset:{verificationAcceptedAt:"",verificationFailedAt:""}},{returnDocument:"after"});
  if(!row)return;
  const day=Math.floor(now.getTime()/86400000),limits=(await getDatabase()).collection<{_id:string;count:number;expiresAt:Date}>("newsletter_limits");
  const quota=await limits.findOneAndUpdate({_id:"verification-global:"+day},{$inc:{count:1},$setOnInsert:{expiresAt:new Date((day+2)*86400000)}},{upsert:true,returnDocument:"after"});
@@ -32,7 +32,7 @@ export async function recordNewsletterRequest(email:string){
 export async function confirmNewsletter(token:string){
  if(!/^[a-f0-9]{64}$/.test(token))return false;
  const col=await subscribers(),now=new Date();
- const r=await col.updateOne({status:"pending",verificationHash:hash(token),verificationExpiresAt:{$gt:now},consentVersion:CONSENT_VERSION,unsubscribeId:{$type:"string"}},{$set:{status:"confirmed",confirmedAt:now},$unset:{verificationHash:"",verificationExpiresAt:""}});
+ const r=await col.updateOne({status:"pending",suppressedAt:{$exists:false},withdrawnAt:{$exists:false},verificationHash:hash(token),verificationExpiresAt:{$gt:now},consentVersion:CONSENT_VERSION,unsubscribeId:{$type:"string"}},{$set:{status:"confirmed",confirmedAt:now},$unset:{verificationHash:"",verificationExpiresAt:""}});
  return r.modifiedCount===1;
 }
 // Stable opt-out links for future campaign delivery, no email address in the URL.

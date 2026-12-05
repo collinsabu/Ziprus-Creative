@@ -65,6 +65,7 @@ export async function dispatchCampaignOne(id:string,revision:number,staffId:stri
   const token=sub?unsubscribeToken(sub):null;
   if(!token||!safeEmail(email)){await finish("skipped");return "skipped" as const;}
   const content=renderCampaignDelivery(c,token);
+  if(!campaignDeliveryEnabled()){await finish("skipped");return "skipped" as const;}
   const key=createHash("sha256").update(id+":"+revision+":"+email).digest("hex");
   const response=await fetch("https://api.resend.com/emails",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+process.env.NEWSLETTER_RESEND_API_KEY,"Idempotency-Key":"creative-campaign-"+key},body:JSON.stringify({from:process.env.NEWSLETTER_EMAIL_FROM,to:[email],subject:content.subject,html:content.html,text:content.text,headers:{"List-Unsubscribe":"<"+marketingOrigin()+"/api/newsletter/one-click?token="+token+">","List-Unsubscribe-Post":"List-Unsubscribe=One-Click"},tags:[{name:"category",value:"creative_marketing_campaign"},{name:"campaign",value:id},{name:"revision",value:String(revision)}]}),signal:AbortSignal.timeout(10000)});
   if(!response.ok)throw Error("Provider acceptance unconfirmed");
