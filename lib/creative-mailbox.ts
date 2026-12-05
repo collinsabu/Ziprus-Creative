@@ -1,6 +1,7 @@
 import "server-only";
 import {ImapFlow} from "imapflow";
 import {simpleParser} from "mailparser";
+import {sanitiseMailboxHtml,type MailHtml} from "@/lib/creative-mail-html";
 import {MAX_EMAIL_SOURCE_BYTES} from "@/lib/creative-email-templates";
 
 import {mailHost as host,mailboxAddress,mailboxPassword,imapConfigured,type MailboxKey} from "@/lib/creative-mailbox-config";
@@ -64,7 +65,7 @@ export async function readMailboxHeaders(folder:MailboxFolder="inbox",requestedP
  }
 }
 
-export type MessageDetail={uid:number;receivedAt:string|null;subject:string;sender:string;senderAddress?:string;replyAddress:string;recipient:string;messageId?:string;references?:string[];inReplyTo?:string;body:string;bodyLimited:boolean;attachments:{name:string;size:number}[];attachmentCount:number};
+export type MessageDetail={uid:number;receivedAt:string|null;subject:string;sender:string;senderAddress?:string;replyAddress:string;recipient:string;messageId?:string;references?:string[];inReplyTo?:string;body:string;bodyLimited:boolean;html?:MailHtml;attachments:{name:string;size:number}[];attachmentCount:number};
 export type DetailResult={status:"idle"|"ok"|"forbidden"|"unconfigured"|"limited"|"unavailable"|"stale"|"too-large";message?:MessageDetail};
 const maxSource=MAX_EMAIL_SOURCE_BYTES;
 async function parsedMailboxMessage<T>(uid:number,validity:string,folder:MailboxFolder,account:MailboxKey,read:(parsed:{text?:string;html?:string|false;references?:string|string[];inReplyTo?:string;attachments:{filename?:string;size:number;content:Buffer}[]},envelope:import("imapflow").FetchMessageObject["envelope"],receivedAt:string|null)=>T):Promise<{status:"ok";value:T}|{status:"unconfigured"|"stale"|"too-large"}>{
@@ -104,7 +105,7 @@ export async function readMailboxMessage(uid:number,validity:string,folder:Mailb
  const references=refs.filter(validThreadId).slice(-9);
  const messageId=validThreadId(envelope?.messageId)?envelope.messageId:undefined;
  const text=(parsed.text||"").replace(/[\u0000\u202a-\u202e\u2066-\u2069]/g,"");
- return {uid,receivedAt,messageId,references,inReplyTo:validThreadId(parsed.inReplyTo)?parsed.inReplyTo:undefined,subject:plain(envelope?.subject,300)||"(No subject)",sender:[plain(sender?.name,160),plain(sender?.address,254)].filter(Boolean).join(" · ")||"Unknown sender",senderAddress:plain(sender?.address,254),replyAddress:plain(reply?.address,254),recipient:(envelope?.to||[]).slice(0,10).map(a=>plain(a.address,254)).filter(Boolean).join(", "),body:text.slice(0,24000),bodyLimited:text.length>24000||(!text&&!!parsed.html),attachments:parsed.attachments.slice(0,25).map(a=>({name:plain(a.filename,180)||"Unnamed attachment",size:a.size})),attachmentCount:parsed.attachments.length};
+ return {uid,receivedAt,messageId,references,inReplyTo:validThreadId(parsed.inReplyTo)?parsed.inReplyTo:undefined,subject:plain(envelope?.subject,300)||"(No subject)",sender:[plain(sender?.name,160),plain(sender?.address,254)].filter(Boolean).join(" · ")||"Unknown sender",senderAddress:plain(sender?.address,254),replyAddress:plain(reply?.address,254),recipient:(envelope?.to||[]).slice(0,10).map(a=>plain(a.address,254)).filter(Boolean).join(", "),body:text.slice(0,24000),html:typeof parsed.html==="string"?sanitiseMailboxHtml(parsed.html)||undefined:undefined,bodyLimited:text.length>24000||(!text&&!!parsed.html),attachments:parsed.attachments.slice(0,25).map(a=>({name:plain(a.filename,180)||"Unnamed attachment",size:a.size})),attachmentCount:parsed.attachments.length};
  });
  return result.status==="ok"?{status:"ok",message:result.value}:result;
 }

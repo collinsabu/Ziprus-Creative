@@ -78,3 +78,5 @@
 .zc-hannah-review ul{padding-left:20px;margin:0}
 
 .zc-mail-compose>summary{cursor:pointer;font-weight:700;color:#172b49}.zc-hannah-review a{overflow-wrap:anywhere}.zc-hannah-review form{max-width:100%}
+
+.zc-mail-content{min-width:0;max-width:100%}.zc-mail-view-tools{display:flex;gap:6px;flex-wrap:wrap;padding:10px 16px;border-bottom:1px solid #e4eaf1;background:#f8fafc}.zc-mail-view-tools button[aria-pressed=true]{background:#e0eafa;border-color:#b8cde7;color:#194b85}.zc-mail-html-frame{display:block;width:100%;max-width:100%;height:clamp(380px,70vh,760px);border:0;background:#fff}.zc-mail-html-frame.expanded{height:1200px}@media(max-width:900px){.zc-mail-view-tools{padding:10px}.zc-mail-html-frame{height:clamp(380px,70vh,700px)}}
