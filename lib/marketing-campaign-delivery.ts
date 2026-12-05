@@ -13,7 +13,7 @@ import {ukToday} from "@/lib/creative-finance";
 export const campaignPilotLimit=50;
 export function campaignDeliveryEnabled(){
  const sender=process.env.NEWSLETTER_EMAIL_FROM?.trim()||"";
- return process.env.NEWSLETTER_CAMPAIGN_SEND_ENABLED==="true"&&newsletterReadiness().verificationReady&&marketingOrigin()==="https://zipruscreative.co.uk"&&/^(?:[a-z0-9 .&_-]+ <)?[a-z0-9._+-]+@zipruscreative\.co\.uk>?$/i.test(sender);
+ return process.env.NEWSLETTER_CAMPAIGN_SEND_ENABLED==="true"&&newsletterReadiness().verificationReady&&marketingOrigin()==="https://zipruscreative.co.uk"&&/^(?:[a-z0-9._+-]+@zipruscreative\.co\.uk|[a-z0-9 .&_-]+ <[a-z0-9._+-]+@zipruscreative\.co\.uk>)$/i.test(sender);
 }
 const safeEmail=(v:string)=>v.length<=254&&/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(v)&&!/[\x00-\x1f\x7f]/.test(v);
 export async function reviewCampaignAudience(c:NewsletterCampaign){
