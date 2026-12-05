@@ -202,3 +202,40 @@ export async function moveMailboxMessage(uid:number,validity:string,folder:Mailb
  }catch{return {status:attempted?"uncertain":"unavailable"};}
  finally{clearTimeout(deadline);client.close();}
 }
+
+export async function readTodaysInbox(account:MailboxKey,today:string){
+ if(!mailboxConfigured(account))throw Error("Unconfigured");
+ if(!/^\d{4}-\d{2}-\d{2}$/.test(today))throw Error("Invalid date");
+ const client=new ImapFlow({host,port:993,secure:true,auth:{user:mailboxAddress(account),pass:mailboxPassword(account)!},tls:{rejectUnauthorized:true,minVersion:"TLSv1.2"},logger:false,logRaw:false,disableAutoIdle:true,connectionTimeout:4000,greetingTimeout:4000,socketTimeout:5000,maxResponseSize:4*1024*1024});
+ client.on("error",()=>{});
+ let expired=false;
+ const deadline=setTimeout(()=>{expired=true;client.close();},12000);
+ const dateOf=(date:Date)=>new Intl.DateTimeFormat("en-GB",{timeZone:"Europe/London",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(date);
+ try{
+  await client.connect();
+  const lock=await client.getMailboxLock("INBOX",{readOnly:true});
+  try{
+   if(!client.mailbox||expired)throw Error("Unavailable");
+   // IMAP SINCE compares calendar dates rather than exact timestamps. Search a day early,
+   // then filter by the actual internal date in London to cover timezone boundaries.
+   const since=new Date(new Date(today+"T12:00:00Z").getTime()-86400000);
+   const matches=await client.search({since},{uid:true});
+   if(!Array.isArray(matches)||expired)throw Error("Unavailable");
+   const selected=matches.sort((a,b)=>b-a).slice(0,150),headers:MailboxHeader[]=[];
+   let fetched=0,unknownDates=0;
+   if(selected.length){
+    for await(const m of client.fetch(selected,{uid:true,envelope:true,flags:true,internalDate:true},{uid:true})){
+     if(expired)throw Error("Timed out");
+     fetched++;
+     const date=m.internalDate;if(!(date instanceof Date)||!Number.isFinite(date.getTime())){unknownDates++;continue;}
+     const p=dateOf(date),get=(k:string)=>p.find(v=>v.type===k)?.value||"";
+     if(get("year")+"-"+get("month")+"-"+get("day")!==today)continue;
+     const from=m.envelope?.from?.[0];
+     headers.push({uid:m.uid,sender:[plain(from?.name,160),plain(from?.address,254)].filter(Boolean).join(" · ")||"Unknown sender",subject:plain(m.envelope?.subject,300)||"(No subject)",receivedAt:date.toISOString(),seen:m.flags?.has("\\Seen")===true});
+    }
+   }
+   if(expired)throw Error("Timed out");
+   return {headers:headers.sort((a,b)=>(b.receivedAt||"").localeCompare(a.receivedAt||"")),partial:matches.length>selected.length||fetched!==selected.length||unknownDates>0};
+  }finally{lock.release();}
+ }finally{clearTimeout(deadline);client.close();}
+}
