@@ -2,7 +2,8 @@ import "server-only";
 import {parseDocument} from "htmlparser2";
 type Node=ReturnType<typeof parseDocument>["children"][number];
 export type MailHtml={blocked:string;withImages:string;imageCount:number};
-const escape=(s:string)=>s.replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]||c));
+const htmlEntities:Record<string,string>={"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"};
+const escape=(s:string)=>s.replace(/[&<>"']/g,c=>htmlEntities[c]||c);
 const tags=new Set("table tbody thead tfoot tr td th caption colgroup col div span p br hr h1 h2 h3 h4 h5 h6 strong b em i u s strike small big sub sup blockquote pre code ul ol li dl dt dd center font".split(" "));
 const drop=new Set("head script style iframe frame frameset object embed svg math form input button select textarea video audio canvas template noscript link meta base title xml".split(" "));
 const voidTags=new Set(["br","hr","col"]);
@@ -26,7 +27,7 @@ function httpsImage(raw:string){
 function attrs(a:Record<string,string>){
  const out:string[]=[];
  for(const k of ["width","height","cellpadding","cellspacing","border","colspan","rowspan","size"]){
- const v=a[k];if(v&&/^\d{1,4}%?$/.test(v))out.push(k+'="'+escape(v)+'"');
+ const v=a[k];if(v&&/^\d{1,4}%?$/.test(v)){const n=Number.parseInt(v,10),cap=k==="rowspan"||k==="colspan"?100:v.endsWith("%")?100:2400;if(n<=cap)out.push(k+'="'+escape(v)+'"');}
  }
  for(const k of ["align","valign","dir"]){const v=a[k];if(v&&/^(left|right|center|justify|top|middle|bottom|baseline|ltr|rtl|auto)$/i.test(v))out.push(k+'="'+escape(v)+'"');}
  for(const k of ["bgcolor","color"]){const v=a[k];if(v&&/^(#[0-9a-f]{3,8}|[a-z]{1,20})$/i.test(v))out.push(k+'="'+escape(v)+'"');}
