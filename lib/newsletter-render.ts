@@ -41,3 +41,13 @@ export function renderCampaignDeliveryTest(c:NewsletterCampaign){
  const text="INTERNAL CAMPAIGN TEST — NOT A MARKETING SEND\n\n"+c.headline+"\n\n"+c.body+(c.ctaPath?"\n\n"+c.ctaLabel+": "+origin+c.ctaPath:"")+"\n\nZiprus Creative\nUnsubscribe: test placeholder only";
  return {html,text,subject:"[TEST] "+c.subject};
 }
+
+/** Live marketing version shares the reviewed test layout; token belongs to one eligible recipient. */
+export function renderCampaignDelivery(c:NewsletterCampaign,token:string){
+ if(!/^[a-f0-9]{48}\.[a-f0-9]{64}$/.test(token))throw Error("Invalid opt-out token");
+ const rendered=renderCampaignDeliveryTest(c),origin=marketingOrigin();
+ const url=origin+"/newsletter/unsubscribe#"+token;
+ const html=rendered.html.replace('<tr><td align="center" style="padding:14px;background:#eef4fb;font-weight:bold">INTERNAL CAMPAIGN TEST — NOT A MARKETING SEND</td></tr>',"").replace("Unsubscribe: test placeholder only",'<a href="'+esc(url)+'" style="color:white;text-decoration:underline">Unsubscribe from marketing</a> · <a href="'+origin+'/privacy-policy" style="color:white">Privacy policy</a>');
+ const text=rendered.text.replace("INTERNAL CAMPAIGN TEST — NOT A MARKETING SEND\n\n","").replace("Unsubscribe: test placeholder only","Unsubscribe from marketing: "+url+"\nPrivacy policy: "+origin+"/privacy-policy");
+ return {html,text,subject:c.subject};
+}

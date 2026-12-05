@@ -22,7 +22,7 @@ export async function reviewNewsletter(f:FormData){
  const r=await col.updateOne({_id:id,revision,status:c.status},{$set:{status:"reviewed-held",review:{audience,revision:revision+1,eligibleAtReview:count,reviewedAt:now,reviewedBy:staff._id,maxRecipients:cap,mode:"held"},updatedAt:now,updatedBy:staff._id},$inc:{revision:1},$push:{history:{$each:[{kind:"reviewed",at:now,by:staff._id,revision:revision+1,eligibleCount:count,note:"Content reviewed; held for configuration. Not approved for transmission."}],$slice:-100}}});ok=r.modifiedCount===1;
  }
  }else if(c&&mode==="return"&&c.status==="reviewed-held"&&f.get("confirmed")==="on"){
- const r=await col.updateOne({_id:id,revision,status:"reviewed-held"},{$set:{status:c.plannedDate?"planned":"draft",updatedAt:now,updatedBy:staff._id},$unset:{review:""},$inc:{revision:1},$push:{history:{$each:[{kind:"returned",at:now,by:staff._id,revision:revision+1,note:"Returned to draft; previous review no longer applies."}],$slice:-100}}});ok=r.modifiedCount===1;
+ const r=await col.updateOne({_id:id,revision,status:"reviewed-held",dispatch:{$exists:false}},{$set:{status:c.plannedDate?"planned":"draft",updatedAt:now,updatedBy:staff._id},$unset:{review:""},$inc:{revision:1},$push:{history:{$each:[{kind:"returned",at:now,by:staff._id,revision:revision+1,note:"Returned to draft; previous review no longer applies."}],$slice:-100}}});ok=r.modifiedCount===1;
  }
  }}catch{console.error("Newsletter preparation action failed");}
  revalidatePath("/admin");redirect("/admin?section=communication&view=campaigns"+(validProjectId(id)?"&item="+encodeURIComponent(id):"")+"&"+(ok?"notice=newsletter-review-saved":"error=newsletter-review"));
