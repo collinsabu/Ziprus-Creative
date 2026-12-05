@@ -1,0 +1,67 @@
+
+.zc-mail{color:#172b49;background:#fff;border:1px solid #dfe6ef;border-radius:15px;overflow:hidden;min-width:0;box-shadow:0 4px 18px #14294b08;font-size:14px;line-height:1.5}
+.zc-mail *{box-sizing:border-box}
+.zc-mail h2,.zc-mail h3,.zc-mail p{margin:0}
+.zc-mail button{cursor:pointer}
+.zc-mail button:disabled{cursor:not-allowed;opacity:.55}
+.zc-mail-top{display:flex;justify-content:space-between;align-items:center;gap:16px;padding:18px 22px}
+.zc-mail-top h2{font-size:24px;font-weight:700;line-height:1.2}
+.zc-mail-top p{font-size:13px;color:#64748b;overflow-wrap:anywhere;margin:5px 0}
+.zc-mail-status{display:inline-flex;align-items:center;gap:5px;font-size:12px;color:#64748b}
+.zc-mail-status:before{content:"";width:7px;height:7px;border-radius:50%;background:#94a3b8}
+.zc-mail-status.connected{color:#19734c}.zc-mail-status.connected:before{background:#26965e}
+.zc-mail-tools{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.zc-mail-tools form,.zc-mail-toolbar form,.zc-mail-rows form,.zc-mail-pages form{margin:0}
+.zc-mail-quiet{font:inherit;font-weight:600;border:1px solid #dce4ed;border-radius:8px;background:#fff;color:#24568d;padding:7px 12px;min-height:36px}
+.zc-mail-quiet:hover{background:#edf4fb}
+.zc-mail-toolbar{padding:8px 16px;background:#f7f9fc;border-block:1px solid #e4eaf1;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.zc-mail-toolbar nav{display:flex;gap:3px;flex-wrap:wrap}
+.zc-mail-toolbar nav button{background:transparent;color:#52657e;font:inherit;border:0;border-radius:7px;padding:8px 12px;min-height:36px}
+.zc-mail-toolbar nav button[aria-current=page]{background:#e0eafa;color:#194b85;font-weight:700}
+.zc-mail-toolbar>a{font-size:12px;color:#285c95}
+.zc-mail-grid{display:grid;grid-template-columns:minmax(240px,34%) minmax(0,1fr);min-height:420px}
+.zc-mail-list,.zc-mail-reader{min-width:0;outline:none}
+.zc-mail-list{border-right:1px solid #e3e9f0;background:#fff}
+.zc-mail-list-head{padding:16px 14px;border-bottom:1px solid #e4eaf1}
+.zc-mail-list-head h3{font-size:16px;font-weight:700}
+.zc-mail-list-head span{font-size:12px;color:#64748b}
+.zc-mail-search{display:block;margin-top:10px}.zc-mail-search-label{display:block;margin-bottom:4px}
+.zc-mail-search input{display:block;width:100%;min-width:0;border:1px solid #d7e0ec;background:#f8fafc;border-radius:8px;padding:9px 10px;color:#172b49;font:inherit}
+.zc-mail-row{display:flex;text-align:left;gap:10px;width:100%;padding:12px 14px;border:0;border-bottom:1px solid #edf1f5;background:#fff;color:#172b49;min-width:0;font:inherit}
+.zc-mail-row:hover,.zc-mail-row.selected{background:#edf4fb}
+.zc-mail-row.unread{background:#f4f8fe}
+.zc-mail-row.unread.selected{background:#e1edfb}
+.zc-mail-avatar{display:grid;place-items:center;flex:0 0 34px;width:34px;height:34px;border-radius:50%;background:#e3ebf5;color:#345e8e;font-size:12px;font-weight:700}
+.zc-mail-row-main{min-width:0;flex:1;display:grid;gap:3px}
+.zc-mail-row-top{display:flex;align-items:center;gap:6px;min-width:0}
+.zc-mail-row-top strong,.zc-mail-subject{display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:13px}
+.zc-mail-row-top strong{font-weight:600;min-width:0}
+.zc-mail-row.unread .zc-mail-subject{font-weight:700}
+.zc-mail-row small{color:#64748b;font-size:11px}
+.zc-mail-dot{width:7px;height:7px;border-radius:50%;background:#397cc4;flex:none}
+.zc-mail-reader{background:#fff}
+.zc-mail-reader-toolbar{display:flex;justify-content:space-between;gap:8px;padding:12px 18px;border-bottom:1px solid #e4eaf1}
+.zc-mail-message-head{padding:22px 24px 16px;border-bottom:1px solid #edf1f5}
+.zc-mail-message-head h2{font-size:20px;line-height:1.35;overflow-wrap:anywhere;font-weight:700;margin-bottom:16px}
+.zc-mail-sender{display:flex;gap:10px;align-items:center}
+.zc-mail-sender>div{display:grid;min-width:0;gap:2px;overflow-wrap:anywhere}
+.zc-mail-sender strong{font-size:14px}.zc-mail-sender span:not(.zc-mail-avatar),.zc-mail-sender small{font-size:12px;color:#64748b}
+.zc-mail-meta{margin-top:10px;font-size:12px;color:#52657e;overflow-wrap:anywhere}
+.zc-mail-meta summary{cursor:pointer;color:#345e8e}
+.zc-mail-body{padding:24px;white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px;line-height:1.65;color:#26364b;min-height:120px}
+.zc-mail-attachments{padding:16px 24px;border-top:1px solid #e8edf4}
+.zc-mail-attachments h3{font-size:14px;margin-bottom:10px}
+.zc-mail-file{display:flex;align-items:center;gap:10px;border:1px solid #e1e8f0;border-radius:9px;padding:10px;margin:8px 0;min-width:0}
+.zc-mail-file>div{flex:1;min-width:0;overflow-wrap:anywhere}.zc-mail-file strong{font-size:13px}.zc-mail-file small{display:block;color:#64748b}
+.zc-mail-file .admin-icon{width:20px;height:20px;color:#54759a;flex:none}
+.zc-mail-empty{text-align:center;padding:45px 18px;color:#64748b}
+.zc-mail-empty .admin-icon{width:32px;height:32px;margin-bottom:12px;color:#9bacc1}
+.zc-mail-empty h3{font-size:16px;color:#253c5b;margin-bottom:8px}.zc-mail-empty p{margin-bottom:14px}
+.zc-mail-notice{font-size:12px;color:#64748b;padding:8px 18px;overflow-wrap:anywhere}
+.zc-mail-compose{padding:18px 24px;background:#f8fafc;border-top:1px solid #e1e8f0}
+.zc-mail-compose h2{font-size:17px;margin-bottom:8px}.zc-mail-compose>p{font-size:12px;color:#64748b;margin-bottom:10px}
+.zc-mail-compose .staff-form{max-width:100%;min-width:0}
+.zc-mail-pages{display:flex;justify-content:flex-end;gap:8px;padding:10px 14px;border-top:1px solid #e4eaf1}
+.zc-mail-foot{padding:12px 16px;font-size:11px;color:#64748b;border-top:1px solid #e4eaf1;background:#f8fafc}
+@media(max-width:900px){.zc-mail-grid{display:block;min-height:240px}.zc-mail-list{border-right:0}.zc-mail-reader{display:none;scroll-margin-top:90px}.zc-mail-list{scroll-margin-top:90px}.zc-mail-grid.is-reading .zc-mail-list{display:none}.zc-mail-grid.is-reading .zc-mail-reader{display:block}.zc-mail-top{padding:15px;align-items:flex-start}.zc-mail-tools{justify-content:flex-end}.zc-mail-toolbar{padding:8px 10px}.zc-mail-toolbar nav button{padding:7px 9px}.zc-mail-body{padding:17px;font-size:14px}.zc-mail-message-head{padding:16px}.zc-mail-message-head h2{font-size:18px}.zc-mail-compose,.zc-mail-attachments{padding:14px}.zc-mail-reader-toolbar{padding:10px 12px}}
+@media(max-width:420px){.zc-mail-top{flex-wrap:wrap}.zc-mail-tools{justify-content:flex-start}.zc-mail-file{flex-wrap:wrap}.zc-mail-row{padding:11px}}

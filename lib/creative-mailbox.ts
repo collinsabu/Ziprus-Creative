@@ -69,10 +69,10 @@ export async function readMailboxHeaders(folder:MailboxFolder="inbox",requestedP
  }
 }
 
-export type MessageDetail={uid:number;subject:string;sender:string;replyAddress:string;body:string;bodyLimited:boolean;attachments:{name:string;size:number}[];attachmentCount:number};
+export type MessageDetail={uid:number;receivedAt:string|null;subject:string;sender:string;replyAddress:string;body:string;bodyLimited:boolean;attachments:{name:string;size:number}[];attachmentCount:number};
 export type DetailResult={status:"idle"|"ok"|"forbidden"|"unconfigured"|"limited"|"unavailable"|"stale"|"too-large";message?:MessageDetail};
 const maxSource=2*1024*1024;
-async function parsedMailboxMessage<T>(uid:number,validity:string,folder:MailboxFolder,read:(parsed:{text?:string;html?:string|false;attachments:{filename?:string;size:number;content:Buffer}[]},envelope:import("imapflow").FetchMessageObject["envelope"])=>T):Promise<{status:"ok";value:T}|{status:"unconfigured"|"stale"|"too-large"}>{
+async function parsedMailboxMessage<T>(uid:number,validity:string,folder:MailboxFolder,read:(parsed:{text?:string;html?:string|false;attachments:{filename?:string;size:number;content:Buffer}[]},envelope:import("imapflow").FetchMessageObject["envelope"],receivedAt:string|null)=>T):Promise<{status:"ok";value:T}|{status:"unconfigured"|"stale"|"too-large"}>{
  if(!mailboxConfigured())return {status:"unconfigured"};
  if(!Number.isSafeInteger(uid)||uid<1||uid>4294967295||!/^\d{1,20}$/.test(validity))return {status:"stale"};
  const client=new ImapFlow({host,port:993,secure:true,auth:{user,pass:process.env.CREATIVE_EMAIL_PASSWORD!},tls:{rejectUnauthorized:true,minVersion:"TLSv1.2"},logger:false,logRaw:false,disableAutoIdle:true,connectionTimeout:4000,greetingTimeout:4000,socketTimeout:5000,maxResponseSize:3*1024*1024});
@@ -85,7 +85,7 @@ async function parsedMailboxMessage<T>(uid:number,validity:string,folder:Mailbox
   const lock=await client.getMailboxLock(path,{readOnly:true});
   try{
    if(!client.mailbox||expired||String(client.mailbox.uidValidity)!==validity)return {status:"stale"};
-   const meta=await client.fetchOne(uid,{uid:true,size:true,envelope:true},{uid:true});
+   const meta=await client.fetchOne(uid,{uid:true,size:true,envelope:true,internalDate:true},{uid:true});
    if(!meta||meta.uid!==uid)return {status:"stale"};
    if(typeof meta.size!=="number"||meta.size>maxSource)return {status:"too-large"};
    const row=await client.fetchOne(uid,{uid:true,source:{start:0,maxLength:maxSource+1}},{uid:true});
@@ -93,16 +93,17 @@ async function parsedMailboxMessage<T>(uid:number,validity:string,folder:Mailbox
    if(row.source.length>maxSource||row.source.length!==meta.size)return {status:"too-large"};
    const parsed=await simpleParser(row.source,{skipHtmlToText:true,skipTextToHtml:true,skipImageLinks:true});
    if(expired)throw Error("Timeout");
-   return {status:"ok",value:read(parsed,meta.envelope)};
+   const date=meta.internalDate;
+   return {status:"ok",value:read(parsed,meta.envelope,date instanceof Date&&Number.isFinite(date.getTime())?date.toISOString():null)};
   }finally{lock.release();}
  }finally{clearTimeout(deadline);client.close();}
 }
 
 export async function readMailboxMessage(uid:number,validity:string,folder:MailboxFolder="inbox"):Promise<DetailResult>{
- const result=await parsedMailboxMessage(uid,validity,folder,(parsed,envelope):MessageDetail=>{
+ const result=await parsedMailboxMessage(uid,validity,folder,(parsed,envelope,receivedAt):MessageDetail=>{
  const sender=envelope?.from?.[0],reply=envelope?.replyTo?.[0]||sender;
  const text=(parsed.text||"").replace(/[\u0000\u202a-\u202e\u2066-\u2069]/g,"");
- return {uid,subject:plain(envelope?.subject,300)||"(No subject)",sender:[plain(sender?.name,160),plain(sender?.address,254)].filter(Boolean).join(" · ")||"Unknown sender",replyAddress:plain(reply?.address,254),body:text.slice(0,24000),bodyLimited:text.length>24000||(!text&&!!parsed.html),attachments:parsed.attachments.slice(0,25).map(a=>({name:plain(a.filename,180)||"Unnamed attachment",size:a.size})),attachmentCount:parsed.attachments.length};
+ return {uid,receivedAt,subject:plain(envelope?.subject,300)||"(No subject)",sender:[plain(sender?.name,160),plain(sender?.address,254)].filter(Boolean).join(" · ")||"Unknown sender",replyAddress:plain(reply?.address,254),body:text.slice(0,24000),bodyLimited:text.length>24000||(!text&&!!parsed.html),attachments:parsed.attachments.slice(0,25).map(a=>({name:plain(a.filename,180)||"Unnamed attachment",size:a.size})),attachmentCount:parsed.attachments.length};
  });
  return result.status==="ok"?{status:"ok",message:result.value}:result;
 }
