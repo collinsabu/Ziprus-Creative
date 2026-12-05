@@ -3,6 +3,7 @@ import {createHash,createHmac,randomBytes,timingSafeEqual} from "node:crypto";
 import {getDatabase} from "@/lib/mongodb";
 import {subscribers,type Subscriber} from "@/lib/blog-settings";
 import {marketingOrigin} from "@/lib/creative-marketing";
+import {syncConfirmedContact} from "@/lib/marketing-subscriber-sync";
 export const CONSENT_VERSION="newsletter-v1";
 const hash=(value:string)=>createHash("sha256").update(value).digest("hex");
 const secret=()=>process.env.NEWSLETTER_TOKEN_SECRET?.trim()||"";
@@ -32,8 +33,11 @@ export async function recordNewsletterRequest(email:string){
 export async function confirmNewsletter(token:string){
  if(!/^[a-f0-9]{64}$/.test(token))return false;
  const col=await subscribers(),now=new Date();
- const r=await col.updateOne({status:"pending",suppressedAt:{$exists:false},withdrawnAt:{$exists:false},verificationHash:hash(token),verificationExpiresAt:{$gt:now},consentVersion:CONSENT_VERSION,unsubscribeId:{$type:"string"}},{$set:{status:"confirmed",confirmedAt:now},$unset:{verificationHash:"",verificationExpiresAt:""}});
- return r.modifiedCount===1;
+ const r=await col.findOneAndUpdate({status:"pending",suppressedAt:{$exists:false},withdrawnAt:{$exists:false},verificationHash:hash(token),verificationExpiresAt:{$gt:now},consentVersion:CONSENT_VERSION,unsubscribeId:{$type:"string"}},{$set:{status:"confirmed",confirmedAt:now}, $unset:{verificationHash:"",verificationExpiresAt:""}},{returnDocument:"after",projection:{_id:1}});
+ if(!r)return false;
+ // Consent is authoritative. A directory-sync failure must not undo a successful confirmation.
+ await syncConfirmedContact(r._id).catch(()=>console.error("Newsletter directory sync deferred"));
+ return true;
 }
 // Stable opt-out links for future campaign delivery, no email address in the URL.
 export function unsubscribeToken(row:Pick<Subscriber,"unsubscribeId">){

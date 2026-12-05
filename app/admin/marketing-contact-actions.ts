@@ -19,6 +19,7 @@ export async function saveMarketingContacts(_previous:ContactResult,f:FormData):
    const email=val(f,"email").trim().toLowerCase(),col=await marketingContacts();
    if(!email||email.length>254||!await col.findOne({_id:email},{projection:{_id:1}}))return {status:"invalid"};
    if(mode==="remove"){
+    await (await subscribers()).updateOne({_id:email},{$set:{directoryExcludedAt:new Date()}});
     await col.deleteOne({_id:email});
    }else{
     const sub=await subscribers(),now=new Date();
