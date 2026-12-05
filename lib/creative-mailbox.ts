@@ -69,10 +69,10 @@ export async function readMailboxHeaders(folder:MailboxFolder="inbox",requestedP
  }
 }
 
-export type MessageDetail={uid:number;receivedAt:string|null;subject:string;sender:string;replyAddress:string;recipient:string;body:string;bodyLimited:boolean;attachments:{name:string;size:number}[];attachmentCount:number};
+export type MessageDetail={uid:number;receivedAt:string|null;subject:string;sender:string;replyAddress:string;recipient:string;messageId?:string;references?:string[];body:string;bodyLimited:boolean;attachments:{name:string;size:number}[];attachmentCount:number};
 export type DetailResult={status:"idle"|"ok"|"forbidden"|"unconfigured"|"limited"|"unavailable"|"stale"|"too-large";message?:MessageDetail};
 const maxSource=2*1024*1024;
-async function parsedMailboxMessage<T>(uid:number,validity:string,folder:MailboxFolder,read:(parsed:{text?:string;html?:string|false;attachments:{filename?:string;size:number;content:Buffer}[]},envelope:import("imapflow").FetchMessageObject["envelope"],receivedAt:string|null)=>T):Promise<{status:"ok";value:T}|{status:"unconfigured"|"stale"|"too-large"}>{
+async function parsedMailboxMessage<T>(uid:number,validity:string,folder:MailboxFolder,read:(parsed:{text?:string;html?:string|false;references?:string|string[];attachments:{filename?:string;size:number;content:Buffer}[]},envelope:import("imapflow").FetchMessageObject["envelope"],receivedAt:string|null)=>T):Promise<{status:"ok";value:T}|{status:"unconfigured"|"stale"|"too-large"}>{
  if(!mailboxConfigured())return {status:"unconfigured"};
  if(!Number.isSafeInteger(uid)||uid<1||uid>4294967295||!/^\d{1,20}$/.test(validity))return {status:"stale"};
  const client=new ImapFlow({host,port:993,secure:true,auth:{user,pass:process.env.CREATIVE_EMAIL_PASSWORD!},tls:{rejectUnauthorized:true,minVersion:"TLSv1.2"},logger:false,logRaw:false,disableAutoIdle:true,connectionTimeout:4000,greetingTimeout:4000,socketTimeout:5000,maxResponseSize:3*1024*1024});
@@ -99,11 +99,17 @@ async function parsedMailboxMessage<T>(uid:number,validity:string,folder:Mailbox
  }finally{clearTimeout(deadline);client.close();}
 }
 
+export function validThreadId(value:unknown):value is string{
+ return typeof value==="string"&&value.length<=254&&/^<[!-~]+@[!-~]+>$/.test(value)&&!/[<>"\\]/.test(value.slice(1,-1));
+}
 export async function readMailboxMessage(uid:number,validity:string,folder:MailboxFolder="inbox"):Promise<DetailResult>{
  const result=await parsedMailboxMessage(uid,validity,folder,(parsed,envelope,receivedAt):MessageDetail=>{
  const sender=envelope?.from?.[0],reply=envelope?.replyTo?.[0]||sender;
+ const refs=Array.isArray(parsed.references)?parsed.references:typeof parsed.references==="string"?parsed.references.split(/\s+/):[];
+ const references=refs.filter(validThreadId).slice(-9);
+ const messageId=validThreadId(envelope?.messageId)?envelope.messageId:undefined;
  const text=(parsed.text||"").replace(/[\u0000\u202a-\u202e\u2066-\u2069]/g,"");
- return {uid,receivedAt,subject:plain(envelope?.subject,300)||"(No subject)",sender:[plain(sender?.name,160),plain(sender?.address,254)].filter(Boolean).join(" · ")||"Unknown sender",replyAddress:plain(reply?.address,254),recipient:(envelope?.to||[]).slice(0,10).map(a=>plain(a.address,254)).filter(Boolean).join(", "),body:text.slice(0,24000),bodyLimited:text.length>24000||(!text&&!!parsed.html),attachments:parsed.attachments.slice(0,25).map(a=>({name:plain(a.filename,180)||"Unnamed attachment",size:a.size})),attachmentCount:parsed.attachments.length};
+ return {uid,receivedAt,messageId,references,subject:plain(envelope?.subject,300)||"(No subject)",sender:[plain(sender?.name,160),plain(sender?.address,254)].filter(Boolean).join(" · ")||"Unknown sender",replyAddress:plain(reply?.address,254),recipient:(envelope?.to||[]).slice(0,10).map(a=>plain(a.address,254)).filter(Boolean).join(", "),body:text.slice(0,24000),bodyLimited:text.length>24000||(!text&&!!parsed.html),attachments:parsed.attachments.slice(0,25).map(a=>({name:plain(a.filename,180)||"Unnamed attachment",size:a.size})),attachmentCount:parsed.attachments.length};
  });
  return result.status==="ok"?{status:"ok",message:result.value}:result;
 }

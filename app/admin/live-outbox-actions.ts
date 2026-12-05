@@ -1,7 +1,8 @@
 "use server";
 import {communicationStaff} from "@/lib/creative-communication";
 import {throttle} from "@/lib/cms-auth";
-import {prepareDraft,sendPreparedDraft,type DraftResult,type SendHistoryResult,readSendHistory,smtpEnabled} from "@/lib/creative-outbox";
+import {prepareDraft,sendPreparedDraft,type DraftResult,type SendHistoryResult,readSendHistory,smtpEnabled,type ReplyThread} from "@/lib/creative-outbox";
+import {mailboxFolder,readMailboxMessage} from "@/lib/creative-mailbox";
 export async function prepareLiveEmail(_state:DraftResult,form:FormData):Promise<DraftResult>{
  const actor=await communicationStaff();if(!actor)return {status:"forbidden"};
  try{
@@ -10,7 +11,18 @@ export async function prepareLiveEmail(_state:DraftResult,form:FormData):Promise
  const text=String(form.get("body")||"").trim();
  if(!text)return {status:"invalid"};
  const signature=form.get("signature")==="on"?"\n\nKind regards,\nZiprus Creative\nPrint | Design | Technology | Digital Solutions\ninfo@zipruscreative.co.uk\nhttps://zipruscreative.co.uk":"";
- return await prepareDraft(actor._id,String(form.get("to")||"").trim(),String(form.get("subject")||"").trim(),text+signature,files);
+ const to=String(form.get("to")||"").trim();
+ let thread:ReplyThread|undefined;
+ if(form.get("replyUid")!==null){
+  const uid=String(form.get("replyUid")||""),validity=String(form.get("replyValidity")||""),folder=mailboxFolder(form.get("replyFolder"));
+  if(!folder||!/^\d{1,10}$/.test(uid)||!/^\d{1,20}$/.test(validity))return {status:"invalid"};
+  if(!await throttle("creative-mailbox-user:"+actor._id)||!await throttle("creative-mailbox-info"))return {status:"limited"};
+  const original=await readMailboxMessage(Number(uid),validity,folder);
+  if(original.status!=="ok"||!original.message)return {status:"unavailable"};
+  if(original.message.replyAddress.toLowerCase()!==to.toLowerCase())return {status:"invalid"};
+  if(original.message.messageId)thread={messageId:original.message.messageId,references:original.message.references||[]};
+ }
+ return await prepareDraft(actor._id,to,String(form.get("subject")||"").trim(),text+signature,files,String(form.get("cc")||""),String(form.get("bcc")||""),thread);
  }catch{return {status:"unavailable"};}
 }
 export async function sendLiveEmail(_state:DraftResult,form:FormData):Promise<DraftResult>{
