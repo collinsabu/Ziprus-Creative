@@ -1,7 +1,7 @@
 "use server";
 import {communicationStaff} from "@/lib/creative-communication";
 import {throttle} from "@/lib/cms-auth";
-import {mailboxConfigured,mailboxFolder,readMailboxHeaders,readMailboxMessage,setMailboxSeen,moveMailboxMessage,moveDestination,type MoveResult,type SeenResult,type MailboxResult,type DetailResult} from "@/lib/creative-mailbox";
+import {mailboxConfigured,mailboxFolder,readMailboxHeaders,readMailboxMessage,setMailboxSeen,moveMailboxMessage,moveDestination,readRelatedMail,type ThreadResult,type MoveResult,type SeenResult,type MailboxResult,type DetailResult} from "@/lib/creative-mailbox";
 import {parseMailboxKey,type MailboxKey} from "@/lib/creative-mailbox-config";
 async function permitted(id:string,account:MailboxKey){return await throttle("creative-mailbox-user:"+id)&&await throttle("creative-mailbox-"+account);}
 export async function loadLiveMailbox(_previous:MailboxResult,form:FormData):Promise<MailboxResult>{
@@ -52,4 +52,14 @@ export async function moveLiveMessage(_previous:MoveResult,form:FormData):Promis
   if(!await permitted(actor._id,account))return {status:"limited"};
   return await moveMailboxMessage(Number(uid),validity,folder,destination,account);
  }catch{return {status:"uncertain"};}
+}
+
+export async function loadLiveThread(_previous:ThreadResult,form:FormData):Promise<ThreadResult>{
+ const actor=await communicationStaff();if(!actor)return {status:"forbidden"};
+ const account=parseMailboxKey(form.get("account")),folder=mailboxFolder(form.get("folder")),uid=String(form.get("uid")||""),validity=String(form.get("validity")||"");
+ if(!account||!mailboxConfigured(account)||!folder||!/^\d{1,10}$/.test(uid)||!/^\d{1,20}$/.test(validity))return {status:"stale"};
+ try{
+  if(!await permitted(actor._id,account))return {status:"limited"};
+  return await readRelatedMail(account,folder,Number(uid),validity);
+ }catch{return {status:"unavailable"};}
 }

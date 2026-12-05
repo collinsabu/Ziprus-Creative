@@ -4,6 +4,7 @@ import {AdminIcon} from "./admin-icon";
 import {HannahEmailReview} from "./hannah-email-review";
 import {HannahEmailManagement} from "./hannah-email-management";
 import {HannahInboxBriefing} from "./hannah-inbox-briefing";
+import {LiveEmailThread} from "./live-email-thread";
 import "./live-mailbox.css";
 import Link from "next/link";
 import {loadLiveMailbox,openLiveMessage,changeLiveMessageSeen,moveLiveMessage} from "./live-mailbox-actions";
@@ -77,6 +78,7 @@ function InboxDetail({account,snapshot,sending,aiAvailable}:{account:MailboxAcco
  {moveState.status!=="idle"&&moveState.status!=="ok"&&<p role="status" className="zc-mail-notice">{moveState.status==="unsupported"?"Mailbox does not support safe native MOVE. Use webmail.":moveState.status==="uncertain"?"Move outcome uncertain. Refresh the source and destination folders before retrying.":moveState.status==="limited"?"Request limit reached.":"Move not confirmed ("+moveState.status+"). Refresh the folder."}</p>}
  {seenState.status!=="idle"&&seenState.status!=="ok"&&<p className="zc-mail-notice" role="status">Could not confirm read status ({seenState.status}). Refresh the folder before trying again.</p>}<MessageBody body={m.body}/>{m.bodyLimited&&<p className="zc-mail-notice">Preview limited. Use webmail for the complete original.</p>}
  {m.attachmentCount>0&&<section className="zc-mail-attachments"><h3>Attachments ({m.attachmentCount})</h3>{m.attachments.map((a,i)=><form key={i} method="post" action="/api/admin/mailbox/attachment" className="zc-mail-file"><input type="hidden" name="account" value={account.key}/><input type="hidden" name="folder" value={snapshot.folder}/><input type="hidden" name="uid" value={m.uid}/><input type="hidden" name="validity" value={snapshot.uidValidity}/><input type="hidden" name="index" value={i}/><AdminIcon kind="document"/><div><strong>{a.name}</strong><small>{Math.ceil(a.size/1024)} KB</small></div><button type="submit" className="zc-mail-quiet">Download</button></form>)}{m.attachmentCount>25&&<p>Additional attachments not listed.</p>}<p className="zc-mail-notice">Only open attachments you trust. Files are not malware-scanned here.</p></section>}
+ {!mode&&<LiveEmailThread key={"thread-"+m.uid} account={account} folder={snapshot.folder} validity={snapshot.uidValidity} message={m}/>}
  {snapshot.folder==="inbox"&&!mode&&<HannahEmailManagement key={"manage-"+m.uid} account={account} message={m} validity={snapshot.uidValidity}/>}
  {snapshot.folder==="inbox"&&!mode&&<HannahEmailReview key={m.uid} message={m} aiAvailable={aiAvailable} canReply={!!m.replyAddress} onDraft={body=>{setSuggestedBody(body);setMoveOpen(false);setMode("reply");}}/>}
  {mode&&<Compose initialBody={mode==="reply"?suggestedBody:""} account={account} key={m.uid+"-"+mode} message={m} sending={sending} forward={mode==="forward"} context={{folder:snapshot.folder,validity:snapshot.uidValidity}}/>}

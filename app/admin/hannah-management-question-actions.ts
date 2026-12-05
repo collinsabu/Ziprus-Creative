@@ -7,7 +7,7 @@ import {emailConversations,channelFilter,type EmailConversation} from "@/lib/cre
 import {quotations,gbp} from "@/lib/customer-projects";
 import {reviewEmail} from "@/lib/hannah-email-review";
 import {ukToday} from "@/lib/creative-finance";
-import {parseManagementQuestion,type ManagementAnswer,type ManagementQuestion,type ManagementSource} from "@/lib/hannah-management-questions";
+import {parseManagementQuestion,classifyManagementQuestion,type ManagementAnswer,type ManagementQuestion,type ManagementSource} from "@/lib/hannah-management-questions";
 const root="/admin?section=communication&view=inbox";
 const unavailable=(label:string):ManagementSource=>({label,status:"unavailable",detail:"Source unavailable. No count assumed.",items:[]});
 
@@ -48,7 +48,10 @@ async function quoteSources():Promise<ManagementSource[]>{
 }
 export async function askManagementQuestion(_previous:ManagementAnswer,form:FormData):Promise<ManagementAnswer>{
  const staff=await communicationStaff();if(!staff)return {status:"forbidden"};
- const question=parseManagementQuestion(form.get("question"));if(!question)return {status:"invalid"};
+ const raw=form.get("customQuestion");
+ const custom=typeof raw==="string"?raw.trim():"";
+ const question=custom?classifyManagementQuestion(custom):parseManagementQuestion(form.get("question"));
+ if(!question)return {status:custom?"unsupported":"invalid"};
  try{
   if(!await throttle("hannah-management:"+staff._id))return {status:"limited"};
   const today=ukToday();

@@ -64,10 +64,10 @@ export async function readMailboxHeaders(folder:MailboxFolder="inbox",requestedP
  }
 }
 
-export type MessageDetail={uid:number;receivedAt:string|null;subject:string;sender:string;senderAddress?:string;replyAddress:string;recipient:string;messageId?:string;references?:string[];body:string;bodyLimited:boolean;attachments:{name:string;size:number}[];attachmentCount:number};
+export type MessageDetail={uid:number;receivedAt:string|null;subject:string;sender:string;senderAddress?:string;replyAddress:string;recipient:string;messageId?:string;references?:string[];inReplyTo?:string;body:string;bodyLimited:boolean;attachments:{name:string;size:number}[];attachmentCount:number};
 export type DetailResult={status:"idle"|"ok"|"forbidden"|"unconfigured"|"limited"|"unavailable"|"stale"|"too-large";message?:MessageDetail};
 const maxSource=MAX_EMAIL_SOURCE_BYTES;
-async function parsedMailboxMessage<T>(uid:number,validity:string,folder:MailboxFolder,account:MailboxKey,read:(parsed:{text?:string;html?:string|false;references?:string|string[];attachments:{filename?:string;size:number;content:Buffer}[]},envelope:import("imapflow").FetchMessageObject["envelope"],receivedAt:string|null)=>T):Promise<{status:"ok";value:T}|{status:"unconfigured"|"stale"|"too-large"}>{
+async function parsedMailboxMessage<T>(uid:number,validity:string,folder:MailboxFolder,account:MailboxKey,read:(parsed:{text?:string;html?:string|false;references?:string|string[];inReplyTo?:string;attachments:{filename?:string;size:number;content:Buffer}[]},envelope:import("imapflow").FetchMessageObject["envelope"],receivedAt:string|null)=>T):Promise<{status:"ok";value:T}|{status:"unconfigured"|"stale"|"too-large"}>{
  if(!mailboxConfigured(account))return {status:"unconfigured"};
  if(!Number.isSafeInteger(uid)||uid<1||uid>4294967295||!/^\d{1,20}$/.test(validity))return {status:"stale"};
  const client=new ImapFlow({host,port:993,secure:true,auth:{user:mailboxAddress(account),pass:mailboxPassword(account)!},tls:{rejectUnauthorized:true,minVersion:"TLSv1.2"},logger:false,logRaw:false,disableAutoIdle:true,connectionTimeout:4000,greetingTimeout:4000,socketTimeout:5000,maxResponseSize:4*1024*1024});
@@ -104,7 +104,7 @@ export async function readMailboxMessage(uid:number,validity:string,folder:Mailb
  const references=refs.filter(validThreadId).slice(-9);
  const messageId=validThreadId(envelope?.messageId)?envelope.messageId:undefined;
  const text=(parsed.text||"").replace(/[\u0000\u202a-\u202e\u2066-\u2069]/g,"");
- return {uid,receivedAt,messageId,references,subject:plain(envelope?.subject,300)||"(No subject)",sender:[plain(sender?.name,160),plain(sender?.address,254)].filter(Boolean).join(" · ")||"Unknown sender",senderAddress:plain(sender?.address,254),replyAddress:plain(reply?.address,254),recipient:(envelope?.to||[]).slice(0,10).map(a=>plain(a.address,254)).filter(Boolean).join(", "),body:text.slice(0,24000),bodyLimited:text.length>24000||(!text&&!!parsed.html),attachments:parsed.attachments.slice(0,25).map(a=>({name:plain(a.filename,180)||"Unnamed attachment",size:a.size})),attachmentCount:parsed.attachments.length};
+ return {uid,receivedAt,messageId,references,inReplyTo:validThreadId(parsed.inReplyTo)?parsed.inReplyTo:undefined,subject:plain(envelope?.subject,300)||"(No subject)",sender:[plain(sender?.name,160),plain(sender?.address,254)].filter(Boolean).join(" · ")||"Unknown sender",senderAddress:plain(sender?.address,254),replyAddress:plain(reply?.address,254),recipient:(envelope?.to||[]).slice(0,10).map(a=>plain(a.address,254)).filter(Boolean).join(", "),body:text.slice(0,24000),bodyLimited:text.length>24000||(!text&&!!parsed.html),attachments:parsed.attachments.slice(0,25).map(a=>({name:plain(a.filename,180)||"Unnamed attachment",size:a.size})),attachmentCount:parsed.attachments.length};
  });
  return result.status==="ok"?{status:"ok",message:result.value}:result;
 }
@@ -238,4 +238,53 @@ export async function readTodaysInbox(account:MailboxKey,today:string){
    return {headers:headers.sort((a,b)=>(b.receivedAt||"").localeCompare(a.receivedAt||"")),partial:matches.length>selected.length||fetched!==selected.length||unknownDates>0};
   }finally{lock.release();}
  }finally{clearTimeout(deadline);client.close();}
+}
+
+export type ThreadHeader={uid:number;folder:MailboxFolder;validity:string;subject:string;sender:string;recipient:string;date:string|null;selected:boolean};
+export type ThreadResult={status:"idle"|"ok"|"limited"|"forbidden"|"unavailable"|"stale"|"no-identifiers";items?:ThreadHeader[];partial?:boolean;folders?:string[]};
+export async function readRelatedMail(account:MailboxKey,folder:MailboxFolder,uid:number,validity:string):Promise<ThreadResult>{
+ const source=await readMailboxMessage(uid,validity,folder,account);
+ if(source.status!=="ok"||!source.message)return {status:source.status==="stale"?"stale":"unavailable"};
+ const m=source.message;
+ const ids=new Set([m.messageId,m.inReplyTo,...(m.references||[])].filter(validThreadId));
+ if(!ids.size)return {status:"no-identifiers"};
+ const client=new ImapFlow({host,port:993,secure:true,auth:{user:mailboxAddress(account),pass:mailboxPassword(account)!},tls:{rejectUnauthorized:true,minVersion:"TLSv1.2"},logger:false,logRaw:false,disableAutoIdle:true,connectionTimeout:4000,greetingTimeout:4000,socketTimeout:5000,maxResponseSize:4*1024*1024});
+ client.on("error",()=>{});
+ let expired=false,partial=false;
+ const deadline=setTimeout(()=>{expired=true;client.close();},12000);
+ const items:ThreadHeader[]=[{uid,folder,validity,subject:m.subject,sender:m.sender,recipient:m.recipient,date:m.receivedAt,selected:true}],folders:string[]=[];
+ try{
+  await client.connect();
+  for(const f of ["inbox","sent","archive"] as const){
+   if(expired){partial=true;break;}
+   try{
+    const path=await resolveFolder(client,f),lock=await client.getMailboxLock(path,{readOnly:true});
+    try{
+     if(!client.mailbox||expired)throw Error("Unavailable");
+     const currentValidity=String(client.mailbox.uidValidity),total=client.mailbox.exists;
+     if(f===folder&&currentValidity!==validity)return {status:"stale"};
+     // Bound each folder scan; no substring-based or subject-based grouping.
+     if(total>100)partial=true;
+     if(total){
+      for await(const row of client.fetch(Math.max(1,total-99)+":"+total,{uid:true,envelope:true,headers:["References","In-Reply-To"],internalDate:true})){
+       if(expired)throw Error("Timed out");
+       if(f===folder&&row.uid===uid&&currentValidity===validity)continue;
+       const headerText=Buffer.isBuffer(row.headers)?row.headers.toString("utf8").slice(0,16000):"";
+       const refs=(headerText.match(/<[^<>\r\n]+>/g)||[]).filter(validThreadId);
+       const related=[row.envelope?.messageId,row.envelope?.inReplyTo,...refs].some(id=>validThreadId(id)&&ids.has(id));
+       if(!related)continue;
+       const date=row.internalDate,from=row.envelope?.from?.[0];
+       items.push({uid:row.uid,folder:f,validity:currentValidity,subject:plain(row.envelope?.subject,300)||"(No subject)",sender:[plain(from?.name,160),plain(from?.address,254)].filter(Boolean).join(" · ")||"Unknown sender",recipient:(row.envelope?.to||[]).slice(0,10).map(a=>plain(a.address,254)).filter(Boolean).join(", "),date:date instanceof Date&&Number.isFinite(date.getTime())?date.toISOString():null,selected:false});
+      }
+     }
+     folders.push(f);
+    }finally{lock.release();}
+   }catch{partial=true;}
+  }
+  if(!folders.length)return {status:"unavailable"};
+  if(items.length>40)partial=true;
+  const sorted=items.filter(x=>!x.selected).sort((a,b)=>(b.date||"").localeCompare(a.date||"")).slice(0,39);
+  return {status:"ok",partial,folders,items:[items[0],...sorted].sort((a,b)=>(a.date||"").localeCompare(b.date||""))};
+ }catch{return {status:"unavailable"};}
+ finally{clearTimeout(deadline);client.close();}
 }
