@@ -1,5 +1,6 @@
 import "server-only";
 import {ImapFlow} from "imapflow";
+import {simpleParser} from "mailparser";
 
 const host="server196.web-hosting.com";
 const user="info@zipruscreative.co.uk";
@@ -10,7 +11,7 @@ export function mailboxConfigured(){
    &&Boolean(process.env.CREATIVE_EMAIL_PASSWORD);
 }
 export type MailboxHeader={uid:number;sender:string;subject:string;receivedAt:string|null;seen:boolean};
-export type MailboxSnapshot={total:number;headers:MailboxHeader[];checkedAt:string};
+export type MailboxSnapshot={total:number;uidValidity:string;headers:MailboxHeader[];checkedAt:string};
 export type MailboxResult={status:"idle"|"ok"|"unconfigured"|"forbidden"|"limited"|"unavailable";snapshot?:MailboxSnapshot};
 // Headers are untrusted text; strip control/bidi characters and limit presentation size.
 function plain(value:unknown,max:number){return typeof value==="string"?value.replace(/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/g," ").trim().slice(0,max):"";}
@@ -20,7 +21,7 @@ export async function readMailboxHeaders():Promise<MailboxSnapshot>{
    host,port:993,secure:true,auth:{user,pass:process.env.CREATIVE_EMAIL_PASSWORD!},
    tls:{rejectUnauthorized:true,minVersion:"TLSv1.2"},
    logger:false,logRaw:false,disableAutoIdle:true,
-   connectionTimeout:4000,greetingTimeout:4000,socketTimeout:5000,
+   connectionTimeout:4000,greetingTimeout:4000,socketTimeout:5000,maxResponseSize:3*1024*1024,
  });
  // No provider error strings, credentials or raw messages are logged.
  client.on("error",()=>{});
@@ -46,11 +47,42 @@ export async function readMailboxHeaders():Promise<MailboxSnapshot>{
        }
      }
      if(expired)throw new Error("Mailbox timed out");
-     return {total,headers:headers.sort((a,b)=>b.uid-a.uid),checkedAt:new Date().toISOString()};
+     return {total,uidValidity:String(client.mailbox.uidValidity),headers:headers.sort((a,b)=>b.uid-a.uid),checkedAt:new Date().toISOString()};
    }finally{lock.release();}
  }finally{
    clearTimeout(deadline);
    // End the bounded request without keeping a serverless connection alive.
    client.close();
  }
+}
+
+export type MessageDetail={uid:number;subject:string;sender:string;replyAddress:string;body:string;bodyLimited:boolean;attachments:{name:string;size:number}[];attachmentCount:number};
+export type DetailResult={status:"idle"|"ok"|"forbidden"|"unconfigured"|"limited"|"unavailable"|"stale"|"too-large";message?:MessageDetail};
+const maxSource=2*1024*1024;
+export async function readMailboxMessage(uid:number,validity:string):Promise<DetailResult>{
+ if(!mailboxConfigured())return {status:"unconfigured"};
+ if(!Number.isSafeInteger(uid)||uid<1||uid>4294967295||!/^\d{1,20}$/.test(validity))return {status:"stale"};
+ const client=new ImapFlow({host,port:993,secure:true,auth:{user,pass:process.env.CREATIVE_EMAIL_PASSWORD!},tls:{rejectUnauthorized:true,minVersion:"TLSv1.2"},logger:false,logRaw:false,disableAutoIdle:true,connectionTimeout:4000,greetingTimeout:4000,socketTimeout:5000,maxResponseSize:3*1024*1024});
+ client.on("error",()=>{});
+ let expired=false;
+ const deadline=setTimeout(()=>{expired=true;client.close();},12000);
+ try{
+  await client.connect();
+  const lock=await client.getMailboxLock("INBOX",{readOnly:true});
+  try{
+   if(!client.mailbox||String(client.mailbox.uidValidity)!==validity)return {status:"stale"};
+   const meta=await client.fetchOne(uid,{uid:true,size:true,envelope:true},{uid:true});
+   if(!meta||meta.uid!==uid)return {status:"stale"};
+   if(typeof meta.size!=="number"||meta.size>maxSource)return {status:"too-large"};
+   const row=await client.fetchOne(uid,{uid:true,source:{start:0,maxLength:maxSource+1}},{uid:true});
+   if(!row||row.uid!==uid||!row.source||expired)return {status:"stale"};
+   if(row.source.length>maxSource||row.source.length!==meta.size)return {status:"too-large"};
+   const parsed=await simpleParser(row.source,{skipHtmlToText:true,skipTextToHtml:true,skipImageLinks:true});
+   if(expired)throw Error("Timeout");
+   const sender=meta.envelope?.from?.[0];
+   const reply=meta.envelope?.replyTo?.[0]||sender;
+   const text=(parsed.text||"").replace(/[\u0000\u202a-\u202e\u2066-\u2069]/g,"");
+   return {status:"ok",message:{uid,subject:plain(meta.envelope?.subject,300)||"(No subject)",sender:[plain(sender?.name,160),plain(sender?.address,254)].filter(Boolean).join(" · ")||"Unknown sender",replyAddress:plain(reply?.address,254),body:text.slice(0,24000),bodyLimited:text.length>24000||(!text&&!!parsed.html),attachments:parsed.attachments.slice(0,25).map(a=>({name:plain(a.filename,180)||"Unnamed attachment",size:a.size})),attachmentCount:parsed.attachments.length}};
+  }finally{lock.release();}
+ }finally{clearTimeout(deadline);client.close();}
 }

@@ -1,23 +1,35 @@
 "use client";
 import {useActionState} from "react";
 import Link from "next/link";
-import {loadLiveMailbox} from "./live-mailbox-actions";
-import type {MailboxResult} from "@/lib/creative-mailbox";
+import {loadLiveMailbox,openLiveMessage} from "./live-mailbox-actions";
+import {prepareLiveEmail,sendLiveEmail} from "./live-outbox-actions";
+import type {MailboxResult,DetailResult,MessageDetail} from "@/lib/creative-mailbox";
+import type {DraftResult} from "@/lib/creative-outbox";
 const initial:MailboxResult={status:"idle"};
-const messages:Record<MailboxResult["status"],string>={
- idle:"Click Load inbox to test the connection and retrieve current message headers.",
- ok:"Connected securely to the mailbox.",
- unconfigured:"Mailbox configuration is missing or does not match the approved info@ server.",
- forbidden:"Your session has expired or you do not have permission.",
- limited:"Connection test limit reached. Please try again after the next 15-minute window.",
- unavailable:"Could not read the mailbox. Check the credentials, server availability and network access.",
-};
+const messages:Record<MailboxResult["status"],string>={idle:"Load inbox to test the connection.",ok:"Connected securely to the mailbox.",unconfigured:"Mailbox configuration is incomplete.",forbidden:"Session expired or permission denied.",limited:"Connection limit reached. Try after the next 15-minute window.",unavailable:"Could not read mailbox. Check credentials and connectivity."};
 const format=(value:string|null)=>value?new Date(value).toLocaleString("en-GB",{timeZone:"Europe/London",dateStyle:"medium",timeStyle:"short"}):"Unknown";
-export function LiveMailbox({configured}:{configured:boolean}){
+const detailMessages:Record<DetailResult["status"],string>={idle:"Select an email.",ok:"Message loaded.",forbidden:"Permission denied.",unconfigured:"Mailbox settings missing.",limited:"Connection limit reached.",unavailable:"Could not retrieve message.",stale:"Message no longer matches this inbox. Refresh the list.", "too-large":"Message exceeds the 2 MB safe preview limit. Open it in webmail."};
+const draftMessages:Record<DraftResult["status"],string>={idle:"",ready:"Draft prepared. Review all fields before sending.",accepted:"SMTP server accepted the message. Delivery is not guaranteed.",disabled:"Sending is disabled until approved.",invalid:"Check the address, subject, message and confirmation.",forbidden:"Permission denied.",limited:"Request limit reached.",unavailable:"Could not prepare the draft.",uncertain:"Sending outcome uncertain. Check webmail or delivery logs before attempting again.","already-used":"Draft expired or already processed. Do not resend without checking."};
+function Compose({message,sending}:{message?:MessageDetail;sending:boolean}){
+ const [draft,prepare,preparing]=useActionState(prepareLiveEmail,{status:"idle"} as DraftResult);
+ const [sent,send,working]=useActionState(sendLiveEmail,{status:"idle"} as DraftResult);
+ const locked=sent.status!=="idle"&&sent.status!=="invalid"&&sent.status!=="limited"&&sent.status!=="disabled";
+ return <section className="cms-media-card"><h2>{message?"Prepare reply":"Compose email"}</h2><p>One customer-service recipient only. No attachments, bulk email or automatic sending.</p>
+ <form action={prepare} className="staff-form"><label>To<input type="email" name="to" required maxLength={254} defaultValue={message?.replyAddress||""}/></label><label>Subject<input name="subject" required maxLength={200} defaultValue={message?(/^re:/i.test(message.subject)?message.subject:"Re: "+message.subject).slice(0,200):""}/></label><label>Message<textarea name="body" rows={6} required maxLength={12000}/></label><button className="action" disabled={preparing||working||locked}>{preparing?"Preparing…":"Prepare for review"}</button></form><p role="status">{draftMessages[draft.status]}</p>
+ {draft.draft&&!locked&&<div><h3>Review exact message</h3><p>To: {draft.draft.to}</p><p>Subject: {draft.draft.subject}</p><p style={{whiteSpace:"pre-wrap",overflowWrap:"anywhere"}}>{draft.draft.body}</p><form action={send} className="staff-form"><input type="hidden" name="id" value={draft.draft._id}/><label><span><input type="checkbox" name="confirmed" required/> I have checked the recipient and message and authorise this send.</span></label><button className="action" disabled={!sending||working||preparing}>{working?"Sending…":"Send reviewed email"}</button></form>{!sending&&<p>SMTP sending is not enabled.</p>}</div>}
+ <p role="status">{draftMessages[sent.status]}</p>{locked&&<p>Reload the workspace before preparing another message. Check uncertain outcomes before resending.</p>}</section>;
+}
+function InboxDetail({snapshot,sending}:{snapshot:NonNullable<MailboxResult["snapshot"]>;sending:boolean}){
+ const [detail,open,pending]=useActionState(openLiveMessage,{status:"idle"} as DetailResult);
+ const m=!pending&&detail.status==="ok"?detail.message:undefined;
+ return <div className="email-workspace-grid"><section className="cms-media-card email-list"><h2>Inbox · {snapshot.total} messages</h2><p>{snapshot.headers.length} latest · checked {format(snapshot.checkedAt)} UK time</p><div className="email-thread-list">{snapshot.headers.map(h=><form key={h.uid} action={open}><input type="hidden" name="uid" value={h.uid}/><input type="hidden" name="validity" value={snapshot.uidValidity}/><button type="submit" className="action secondary" style={{width:"100%",textAlign:"left",whiteSpace:"normal",overflowWrap:"anywhere"}} disabled={pending}><strong>{h.subject}</strong><span style={{display:"block"}}>{h.sender}</span><small>{format(h.receivedAt)} · {h.seen?"Read":"Unread"}</small></button></form>)}{!snapshot.headers.length&&<p>Inbox is empty.</p>}</div></section>
+ <section className="cms-media-card email-thread-panel"><p role="status">{pending?"Opening email…":detailMessages[detail.status]}</p>{m&&<><h2>{m.subject}</h2><p>From: {m.sender}</p><p>Reply address: {m.replyAddress||"Unavailable"}</p><div className="email-message" style={{whiteSpace:"pre-wrap",overflowWrap:"anywhere"}}>{m.body||"No plain-text body available. Use webmail for HTML-only messages."}</div>{m.bodyLimited&&<p>Preview limited. Use webmail for the complete original.</p>}<h3>Attachments ({m.attachmentCount})</h3>{m.attachments.map((a,i)=><p key={i}>{a.name} · {Math.ceil(a.size/1024)} KB</p>)}{m.attachmentCount>25&&<p>Additional attachments not listed.</p>}<p>Open attachments in webmail. Files are not rendered or downloadable here.</p><Compose key={m.uid} message={m} sending={sending}/></>}</section></div>;
+}
+export function LiveMailbox({configured,sending}:{configured:boolean;sending:boolean}){
  const [state,action,pending]=useActionState(loadLiveMailbox,initial);
  const snapshot=state.status==="ok"&&!pending?state.snapshot:undefined;
  return <><div className="catalogue-page-heading"><div><h2>Live email · Info mailbox</h2><p>info@zipruscreative.co.uk · Namecheap cPanel</p></div><Link className="action secondary" href="/admin?section=communication&view=inbox&kind=email">Private email drafts</Link></div>
- <section className="cms-media-card"><h2>Read-only connection pilot</h2><p>{configured?"Server configuration present. Connection not confirmed until a successful read.":"Mailbox settings are incomplete or do not match the approved server."}</p><p className="overview-note">Loads up to 30 latest inbox message headers on request. No messages are marked read, changed, deleted, copied into the CRM or sent. Message bodies and attachments are not retrieved.</p><form action={action}><button className="action" disabled={!configured||pending}>{pending?"Connecting…":"Load inbox"}</button></form><p role="status" aria-live="polite">{pending?"Connecting securely to Namecheap…":messages[state.status]}</p></section>
- {snapshot&&<section className="cms-media-card"><h2>Inbox · {snapshot.total} messages</h2><p>Showing {snapshot.headers.length} latest headers · checked {format(snapshot.checkedAt)} UK time.</p><div className="email-thread-list">{snapshot.headers.map(m=><article className="email-thread" key={m.uid}><div><strong>{m.subject}</strong><span>{m.sender}</span><small>{format(m.receivedAt)} · {m.seen?"Read":"Unread"}</small></div></article>)}{!snapshot.headers.length&&<p className="catalogue-empty">Inbox is empty.</p>}</div></section>}
- <p className="overview-note">Use cPanel webmail for full messages and replies until live sending and message detail have been separately tested.</p></>;
+ <section className="cms-media-card"><h2>Secure mailbox workspace</h2><p>{configured?"Configuration present; load inbox to verify.":"Mailbox settings incomplete."}</p><p>Read-only incoming mail. No remote images, HTML rendering, marking read or deleting. SMTP {sending?"enabled":"disabled"}.</p><form action={action}><button className="action" disabled={!configured||pending}>{pending?"Connecting…":"Load inbox"}</button></form><p role="status">{pending?"Connecting securely…":messages[state.status]}</p></section>
+ {snapshot&&<InboxDetail key={snapshot.checkedAt} snapshot={snapshot} sending={sending}/>}
+ <details><summary>Compose new email</summary><Compose sending={sending}/></details></>;
 }
