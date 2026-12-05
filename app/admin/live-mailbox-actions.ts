@@ -1,15 +1,17 @@
 "use server";
 import {communicationStaff} from "@/lib/creative-communication";
 import {throttle} from "@/lib/cms-auth";
-import {mailboxConfigured,readMailboxHeaders,readMailboxMessage,type MailboxResult,type DetailResult} from "@/lib/creative-mailbox";
+import {mailboxConfigured,mailboxFolder,readMailboxHeaders,readMailboxMessage,type MailboxResult,type DetailResult} from "@/lib/creative-mailbox";
 async function permitted(id:string){return await throttle("creative-mailbox-user:"+id)&&await throttle("creative-mailbox-info");}
-export async function loadLiveMailbox(_previous:MailboxResult,_form:FormData):Promise<MailboxResult>{
+export async function loadLiveMailbox(_previous:MailboxResult,form:FormData):Promise<MailboxResult>{
  const actor=await communicationStaff();
  if(!actor)return {status:"forbidden"};
  if(!mailboxConfigured())return {status:"unconfigured"};
  try{
    if(!await permitted(actor._id))return {status:"limited"};
-   return {status:"ok",snapshot:await readMailboxHeaders()};
+   const folder=mailboxFolder(form.get("folder"))||"inbox";
+   const raw=String(form.get("page")||"1"),page=/^\d{1,6}$/.test(raw)?Math.max(1,Number(raw)):1;
+   return {status:"ok",snapshot:await readMailboxHeaders(folder,page)};
  }catch{console.warn("Live mailbox read unavailable");return {status:"unavailable"};}
 }
 export async function openLiveMessage(_previous:DetailResult,form:FormData):Promise<DetailResult>{
@@ -20,6 +22,7 @@ export async function openLiveMessage(_previous:DetailResult,form:FormData):Prom
   if(!await permitted(actor._id))return {status:"limited"};
   const uid=String(form.get("uid")||""),validity=String(form.get("validity")||"");
   if(!/^\d{1,10}$/.test(uid))return {status:"stale"};
-  return await readMailboxMessage(Number(uid),validity);
+  const folder=mailboxFolder(form.get("folder"));if(!folder)return {status:"stale"};
+  return await readMailboxMessage(Number(uid),validity,folder);
  }catch{console.warn("Live message read unavailable");return {status:"unavailable"};}
 }

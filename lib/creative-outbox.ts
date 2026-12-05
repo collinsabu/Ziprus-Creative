@@ -6,7 +6,7 @@ const host="server196.web-hosting.com",user="info@zipruscreative.co.uk";
 export function smtpEnabled(){return process.env.CREATIVE_SMTP_SEND_ENABLED==="true"&&process.env.CREATIVE_SMTP_HOST?.trim().toLowerCase()===host&&process.env.CREATIVE_SMTP_PORT?.trim()==="465"&&process.env.CREATIVE_EMAIL_USER?.trim().toLowerCase()===user&&Boolean(process.env.CREATIVE_EMAIL_PASSWORD);}
 type Draft={_id:string;actor:string;to:string;subject:string;body:string;state:"draft"|"sending"|"accepted"|"uncertain";createdAt:Date;expiresAt:Date;sentAt?:Date;messageId?:string};
 export type DraftResult={status:"idle"|"ready"|"accepted"|"disabled"|"invalid"|"forbidden"|"limited"|"unavailable"|"uncertain"|"already-used";draft?:Pick<Draft,"_id"|"to"|"subject"|"body">};
-const col=async()=> (await getDatabase()).collection<Draft>("creative_live_mail_drafts");
+const col=async()=>{const c=(await getDatabase()).collection<Draft>("creative_live_mail_drafts");await c.createIndex({expiresAt:1},{expireAfterSeconds:0});return c;};
 export async function prepareDraft(actor:string,to:string,subject:string,body:string):Promise<DraftResult>{
  // One literal ASCII address; no address lists, display names, or header injection.
  if(to.length>254||!/^[a-zA-Z0-9.!#$%&'*+\/=?^_`{|}~-]+@[a-zA-Z0-9-]+(?:\.[a-zA-Z0-9-]+)+$/.test(to)||to.includes("..")||!subject||subject.length>200||/[\r\n\x00-\x1f\x7f]/.test(subject)||!body||body.length>12000||body.includes("\x00"))return {status:"invalid"};
@@ -18,7 +18,7 @@ export async function sendPreparedDraft(actor:string,id:string):Promise<DraftRes
  if(!smtpEnabled())return {status:"disabled"};
  if(!/^[0-9a-f-]{36}$/.test(id))return {status:"invalid"};
  const c=await col(),messageId="<"+id+"@zipruscreative.co.uk>";
- const draft=await c.findOneAndUpdate({_id:id,actor,state:"draft",expiresAt:{$gt:new Date()}},{$set:{state:"sending",messageId}},{returnDocument:"after"});
+ const draft=await c.findOneAndUpdate({_id:id,actor,state:"draft",expiresAt:{$gt:new Date()}},{$set:{state:"sending",messageId,expiresAt:new Date(Date.now()+90*86400000)}},{returnDocument:"after"});
  if(!draft)return {status:"already-used"};
  const transport=nodemailer.createTransport({host,port:465,secure:true,auth:{user,pass:process.env.CREATIVE_EMAIL_PASSWORD!},tls:{rejectUnauthorized:true,minVersion:"TLSv1.2"},connectionTimeout:5000,greetingTimeout:5000,socketTimeout:10000,logger:false,debug:false,disableFileAccess:true,disableUrlAccess:true});
  try{
