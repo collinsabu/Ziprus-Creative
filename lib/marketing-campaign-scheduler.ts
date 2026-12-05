@@ -4,6 +4,7 @@ import {newsletterCampaigns} from "@/lib/creative-newsletter";
 import {campaignDeliveryEnabled,dispatchCampaignOne} from "@/lib/marketing-campaign-delivery";
 import {ukToday} from "@/lib/creative-finance";
 const secret=()=>process.env.NEWSLETTER_CRON_SECRET?.trim()||"";
+export function schedulerSecretConfigured(){return secret().length>=32;}
 export function campaignSchedulingEnabled(){return campaignDeliveryEnabled()&&process.env.NEWSLETTER_SCHEDULE_ENABLED==="true"&&secret().length>=32;}
 export function validSchedulerAuth(header:string|null){
  if(secret().length<32||!header||!header.startsWith("Bearer ")||header.length>1024)return false;
@@ -32,9 +33,14 @@ export async function stopCampaignSchedule(id:string,revision:number,staffId:str
 }
 export async function runScheduledCampaign(){
  if(!campaignSchedulingEnabled())return {status:"disabled"};
- const now=new Date().toISOString(),col=await newsletterCampaigns();
- const due=await col.findOne({status:"reviewed-held","dispatch.state":"queued","dispatch.schedule.enabled":true,"dispatch.schedule.notBefore":{$lte:now},"dispatch.schedule.notAfter":{$gt:now},$or:[{plannedDate:""},{plannedDate:{$lte:ukToday()}}],$and:[{"dispatch.recipients":{$elemMatch:{state:"queued"}}},{"dispatch.recipients":{$not:{$elemMatch:{state:{$in:["sending","uncertain"]}}}}}]},{sort:{"dispatch.schedule.notBefore":1,_id:1},projection:{_id:1,revision:1}});
+ const due=await findDueScheduledCampaign();
  if(!due)return {status:"no-due-campaign"};
  const status=await dispatchCampaignOne(due._id,due.revision,"campaign-scheduler",true);
  return {status};
+}
+
+/** Shared read-only due selector; diagnostic callers never dispatch. */
+export async function findDueScheduledCampaign(){
+ const now=new Date().toISOString(),col=await newsletterCampaigns();
+ return col.findOne({status:"reviewed-held","dispatch.state":"queued","dispatch.schedule.enabled":true,"dispatch.schedule.notBefore":{$lte:now},"dispatch.schedule.notAfter":{$gt:now},$or:[{plannedDate:""},{plannedDate:{$lte:ukToday()}}],$and:[{"dispatch.recipients":{$elemMatch:{state:"queued"}}},{"dispatch.recipients":{$not:{$elemMatch:{state:{$in:["sending","uncertain"]}}}}}]},{sort:{"dispatch.schedule.notBefore":1,_id:1},projection:{_id:1,revision:1}});
 }
