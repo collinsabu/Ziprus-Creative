@@ -10,6 +10,6 @@ export async function POST(req:Request){
   if(raw.length>65536)return new Response(null,{status:413,headers});
   if(!verifyMarketingWebhook(raw,req.headers))return new Response(null,{status:401,headers});
   const result=await applyMarketingEvent(JSON.parse(raw.toString("utf8")));
-  return new Response(null,{status:result==="retry"?503:204,headers});
+  return new Response(null,{status:result==="retry"?503:200,headers});
  }catch{return new Response(null,{status:503,headers});}
 }

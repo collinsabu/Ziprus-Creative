@@ -7,7 +7,7 @@ import {renderCampaignDeliveryTest} from "@/lib/newsletter-render";
 import type {NewsletterCampaign} from "@/lib/creative-newsletter";
 export const internalTestRecipients=["info@zipruscreative.co.uk","sales@zipruscreative.co.uk"] as const;
 export type TestRecipient=typeof internalTestRecipients[number];
-export type CampaignTest={_id:string;campaignId:string;revision:number;recipient:TestRecipient;state:"sending"|"accepted"|"uncertain";providerId?:string;createdAt:Date;createdBy:string;updatedAt:Date};
+export type CampaignTest={_id:string;campaignId:string;revision:number;recipient:TestRecipient;state:"sending"|"accepted"|"uncertain";providerId?:string;events?:Partial<Record<"sent"|"delivered"|"delivery_delayed"|"bounced"|"complained"|"failed"|"suppressed",Date>>;createdAt:Date;createdBy:string;updatedAt:Date};
 export function campaignTestEnabled(){return process.env.NEWSLETTER_TEST_SEND_ENABLED==="true"&&newsletterReadiness().verificationReady&&marketingOrigin()==="https://zipruscreative.co.uk";}
 export async function campaignTests(){return (await getDatabase()).collection<CampaignTest>("creative_campaign_tests");}
 export async function sendCampaignTest(c:NewsletterCampaign,recipient:TestRecipient,staffId:string){
@@ -18,7 +18,7 @@ export async function sendCampaignTest(c:NewsletterCampaign,recipient:TestRecipi
  const claim=await col.updateOne({_id:key},{$setOnInsert:row},{upsert:true});
  if(!claim.upsertedCount)return {status:"existing" as const};
  try{
-  const response=await fetch("https://api.resend.com/emails",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+process.env.NEWSLETTER_RESEND_API_KEY,"Idempotency-Key":"creative-campaign-test-"+key},body:JSON.stringify({from:process.env.NEWSLETTER_EMAIL_FROM,to:[recipient],subject:content.subject,html:content.html,text:content.text}),signal:AbortSignal.timeout(12000)});
+  const response=await fetch("https://api.resend.com/emails",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+process.env.NEWSLETTER_RESEND_API_KEY,"Idempotency-Key":"creative-campaign-test-"+key},body:JSON.stringify({from:process.env.NEWSLETTER_EMAIL_FROM,to:[recipient],subject:content.subject,html:content.html,text:content.text,tags:[{name:"category",value:"creative_campaign_test"},{name:"test",value:key}]}),signal:AbortSignal.timeout(12000)});
   if(!response.ok)throw Error("Provider response not accepted");
   const data=await response.json(),id=typeof data?.id==="string"?data.id.slice(0,150):"";
   if(!id)throw Error("Missing provider ID");
