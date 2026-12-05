@@ -3,6 +3,7 @@ import nodemailer from "nodemailer";
 import {randomUUID} from "node:crypto";
 import {getDatabase} from "@/lib/mongodb";
 import {saveSentCopy,validThreadId,type SentCopyStatus} from "@/lib/creative-mailbox";
+import {MAX_EMAIL_ATTACHMENTS,MAX_EMAIL_ATTACHMENT_BYTES,MAX_EMAIL_SOURCE_BYTES} from "@/lib/creative-email-templates";
 const host="server196.web-hosting.com",user="info@zipruscreative.co.uk";
 export function smtpEnabled(){return process.env.CREATIVE_SMTP_SEND_ENABLED==="true"&&process.env.CREATIVE_SMTP_HOST?.trim().toLowerCase()===host&&process.env.CREATIVE_SMTP_PORT?.trim()==="465"&&process.env.CREATIVE_EMAIL_USER?.trim().toLowerCase()===user&&Boolean(process.env.CREATIVE_EMAIL_PASSWORD);}
 type StoredAttachment={name:string;size:number;base64:string};
@@ -25,7 +26,7 @@ export async function prepareDraft(actor:string,to:string,subject:string,body:st
  if(!cc||!bcc||!validAddress(to)||1+cc.length+bcc.length>5||new Set([to,...cc,...bcc].map(a=>a.toLowerCase())).size!==1+cc.length+bcc.length||!subject||subject.length>200||/[\r\n\x00-\x1f\x7f]/.test(subject)||!body||body.length>12000||body.includes("\x00"))return {status:"invalid"};
  if(thread&&(!validThreadId(thread.messageId)||thread.references.length>9||!thread.references.every(validThreadId)))return {status:"invalid"};
  const attachments:StoredAttachment[]=[];
- if(files.length>3||files.reduce((n,f)=>n+f.size,0)>600*1024)return {status:"invalid"};
+ if(files.length>MAX_EMAIL_ATTACHMENTS||files.reduce((n,f)=>n+f.size,0)>MAX_EMAIL_ATTACHMENT_BYTES)return {status:"invalid"};
  for(const f of files){
   const name=f.name.replace(/[^a-zA-Z0-9._-]/g,"_").slice(0,120);
   if(!f.size||!name||name.startsWith(".")||!/\.(pdf|png|jpe?g|docx|xlsx|txt)$/i.test(name))return {status:"invalid"};
@@ -55,7 +56,7 @@ export async function sendPreparedDraft(actor:string,id:string):Promise<DraftRes
   // BCC recipients are included only in the SMTP envelope, never the MIME or shared Sent copy.
   const composed=await composer.sendMail({from:{name:"Ziprus Creative",address:user},to:{address:draft.to,name:""},cc:(draft.cc||[]).map(address=>({address,name:""})),subject:draft.subject,text:draft.body,...(draft.format==="branded"?{html:brandedHtml(draft.body)}:{}),messageId,...(draft.thread?{inReplyTo:draft.thread.messageId,references:[...new Set([...draft.thread.references,draft.thread.messageId])]}:{}),attachments:(draft.attachments||[]).map(a=>({filename:a.name,content:Buffer.from(a.base64,"base64"),contentType:"application/octet-stream",contentDisposition:"attachment"})),disableFileAccess:true,disableUrlAccess:true});
   const raw=composed.message;
-  if(!Buffer.isBuffer(raw)||raw.length>2*1024*1024)throw Error("Invalid message source");
+  if(!Buffer.isBuffer(raw)||raw.length>MAX_EMAIL_SOURCE_BYTES)throw Error("Invalid message source");
   const result=await transport.sendMail({raw,envelope:{from:user,to:recipients},disableFileAccess:true,disableUrlAccess:true});
   const acceptedCount=Array.isArray(result.accepted)?result.accepted.length:0,recipientCount=recipients.length;
   if(!acceptedCount||acceptedCount>recipientCount)throw Error("Unconfirmed acceptance");

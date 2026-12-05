@@ -1,6 +1,7 @@
 import "server-only";
 import {ImapFlow} from "imapflow";
 import {simpleParser} from "mailparser";
+import {MAX_EMAIL_SOURCE_BYTES} from "@/lib/creative-email-templates";
 
 const host="server196.web-hosting.com";
 const user="info@zipruscreative.co.uk";
@@ -32,7 +33,7 @@ export async function readMailboxHeaders(folder:MailboxFolder="inbox",requestedP
    host,port:993,secure:true,auth:{user,pass:process.env.CREATIVE_EMAIL_PASSWORD!},
    tls:{rejectUnauthorized:true,minVersion:"TLSv1.2"},
    logger:false,logRaw:false,disableAutoIdle:true,
-   connectionTimeout:4000,greetingTimeout:4000,socketTimeout:5000,maxResponseSize:3*1024*1024,
+   connectionTimeout:4000,greetingTimeout:4000,socketTimeout:5000,maxResponseSize:4*1024*1024,
  });
  // No provider error strings, credentials or raw messages are logged.
  client.on("error",()=>{});
@@ -71,11 +72,11 @@ export async function readMailboxHeaders(folder:MailboxFolder="inbox",requestedP
 
 export type MessageDetail={uid:number;receivedAt:string|null;subject:string;sender:string;replyAddress:string;recipient:string;messageId?:string;references?:string[];body:string;bodyLimited:boolean;attachments:{name:string;size:number}[];attachmentCount:number};
 export type DetailResult={status:"idle"|"ok"|"forbidden"|"unconfigured"|"limited"|"unavailable"|"stale"|"too-large";message?:MessageDetail};
-const maxSource=2*1024*1024;
+const maxSource=MAX_EMAIL_SOURCE_BYTES;
 async function parsedMailboxMessage<T>(uid:number,validity:string,folder:MailboxFolder,read:(parsed:{text?:string;html?:string|false;references?:string|string[];attachments:{filename?:string;size:number;content:Buffer}[]},envelope:import("imapflow").FetchMessageObject["envelope"],receivedAt:string|null)=>T):Promise<{status:"ok";value:T}|{status:"unconfigured"|"stale"|"too-large"}>{
  if(!mailboxConfigured())return {status:"unconfigured"};
  if(!Number.isSafeInteger(uid)||uid<1||uid>4294967295||!/^\d{1,20}$/.test(validity))return {status:"stale"};
- const client=new ImapFlow({host,port:993,secure:true,auth:{user,pass:process.env.CREATIVE_EMAIL_PASSWORD!},tls:{rejectUnauthorized:true,minVersion:"TLSv1.2"},logger:false,logRaw:false,disableAutoIdle:true,connectionTimeout:4000,greetingTimeout:4000,socketTimeout:5000,maxResponseSize:3*1024*1024});
+ const client=new ImapFlow({host,port:993,secure:true,auth:{user,pass:process.env.CREATIVE_EMAIL_PASSWORD!},tls:{rejectUnauthorized:true,minVersion:"TLSv1.2"},logger:false,logRaw:false,disableAutoIdle:true,connectionTimeout:4000,greetingTimeout:4000,socketTimeout:5000,maxResponseSize:4*1024*1024});
  client.on("error",()=>{});
  let expired=false;
  const deadline=setTimeout(()=>{expired=true;client.close();},12000);
@@ -128,7 +129,7 @@ export type SeenResult={status:"idle"|"ok"|"forbidden"|"unconfigured"|"limited"|
 export async function setMailboxSeen(uid:number,validity:string,folder:MailboxFolder,seen:boolean):Promise<SeenResult>{
  if(!mailboxConfigured())return {status:"unconfigured"};
  if(!Number.isSafeInteger(uid)||uid<1||uid>4294967295||!/^\d{1,20}$/.test(validity))return {status:"stale"};
- const client=new ImapFlow({host,port:993,secure:true,auth:{user,pass:process.env.CREATIVE_EMAIL_PASSWORD!},tls:{rejectUnauthorized:true,minVersion:"TLSv1.2"},logger:false,logRaw:false,disableAutoIdle:true,connectionTimeout:4000,greetingTimeout:4000,socketTimeout:5000,maxResponseSize:3*1024*1024});
+ const client=new ImapFlow({host,port:993,secure:true,auth:{user,pass:process.env.CREATIVE_EMAIL_PASSWORD!},tls:{rejectUnauthorized:true,minVersion:"TLSv1.2"},logger:false,logRaw:false,disableAutoIdle:true,connectionTimeout:4000,greetingTimeout:4000,socketTimeout:5000,maxResponseSize:4*1024*1024});
  client.on("error",()=>{});
  let expired=false;
  const deadline=setTimeout(()=>{expired=true;client.close();},12000);
@@ -155,7 +156,7 @@ export type SentCopyStatus="saved"|"unconfirmed"|"not-configured";
 export async function saveSentCopy(raw:Buffer,messageId:string):Promise<SentCopyStatus>{
  if(!mailboxConfigured())return "not-configured";
  if(raw.length>maxSource||!/^<[0-9a-f-]{36}@zipruscreative\.co\.uk>$/.test(messageId))return "unconfirmed";
- const client=new ImapFlow({host,port:993,secure:true,auth:{user,pass:process.env.CREATIVE_EMAIL_PASSWORD!},tls:{rejectUnauthorized:true,minVersion:"TLSv1.2"},logger:false,logRaw:false,disableAutoIdle:true,connectionTimeout:4000,greetingTimeout:4000,socketTimeout:5000,maxResponseSize:3*1024*1024});
+ const client=new ImapFlow({host,port:993,secure:true,auth:{user,pass:process.env.CREATIVE_EMAIL_PASSWORD!},tls:{rejectUnauthorized:true,minVersion:"TLSv1.2"},logger:false,logRaw:false,disableAutoIdle:true,connectionTimeout:4000,greetingTimeout:4000,socketTimeout:5000,maxResponseSize:4*1024*1024});
  client.on("error",()=>{});
  let expired=false;
  const deadline=setTimeout(()=>{expired=true;client.close();},12000);
@@ -185,7 +186,7 @@ export async function moveMailboxMessage(uid:number,validity:string,folder:Mailb
  if(!mailboxConfigured())return {status:"unconfigured"};
  if(folder===destination||!moveDestination(destination)||folder==="sent"||folder==="drafts")return {status:"invalid"};
  if(!Number.isSafeInteger(uid)||uid<1||uid>4294967295||!/^\d{1,20}$/.test(validity))return {status:"stale"};
- const client=new ImapFlow({host,port:993,secure:true,auth:{user,pass:process.env.CREATIVE_EMAIL_PASSWORD!},tls:{rejectUnauthorized:true,minVersion:"TLSv1.2"},logger:false,logRaw:false,disableAutoIdle:true,connectionTimeout:4000,greetingTimeout:4000,socketTimeout:5000,maxResponseSize:3*1024*1024});
+ const client=new ImapFlow({host,port:993,secure:true,auth:{user,pass:process.env.CREATIVE_EMAIL_PASSWORD!},tls:{rejectUnauthorized:true,minVersion:"TLSv1.2"},logger:false,logRaw:false,disableAutoIdle:true,connectionTimeout:4000,greetingTimeout:4000,socketTimeout:5000,maxResponseSize:4*1024*1024});
  client.on("error",()=>{});
  let expired=false,attempted=false;
  const deadline=setTimeout(()=>{expired=true;client.close();},12000);
