@@ -14,11 +14,11 @@ const root="/admin?section=communication&view=campaigns&kind=subscribers";
 async function updateSubscriber(f:FormData){
  "use server";
  const staff=await communicationStaff();if(!staff)redirect("/admin?error=forbidden");
- let ok=false;
+ let ok=false,synced=false;
  try{
   if(f.get("confirmed")==="on"&&await throttle("newsletter-register:"+staff._id)){
    const mode=f.get("mode");
-   if(mode==="sync"){await syncExistingSubscribers();ok=true;}
+   if(mode==="sync"){await syncExistingSubscribers();ok=true;synced=true;}
    else if(mode==="withdraw"){
     const email=String(f.get("email")||"").trim().toLowerCase();
     if(email.length<=254&&/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){
@@ -27,7 +27,7 @@ async function updateSubscriber(f:FormData){
    }
   }
  }catch{console.error("Subscriber register update failed");}
- revalidatePath("/admin");redirect(root+"&"+(ok?"notice=newsletter-saved":"error=newsletter"));
+ revalidatePath("/admin");redirect(root+"&"+(ok?(synced?"notice=newsletter-contacts-synced":"notice=newsletter-saved"):"error=newsletter"));
 }
 export async function MarketingSubscribers({params}:{params:{q?:string;status?:string;page?:string}}){
  if(!await communicationStaff())redirect("/admin?error=forbidden");
