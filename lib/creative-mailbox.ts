@@ -53,10 +53,10 @@ export async function readMailboxHeaders(folder:MailboxFolder="inbox",requestedP
        for await(const m of client.fetch(`${Math.max(1,end-29)}:${end}`,{uid:true,envelope:true,flags:true,internalDate:true})){
          if(expired)throw new Error("Mailbox timed out");
          if(headers.length>=30)break;
-         const sender=m.envelope?.from?.[0];
+         const sender=folder==="sent"?m.envelope?.to?.[0]:m.envelope?.from?.[0];
          const address=plain(sender?.address,254),name=plain(sender?.name,160);
          const date=m.internalDate;
-         headers.push({uid:m.uid,sender:[name,address].filter(Boolean).join(" · ")||"Unknown sender",subject:plain(m.envelope?.subject,300)||"(No subject)",receivedAt:date instanceof Date&&Number.isFinite(date.getTime())?date.toISOString():null,seen:m.flags?.has("\\Seen")===true});
+         headers.push({uid:m.uid,sender:[name,address].filter(Boolean).join(" · ")||(folder==="sent"?"Unknown recipient":"Unknown sender"),subject:plain(m.envelope?.subject,300)||"(No subject)",receivedAt:date instanceof Date&&Number.isFinite(date.getTime())?date.toISOString():null,seen:m.flags?.has("\\Seen")===true});
        }
      }
      if(expired)throw new Error("Mailbox timed out");
@@ -69,7 +69,7 @@ export async function readMailboxHeaders(folder:MailboxFolder="inbox",requestedP
  }
 }
 
-export type MessageDetail={uid:number;receivedAt:string|null;subject:string;sender:string;replyAddress:string;body:string;bodyLimited:boolean;attachments:{name:string;size:number}[];attachmentCount:number};
+export type MessageDetail={uid:number;receivedAt:string|null;subject:string;sender:string;replyAddress:string;recipient:string;body:string;bodyLimited:boolean;attachments:{name:string;size:number}[];attachmentCount:number};
 export type DetailResult={status:"idle"|"ok"|"forbidden"|"unconfigured"|"limited"|"unavailable"|"stale"|"too-large";message?:MessageDetail};
 const maxSource=2*1024*1024;
 async function parsedMailboxMessage<T>(uid:number,validity:string,folder:MailboxFolder,read:(parsed:{text?:string;html?:string|false;attachments:{filename?:string;size:number;content:Buffer}[]},envelope:import("imapflow").FetchMessageObject["envelope"],receivedAt:string|null)=>T):Promise<{status:"ok";value:T}|{status:"unconfigured"|"stale"|"too-large"}>{
@@ -103,7 +103,7 @@ export async function readMailboxMessage(uid:number,validity:string,folder:Mailb
  const result=await parsedMailboxMessage(uid,validity,folder,(parsed,envelope,receivedAt):MessageDetail=>{
  const sender=envelope?.from?.[0],reply=envelope?.replyTo?.[0]||sender;
  const text=(parsed.text||"").replace(/[\u0000\u202a-\u202e\u2066-\u2069]/g,"");
- return {uid,receivedAt,subject:plain(envelope?.subject,300)||"(No subject)",sender:[plain(sender?.name,160),plain(sender?.address,254)].filter(Boolean).join(" · ")||"Unknown sender",replyAddress:plain(reply?.address,254),body:text.slice(0,24000),bodyLimited:text.length>24000||(!text&&!!parsed.html),attachments:parsed.attachments.slice(0,25).map(a=>({name:plain(a.filename,180)||"Unnamed attachment",size:a.size})),attachmentCount:parsed.attachments.length};
+ return {uid,receivedAt,subject:plain(envelope?.subject,300)||"(No subject)",sender:[plain(sender?.name,160),plain(sender?.address,254)].filter(Boolean).join(" · ")||"Unknown sender",replyAddress:plain(reply?.address,254),recipient:(envelope?.to||[]).slice(0,10).map(a=>plain(a.address,254)).filter(Boolean).join(", "),body:text.slice(0,24000),bodyLimited:text.length>24000||(!text&&!!parsed.html),attachments:parsed.attachments.slice(0,25).map(a=>({name:plain(a.filename,180)||"Unnamed attachment",size:a.size})),attachmentCount:parsed.attachments.length};
  });
  return result.status==="ok"?{status:"ok",message:result.value}:result;
 }
@@ -143,4 +143,28 @@ export async function setMailboxSeen(uid:number,validity:string,folder:MailboxFo
    return {status:"ok",uid,seen};
   }finally{lock.release();}
  }finally{clearTimeout(deadline);client.close();}
+}
+
+export type SentCopyStatus="saved"|"unconfirmed"|"not-configured";
+export async function saveSentCopy(raw:Buffer,messageId:string):Promise<SentCopyStatus>{
+ if(!mailboxConfigured())return "not-configured";
+ if(raw.length>maxSource||!/^<[0-9a-f-]{36}@zipruscreative\.co\.uk>$/.test(messageId))return "unconfirmed";
+ const client=new ImapFlow({host,port:993,secure:true,auth:{user,pass:process.env.CREATIVE_EMAIL_PASSWORD!},tls:{rejectUnauthorized:true,minVersion:"TLSv1.2"},logger:false,logRaw:false,disableAutoIdle:true,connectionTimeout:4000,greetingTimeout:4000,socketTimeout:5000,maxResponseSize:3*1024*1024});
+ client.on("error",()=>{});
+ let expired=false;
+ const deadline=setTimeout(()=>{expired=true;client.close();},12000);
+ try{
+  await client.connect();
+  const path=await resolveFolder(client,"sent");
+  const lock=await client.getMailboxLock(path,{readOnly:false});
+  try{
+   if(!client.mailbox||expired)return "unconfirmed";
+   const matches=await client.search({header:{"Message-ID":messageId}},{uid:true});
+   if(!Array.isArray(matches)||expired)return "unconfirmed";
+   if(matches.length)return "saved";
+   const result=await client.append(path,raw,["\\Seen"],new Date());
+   return result&&!expired?"saved":"unconfirmed";
+  }finally{lock.release();}
+ }catch{return "unconfirmed";}
+ finally{clearTimeout(deadline);client.close();}
 }
