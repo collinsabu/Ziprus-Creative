@@ -32,3 +32,9 @@ export async function sendPreparedDraft(actor:string,id:string):Promise<DraftRes
   return {status:"uncertain"};
  }finally{transport.close();}
 }
+
+export type SendHistoryResult={status:"idle"|"ok"|"forbidden"|"limited"|"unavailable";items?:{id:string;to:string;subject:string;state:"sending"|"accepted"|"uncertain";at:string;messageId?:string}[]};
+export async function readSendHistory(actor:string):Promise<SendHistoryResult>{
+ const rows=await (await col()).find({actor,state:{$in:["sending","accepted","uncertain"]},expiresAt:{$gt:new Date()}},{projection:{_id:1,to:1,subject:1,state:1,createdAt:1,sentAt:1,messageId:1}}).sort({createdAt:-1}).limit(30).toArray();
+ return {status:"ok",items:rows.flatMap(r=>r.state==="draft"?[]:[{id:r._id,to:r.to,subject:r.subject,state:r.state,at:(r.sentAt||r.createdAt).toISOString(),messageId:r.messageId}])};
+}
