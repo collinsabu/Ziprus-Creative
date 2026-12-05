@@ -117,3 +117,30 @@ export async function readMailboxAttachment(uid:number,validity:string,folder:Ma
  });
  return result.status==="ok"?result.value:null;
 }
+
+export type SeenResult={status:"idle"|"ok"|"forbidden"|"unconfigured"|"limited"|"unavailable"|"stale";uid?:number;seen?:boolean};
+export async function setMailboxSeen(uid:number,validity:string,folder:MailboxFolder,seen:boolean):Promise<SeenResult>{
+ if(!mailboxConfigured())return {status:"unconfigured"};
+ if(!Number.isSafeInteger(uid)||uid<1||uid>4294967295||!/^\d{1,20}$/.test(validity))return {status:"stale"};
+ const client=new ImapFlow({host,port:993,secure:true,auth:{user,pass:process.env.CREATIVE_EMAIL_PASSWORD!},tls:{rejectUnauthorized:true,minVersion:"TLSv1.2"},logger:false,logRaw:false,disableAutoIdle:true,connectionTimeout:4000,greetingTimeout:4000,socketTimeout:5000,maxResponseSize:3*1024*1024});
+ client.on("error",()=>{});
+ let expired=false;
+ const deadline=setTimeout(()=>{expired=true;client.close();},12000);
+ try{
+  await client.connect();
+  const path=await resolveFolder(client,folder);
+  const lock=await client.getMailboxLock(path,{readOnly:false});
+  try{
+   if(!client.mailbox||expired||String(client.mailbox.uidValidity)!==validity)return {status:"stale"};
+   const before=await client.fetchOne(uid,{uid:true,flags:true},{uid:true});
+   if(!before||before.uid!==uid||!before.flags)return {status:"stale"};
+   if(before.flags.has("\\Seen")!==seen){
+    if(seen)await client.messageFlagsAdd(uid,["\\Seen"],{uid:true});
+    else await client.messageFlagsRemove(uid,["\\Seen"],{uid:true});
+   }
+   const after=await client.fetchOne(uid,{uid:true,flags:true},{uid:true});
+   if(!after||after.uid!==uid||!after.flags||expired||after.flags.has("\\Seen")!==seen)return {status:"unavailable"};
+   return {status:"ok",uid,seen};
+  }finally{lock.release();}
+ }finally{clearTimeout(deadline);client.close();}
+}
