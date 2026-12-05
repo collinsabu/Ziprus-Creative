@@ -1,3 +1,4 @@
+import {NewsletterSection} from "@/components/newsletter-section";
 import Link from "next/link";
 import { BrandImage } from "@/components/brand-image";
 import { FeatureIcon } from "@/components/feature-icon";
@@ -8,5 +9,5 @@ export default function Home() {
  <article className="welcome-card shop-card"><div className="welcome-copy"><i/><h2>Shop<br/>Products</h2><p>Personalised printing, custom gifts, clothing, merchandise and more.</p><Link className="welcome-button pink" href="/shop">Explore the Shop <span aria-hidden="true">→</span></Link></div><BrandImage kind="shop" /></article>
  <article className="welcome-card solutions-card"><div className="welcome-copy"><i/><h2>Business<br/>Solutions</h2><p>Websites, software, CRM, ERP, AI automation and digital marketing.</p><Link className="welcome-button blue" href="/business-solutions">Explore Solutions <span aria-hidden="true">→</span></Link></div><BrandImage kind="solutions" /></article></section>
  <section className="welcome-features" aria-label="Our approach">{features.map(([icon,label])=><div key={icon}><FeatureIcon kind={icon}/><span>{label}</span></div>)}</section>
- <p className="welcome-tagline"><span/>Design <b/> Print <b/> Technology<span/></p><p className="development-note">Development preview · Orders are not yet available.</p></div>;
+ <p className="welcome-tagline"><span/>Design <b/> Print <b/> Technology<span/></p><p className="development-note">Development preview · Orders are not yet available.</p><NewsletterSection/></div>;
 }

@@ -1,0 +1,13 @@
+import {NewsletterForm} from "@/components/newsletter-form";
+import {IdeaArtwork} from "@/components/idea-form";
+import {mediaUrl} from "@/lib/brand-media";
+const services=[{name:"Print",colour:"pink",path:"M6 9V3h12v6M6 18H3V9h18v9h-3M6 14h12v7H6zM17 11h1"},{name:"Design",colour:"cyan",path:"m3 21 3-10L17 2l5 5-9 11-10 3Zm0 0 7-7M9 14a2 2 0 1 0 4 0 2 2 0 0 0-4 0"},{name:"Technology",colour:"blue",path:"M4 4h16v13H4zM2 20h20l-2-3H4z"},{name:"Digital Solutions",colour:"pink",path:"m12 3 10 5-10 5L2 8zM2 12l10 5 10-5M2 16l10 5 10-5"}];
+export function NewsletterSection(){
+ return <section className="creative-newsletter-section" aria-labelledby="creative-newsletter-title"><div className="creative-newsletter-card">
+ <div className="creative-newsletter-hero"><div className="creative-newsletter-copy"><span className="creative-newsletter-kicker"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 7 9-7"/></svg>THE CREATIVE UPDATE</span><h2 id="creative-newsletter-title">Stay Inspired.<br/>Stay <span>Connected.</span></h2><svg className="creative-newsletter-underline" viewBox="0 0 180 14" fill="none" aria-hidden="true"><path d="M4 10Q83-1 175 5" stroke="#10bfe4" strokeWidth="5" strokeLinecap="round"/></svg><p>Discover new products, exclusive offers, creative inspiration and practical business solutions from Ziprus Creative.</p></div>
+ <div className="creative-newsletter-art"><div className="creative-newsletter-art-backdrop"/><IdeaArtwork url={mediaUrl("businessBanner")} fallback={mediaUrl("blogBanner")} alt="Creative workspace with laptop, printed materials and design accessories" lazy/><svg className="creative-newsletter-sparkles" viewBox="0 0 95 90" aria-hidden="true"><path d="M28 8Q29 26 46 28Q29 30 28 48Q26 30 9 28Q26 26 28 8" fill="#13badf"/><path d="M62 1Q63 14 76 16Q63 18 62 31Q60 18 47 16Q60 14 62 1" fill="#f6c72e"/><path d="M70 49l5 10 10 5-10 5-5 10-5-10-10-5 10-5Z" fill="#e12680"/></svg></div></div>
+ <div className="creative-newsletter-services">{services.map(v=><div key={v.name}><svg className={"newsletter-icon-"+v.colour} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={v.path}/></svg><span>{v.name}</span></div>)}</div>
+ <NewsletterForm/>
+ <svg className="creative-newsletter-wave" viewBox="0 0 520 90" preserveAspectRatio="none" aria-hidden="true"><path fill="#d7f1fa" d="M0 90C170 90 230 10 520 4V90Z"/><path fill="#19bce4" d="M170 90C290 86 390 46 520 15V90Z"/><path fill="#d91c79" d="M335 90C410 78 466 41 520 17V90Z"/><path fill="#f8ca30" d="M465 90Q499 65 520 47V90Z"/></svg>
+ </div></section>;
+}
