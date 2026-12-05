@@ -8,7 +8,7 @@ export type EmailEntry={id:string;kind:"received-manually"|"sent-manually"|"note
 export const conversationChannels=["email","whatsapp","messenger","instagram-direct","sms"] as const;
 export type ConversationChannel=typeof conversationChannels[number];
 export const conversationLabels:Record<ConversationChannel,string>={email:"Sales email",whatsapp:"WhatsApp Business",messenger:"Messenger","instagram-direct":"Instagram Direct",sms:"SMS"};
-export type EmailConversation={_id:string;channel?:ConversationChannel;contactAddress?:string;sourceKey?:string;sourceReference?:string;email:string;name:string;subject:string;status:"open"|"waiting"|"closed";draft:string;followUpDate?:string;followUpNote?:string;entries:EmailEntry[];revision:number;createdAt:Date;updatedAt:Date;updatedBy:string};
+export type EmailConversation={_id:string;channel?:ConversationChannel;contactAddress?:string;sourceKey?:string;sourceReference?:string;liveMailReference?:{account:"info"|"sales";folder:"inbox";uid:number;validity:string};email:string;name:string;subject:string;status:"open"|"waiting"|"closed";draft:string;followUpDate?:string;followUpNote?:string;entries:EmailEntry[];revision:number;createdAt:Date;updatedAt:Date;updatedBy:string};
 export async function emailConversations(){return (await getDatabase()).collection<EmailConversation>("creative_email_conversations");}
 export function conversationChannel(value:unknown):ConversationChannel|null{return typeof value==="string"&&conversationChannels.some(c=>c===value)?value as ConversationChannel:null;}
 export function channelFilter(channel:ConversationChannel|null):Filter<EmailConversation>{return channel==="email"?{$or:[{channel:"email"},{channel:{$exists:false}}]}:channel?{channel}:{};}

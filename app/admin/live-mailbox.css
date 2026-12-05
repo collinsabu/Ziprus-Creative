@@ -76,3 +76,5 @@
 .zc-hannah-review label{display:grid;gap:4px}
 .zc-hannah-review textarea,.zc-hannah-review select{max-width:100%;width:100%}
 .zc-hannah-review ul{padding-left:20px;margin:0}
+
+.zc-mail-compose>summary{cursor:pointer;font-weight:700;color:#172b49}.zc-hannah-review a{overflow-wrap:anywhere}.zc-hannah-review form{max-width:100%}

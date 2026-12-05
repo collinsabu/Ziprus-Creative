@@ -2,6 +2,8 @@
 import {useActionState,useState,useRef,useEffect} from "react";
 import {AdminIcon} from "./admin-icon";
 import {HannahEmailReview} from "./hannah-email-review";
+import {HannahEmailManagement} from "./hannah-email-management";
+import {HannahInboxBriefing} from "./hannah-inbox-briefing";
 import "./live-mailbox.css";
 import Link from "next/link";
 import {loadLiveMailbox,openLiveMessage,changeLiveMessageSeen,moveLiveMessage} from "./live-mailbox-actions";
@@ -75,6 +77,7 @@ function InboxDetail({account,snapshot,sending,aiAvailable}:{account:MailboxAcco
  {moveState.status!=="idle"&&moveState.status!=="ok"&&<p role="status" className="zc-mail-notice">{moveState.status==="unsupported"?"Mailbox does not support safe native MOVE. Use webmail.":moveState.status==="uncertain"?"Move outcome uncertain. Refresh the source and destination folders before retrying.":moveState.status==="limited"?"Request limit reached.":"Move not confirmed ("+moveState.status+"). Refresh the folder."}</p>}
  {seenState.status!=="idle"&&seenState.status!=="ok"&&<p className="zc-mail-notice" role="status">Could not confirm read status ({seenState.status}). Refresh the folder before trying again.</p>}<MessageBody body={m.body}/>{m.bodyLimited&&<p className="zc-mail-notice">Preview limited. Use webmail for the complete original.</p>}
  {m.attachmentCount>0&&<section className="zc-mail-attachments"><h3>Attachments ({m.attachmentCount})</h3>{m.attachments.map((a,i)=><form key={i} method="post" action="/api/admin/mailbox/attachment" className="zc-mail-file"><input type="hidden" name="account" value={account.key}/><input type="hidden" name="folder" value={snapshot.folder}/><input type="hidden" name="uid" value={m.uid}/><input type="hidden" name="validity" value={snapshot.uidValidity}/><input type="hidden" name="index" value={i}/><AdminIcon kind="document"/><div><strong>{a.name}</strong><small>{Math.ceil(a.size/1024)} KB</small></div><button type="submit" className="zc-mail-quiet">Download</button></form>)}{m.attachmentCount>25&&<p>Additional attachments not listed.</p>}<p className="zc-mail-notice">Only open attachments you trust. Files are not malware-scanned here.</p></section>}
+ {snapshot.folder==="inbox"&&!mode&&<HannahEmailManagement key={"manage-"+m.uid} account={account} message={m} validity={snapshot.uidValidity}/>}
  {snapshot.folder==="inbox"&&!mode&&<HannahEmailReview key={m.uid} message={m} aiAvailable={aiAvailable} canReply={!!m.replyAddress} onDraft={body=>{setSuggestedBody(body);setMoveOpen(false);setMode("reply");}}/>}
  {mode&&<Compose initialBody={mode==="reply"?suggestedBody:""} account={account} key={m.uid+"-"+mode} message={m} sending={sending} forward={mode==="forward"} context={{folder:snapshot.folder,validity:snapshot.uidValidity}}/>}
  </>}
@@ -102,6 +105,7 @@ function MailboxWorkspace({account,aiAvailable}:{account:MailboxAccount;aiAvaila
  {state.status!=="ok"&&state.status!=="idle"&&!pending&&<p className="zc-mail-notice" role="status">{messages[state.status]}</p>}
  {composing&&<Compose account={account} sending={sending}/>}
  {(showHistory||current==="sent")&&<SendHistory account={account}/>}
+ <HannahInboxBriefing snapshot={snapshot}/>
  {snapshot?<><InboxDetail account={account} aiAvailable={aiAvailable} key={snapshot.checkedAt} snapshot={snapshot} sending={sending}/>{snapshot.pages>1&&<div className="zc-mail-pages">{[snapshot.page-1,snapshot.page+1].filter(p=>p>=1&&p<=snapshot.pages).map(p=><form key={p} action={action}><input type="hidden" name="account" value={account.key}/><input type="hidden" name="folder" value={snapshot.folder}/><input type="hidden" name="page" value={p}/><button className="zc-mail-quiet" disabled={pending}>{p<snapshot.page?"← Newer":"Older →"}</button></form>)}</div>}</>:<div className="zc-mail-empty"><AdminIcon kind="mail"/><h3>{pending?"Loading messages…":"Your business inbox"}</h3>{!pending&&<><p>{configured?"Load the inbox to view your messages.":"Mailbox configuration is incomplete."}</p><form action={action}><input type="hidden" name="account" value={account.key}/><input type="hidden" name="folder" value="inbox"/><button className="action" disabled={!configured}>Load inbox</button></form></>}</div>}
  <footer className="zc-mail-foot">Incoming mail supports explicit read/unread and recoverable moves · {sending?"Sending enabled":"Sending disabled"} · Remote images blocked{state.snapshot&&" · Last checked "+format(state.snapshot.checkedAt)}</footer>
  </section>;
