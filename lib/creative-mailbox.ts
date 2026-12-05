@@ -72,7 +72,7 @@ export async function readMailboxHeaders(folder:MailboxFolder="inbox",requestedP
 export type MessageDetail={uid:number;subject:string;sender:string;replyAddress:string;body:string;bodyLimited:boolean;attachments:{name:string;size:number}[];attachmentCount:number};
 export type DetailResult={status:"idle"|"ok"|"forbidden"|"unconfigured"|"limited"|"unavailable"|"stale"|"too-large";message?:MessageDetail};
 const maxSource=2*1024*1024;
-async function parsedMailboxMessage<T>(uid:number,validity:string,folder:MailboxFolder,read:(parsed:Awaited<ReturnType<typeof simpleParser>>,envelope:import("imapflow").FetchMessageObject["envelope"])=>T):Promise<{status:"ok";value:T}|{status:"unconfigured"|"stale"|"too-large"}>{
+async function parsedMailboxMessage<T>(uid:number,validity:string,folder:MailboxFolder,read:(parsed:{text?:string;html?:string|false;attachments:{filename?:string;size:number;content:Buffer}[]},envelope:import("imapflow").FetchMessageObject["envelope"])=>T):Promise<{status:"ok";value:T}|{status:"unconfigured"|"stale"|"too-large"}>{
  if(!mailboxConfigured())return {status:"unconfigured"};
  if(!Number.isSafeInteger(uid)||uid<1||uid>4294967295||!/^\d{1,20}$/.test(validity))return {status:"stale"};
  const client=new ImapFlow({host,port:993,secure:true,auth:{user,pass:process.env.CREATIVE_EMAIL_PASSWORD!},tls:{rejectUnauthorized:true,minVersion:"TLSv1.2"},logger:false,logRaw:false,disableAutoIdle:true,connectionTimeout:4000,greetingTimeout:4000,socketTimeout:5000,maxResponseSize:3*1024*1024});
@@ -81,9 +81,10 @@ async function parsedMailboxMessage<T>(uid:number,validity:string,folder:Mailbox
  const deadline=setTimeout(()=>{expired=true;client.close();},12000);
  try{
   await client.connect();
-  const lock=await client.getMailboxLock("INBOX",{readOnly:true});
+  const path=await resolveFolder(client,folder);
+  const lock=await client.getMailboxLock(path,{readOnly:true});
   try{
-   if(!client.mailbox||String(client.mailbox.uidValidity)!==validity)return {status:"stale"};
+   if(!client.mailbox||expired||String(client.mailbox.uidValidity)!==validity)return {status:"stale"};
    const meta=await client.fetchOne(uid,{uid:true,size:true,envelope:true},{uid:true});
    if(!meta||meta.uid!==uid)return {status:"stale"};
    if(typeof meta.size!=="number"||meta.size>maxSource)return {status:"too-large"};
