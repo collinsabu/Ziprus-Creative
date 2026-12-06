@@ -47,8 +47,8 @@ export function renderCampaignDelivery(c:NewsletterCampaign,token:string){
  if(!/^[a-f0-9]{48}\.[a-f0-9]{64}$/.test(token))throw Error("Invalid opt-out token");
  const rendered=renderCampaignDeliveryTest(c),origin=marketingOrigin();
  const url=origin+"/newsletter/unsubscribe#"+token;
- const html=rendered.html.replace('<tr><td align="center" style="padding:14px;background:#eef4fb;font-weight:bold">INTERNAL CAMPAIGN TEST — NOT A MARKETING SEND</td></tr>',"").replace("Unsubscribe: test placeholder only</td></tr></table></td></tr></table></body></html>",'<a href="'+esc(url)+'" style="color:white;text-decoration:underline">Unsubscribe from marketing</a> · <a href="'+origin+'/privacy-policy" style="color:white">Privacy policy</a></td></tr></table></td></tr></table></body></html>');
- const text=rendered.text.replace("INTERNAL CAMPAIGN TEST — NOT A MARKETING SEND\n\n","").replace(/Unsubscribe: test placeholder only$/,"Unsubscribe from marketing: "+url+"\nPrivacy policy: "+origin+"/privacy-policy");
+ const html=rendered.html.replace('<tr><td align="center" style="padding:14px;background:#eef4fb;font-weight:bold">INTERNAL CAMPAIGN TEST — NOT A MARKETING SEND</td></tr>',"").replace("Unsubscribe: test placeholder only</td></tr></table></td></tr></table></body></html>",'You are receiving this because you opted in to Ziprus Creative marketing.<br><a href="'+esc(url)+'" style="color:white;text-decoration:underline">Unsubscribe from marketing</a> · <a href="'+origin+'/privacy-policy" style="color:white">Privacy policy</a></td></tr></table></td></tr></table></body></html>');
+ const text=rendered.text.replace("INTERNAL CAMPAIGN TEST — NOT A MARKETING SEND\n\n","").replace(/Unsubscribe: test placeholder only$/,"You are receiving this because you opted in to Ziprus Creative marketing.\nUnsubscribe from marketing: "+url+"\nPrivacy policy: "+origin+"/privacy-policy");
  if(!html.includes(esc(url))||!text.endsWith(origin+"/privacy-policy"))throw Error("Unsubscribe rendering failed");
  return {html,text,subject:c.subject};
 }
