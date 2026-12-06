@@ -2,10 +2,13 @@ export const marketingGroups=[
  {id:"small-business",label:"Small businesses & start-ups"},{id:"corporate",label:"Corporate organisations"},{id:"community",label:"Churches & charities"},{id:"education",label:"Schools & education"},{id:"sports",label:"Sports clubs"},{id:"events",label:"Event organisers"},{id:"customers",label:"Existing customers"},{id:"general",label:"General contacts"}
 ] as const;
 export type MarketingGroup=typeof marketingGroups[number]["id"];
-export type CampaignAudience="all"|MarketingGroup;
+export type CampaignAudience="all"|MarketingGroup|`event:${string}`;
+export function normaliseEventName(v:unknown){if(typeof v!=="string")return null;const s=v.trim();return s&&s.length<=120&&!/[\x00-\x1f\x7f]/.test(s)?s:null;}
+export function eventAudience(name:string):`event:${string}`{return `event:${name}`;}
+export function eventNameForAudience(v:CampaignAudience){return v.startsWith("event:")?normaliseEventName(v.slice(6)):null;}
 export function parseMarketingGroup(v:unknown):MarketingGroup|null{return typeof v==="string"&&marketingGroups.some(g=>g.id===v)?v as MarketingGroup:null;}
-export function parseCampaignAudience(v:unknown):CampaignAudience|null{return v==="all"?"all":parseMarketingGroup(v);}
-export function audienceLabel(v:CampaignAudience|undefined){return v===undefined||v==="all"?"All confirmed subscribers":marketingGroups.find(g=>g.id===v)?.label||"Unknown group";}
+export function parseCampaignAudience(v:unknown):CampaignAudience|null{if(v==="all")return "all";if(typeof v==="string"&&v.startsWith("event:")){const name=normaliseEventName(v.slice(6));return name&&v===eventAudience(name)?eventAudience(name):null;}return parseMarketingGroup(v);}
+export function audienceLabel(v:CampaignAudience|undefined){return v===undefined||v==="all"?"All confirmed subscribers":eventNameForAudience(v)?"Event: "+eventNameForAudience(v):marketingGroups.find(g=>g.id===v)?.label||"Unknown group";}
 export type ContactInput={email:string;name:string;organisation:string;group:MarketingGroup;source:string};
 export function normaliseContact(input:{email:string;name:string;organisation:string;group:unknown;source:string}):ContactInput|null{
  const email=input.email.trim().toLowerCase(),name=input.name.trim(),organisation=input.organisation.trim(),source=input.source.trim(),group=parseMarketingGroup(input.group);
@@ -41,3 +44,6 @@ export function parseContactCsv(raw:string,source:string):{rows:ContactInput[];e
  });
  return {rows,errors};
 }
+
+/** Simple email-only import: one address per line, comma or semicolon, optional email header. */
+export function parseEventEmails(raw:string):{emails:string[];errors:string[]}{if(raw.length>100000)return {emails:[],errors:["List exceeds 100 KB."]};const parts=raw.replace(/^\uFEFF/,"").split(/[\s,;]+/).filter(Boolean);if(parts[0]?.toLowerCase()==="email")parts.shift();if(parts.length<1||parts.length>200)return {emails:[],errors:["Enter 1–200 email addresses."]};const emails=new Set<string>(),errors:string[]=[];for(const value of parts){const v=value.replace(/^"|"$/g,"");const row=normaliseContact({email:v,name:"",organisation:"",group:"general",source:"Event"});if(!row)errors.push("Invalid email: "+value.slice(0,100));else emails.add(row.email);}return {emails:[...emails],errors};}

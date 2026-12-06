@@ -27,5 +27,5 @@ export async function saveNewsletterCampaign(f:FormData){
  }
  }
  }catch{console.error("Newsletter campaign save failed");}
- revalidatePath("/admin");redirect("/admin?section=communication&view=campaigns"+(validProjectId(resultId)?"&item="+encodeURIComponent(resultId):"")+"&"+(ok?"notice=newsletter-campaign-saved":"error=newsletter-campaign"));
+ revalidatePath("/admin");redirect("/admin?section=communication&view=campaigns"+(validProjectId(resultId)?"&item="+encodeURIComponent(resultId):"")+"&"+(ok?"notice=newsletter-campaign-saved":"error=newsletter-campaign")+(ok?"#sales-detail":""));
 }

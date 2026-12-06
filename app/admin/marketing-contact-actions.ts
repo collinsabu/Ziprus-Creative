@@ -2,12 +2,12 @@
 import {communicationStaff} from "@/lib/creative-communication";
 import {throttle} from "@/lib/cms-auth";
 import {marketingContacts} from "@/lib/marketing-contacts";
-import {normaliseContact,parseContactCsv} from "@/lib/marketing-contact-types";
+import {normaliseContact,parseContactCsv,normaliseEventName,parseEventEmails} from "@/lib/marketing-contact-types";
 import {revalidatePath} from "next/cache";
 import {randomBytes,createHash} from "node:crypto";
 import {subscribers} from "@/lib/blog-settings";
-import {CONSENT_VERSION} from "@/lib/newsletter-consent";
-export type ContactResult={status:"idle"|"ok"|"invalid"|"forbidden"|"limited"|"unavailable";added?:number;existing?:number;errors?:string[]};
+import {CONSENT_VERSION,eligibleNewsletterFilter} from "@/lib/newsletter-consent";
+export type ContactResult={status:"idle"|"ok"|"invalid"|"forbidden"|"limited"|"unavailable";added?:number;existing?:number;eligible?:number;errors?:string[]};
 const val=(f:FormData,k:string)=>typeof f.get(k)==="string"?String(f.get(k)):"";
 export async function saveMarketingContacts(_previous:ContactResult,f:FormData):Promise<ContactResult>{
  const staff=await communicationStaff();if(!staff)return {status:"forbidden"};
@@ -41,5 +41,27 @@ export async function saveMarketingContacts(_previous:ContactResult,f:FormData):
   const result=await col.bulkWrite(parsed.rows.map(r=>({updateOne:{filter:{_id:r.email},update:{$setOnInsert:{_id:r.email,name:r.name,organisation:r.organisation,group:r.group,source:r.source,createdAt:now,createdBy:staff._id,updatedAt:now,updatedBy:staff._id}},upsert:true}})),{ordered:false});
   revalidatePath("/admin");
   return {status:"ok",added:result.upsertedCount,existing:result.matchedCount};
+ }catch{return {status:"unavailable"};}
+}
+
+/** Add event membership and optionally record explicitly documented offline opt-in. Never override a withdrawal or suppression. */
+export async function saveEventContacts(_previous:ContactResult,f:FormData):Promise<ContactResult>{
+ const staff=await communicationStaff();if(!staff||staff.role!=="owner")return {status:"forbidden"};
+ const name=normaliseEventName(val(f,"event")),parsed=parseEventEmails(val(f,"emails")),consented=f.get("optIn")==="on",evidence=val(f,"evidence").trim(),date=val(f,"consentDate");
+ if(f.get("confirmed")!=="on"||!name||parsed.errors.length||!parsed.emails.length)return {status:"invalid",errors:parsed.errors.length?parsed.errors:["Enter event name and valid emails; confirm the source."]};
+ const captured=new Date(date+"T00:00:00Z"),now=new Date();
+ if(consented&&(!/^\d{4}-\d{2}-\d{2}$/.test(date)||!Number.isFinite(captured.getTime())||captured.toISOString().slice(0,10)!==date||captured>now||evidence.length<12||evidence.length>500||/[\x00-\x1f\x7f]/.test(evidence)))return {status:"invalid",errors:["Provide the actual opt-in date and evidence (12–500 characters)."]};
+ try{
+  if(!await throttle("event-contacts:"+staff._id))return {status:"limited"};
+  const col=await marketingContacts(),sub=await subscribers();
+  const result=await col.bulkWrite(parsed.emails.map(email=>({updateOne:{filter:{_id:email},update:{$setOnInsert:{_id:email,name:"",organisation:"",group:"general",source:"Event: "+name,createdAt:now,createdBy:staff._id},$addToSet:{eventNames:name},$set:{updatedAt:now,updatedBy:staff._id}},upsert:true}})),{ordered:false});
+  if(consented){
+   // Only new records or still-pending, never withdrawn/suppressed/removed. An existing confirmed record remains authoritative.
+   const metadata={status:"confirmed" as const,consentVersion:CONSENT_VERSION,confirmedAt:captured,consentMethod:"event-opt-in" as const,consentSource:name,consentEvidence:evidence,consentRecordedAt:now,consentRecordedBy:staff._id};
+   await sub.bulkWrite(parsed.emails.map(email=>({updateOne:{filter:{_id:email},update:{$setOnInsert:{...metadata,requestedAt:now,withdrawalHash:createHash("sha256").update(randomBytes(32)).digest("hex"),unsubscribeId:randomBytes(24).toString("hex")}},upsert:true}})),{ordered:false});
+   await sub.bulkWrite(parsed.emails.map(email=>({updateOne:{filter:{_id:email,status:"pending" as const,withdrawnAt:{$exists:false},suppressedAt:{$exists:false},directoryExcludedAt:{$exists:false}},update:{$set:{...metadata,unsubscribeId:randomBytes(24).toString("hex")},$unset:{verificationHash:"",verificationExpiresAt:""}}}})),{ordered:false});
+  }
+  const eligible=await sub.countDocuments({...eligibleNewsletterFilter(),_id:{$in:parsed.emails}});
+  revalidatePath("/admin");return {status:"ok",added:result.upsertedCount,existing:result.matchedCount,eligible};
  }catch{return {status:"unavailable"};}
 }

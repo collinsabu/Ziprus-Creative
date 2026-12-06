@@ -2,7 +2,7 @@ import "server-only";
 import {getDatabase} from "@/lib/mongodb";
 import {subscribers} from "@/lib/blog-settings";
 import {eligibleNewsletterFilter} from "@/lib/newsletter-consent";
-import {marketingContacts} from "@/lib/marketing-contacts";
+import {audienceContactFilter,marketingContacts} from "@/lib/marketing-contacts";
 import type {CampaignAudience} from "@/lib/marketing-contact-types";
 type PilotApproval={_id:string;recipients:string[];approvedAt:Date};
 export async function pilotRecipients(){
@@ -15,6 +15,6 @@ export async function eligiblePilotRecipients(audience:CampaignAudience){
  const allowed=await pilotRecipients();if(!allowed.length)return [];
  const rows=await (await subscribers()).find({...eligibleNewsletterFilter(),_id:{$in:allowed}},{projection:{_id:1}}).sort({_id:1}).toArray();
  if(audience==="all")return rows.map(r=>r._id);
- const contacts=await (await marketingContacts()).find({_id:{$in:rows.map(r=>r._id)},group:audience},{projection:{_id:1}}).toArray();
+ const contacts=await (await marketingContacts()).find({_id:{$in:rows.map(r=>r._id)},...audienceContactFilter(audience)},{projection:{_id:1}}).toArray();
  const grouped=new Set(contacts.map(r=>r._id));return rows.filter(r=>grouped.has(r._id)).map(r=>r._id);
 }

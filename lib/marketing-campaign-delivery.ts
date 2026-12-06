@@ -5,7 +5,7 @@ import {newsletterCampaigns,type NewsletterCampaign,type CampaignRecipient} from
 import {newsletterReadiness,eligibleNewsletterFilter,unsubscribeToken} from "@/lib/newsletter-consent";
 import {subscribers} from "@/lib/blog-settings";
 import {marketingOrigin} from "@/lib/creative-marketing";
-import {eligibleAudienceEmails,marketingContacts} from "@/lib/marketing-contacts";
+import {audienceContactFilter,eligibleAudienceEmails,marketingContacts} from "@/lib/marketing-contacts";
 import {eligiblePilotRecipients,pilotRecipients} from "@/lib/marketing-pilot";
 import {parseCampaignAudience} from "@/lib/marketing-contact-types";
 import {campaignTests} from "@/lib/marketing-test-delivery";
@@ -71,7 +71,7 @@ export async function dispatchCampaignOne(id:string,revision:number,staffId:stri
  }
  try{
   // Recheck current group and consent immediately before every individual provider call.
-  if(c.dispatch.audience!=="all"&&!await (await marketingContacts()).findOne({_id:email,group:c.dispatch.audience},{projection:{_id:1}})){await finish("skipped");return "skipped" as const;}
+  if(c.dispatch.audience!=="all"&&!await (await marketingContacts()).findOne({_id:email,...audienceContactFilter(c.dispatch.audience)},{projection:{_id:1}})){await finish("skipped");return "skipped" as const;}
   const sub=await (await subscribers()).findOne({...eligibleNewsletterFilter(),_id:email},{projection:{_id:1,unsubscribeId:1}});
   const token=sub?unsubscribeToken(sub):null;
   if(!token||!safeEmail(email)){await finish("skipped");return "skipped" as const;}
