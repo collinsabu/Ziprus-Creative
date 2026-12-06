@@ -3,6 +3,7 @@ import {newsletterCampaigns,type NewsletterCampaign} from "@/lib/creative-newsle
 import type {Collection} from "mongodb";
 import {subscribers,type Subscriber} from "@/lib/blog-settings";
 import {campaignTests,internalTestRecipients,type TestRecipient} from "@/lib/marketing-test-delivery";
+import {providerTests,providerTestKind} from "@/lib/marketing-provider-tests";
 export const deliveryEventNames=["sent","delivered","delivery_delayed","bounced","complained","failed","suppressed"] as const;
 export type DeliveryEvent=typeof deliveryEventNames[number];
 // Signed, single-recipient events. Internal campaign tests are recorded separately; no subscriber changes.
@@ -13,6 +14,18 @@ export async function applyMarketingEvent(payload:unknown,fixtures?:{campaigns:C
  if(!deliveryEventNames.some(v=>v===kind))return "ignored";
  const event=kind as DeliveryEvent,d=p.data;
  if(!d)return "ignored";
+ if(d.tags?.category==="creative_provider_test"){
+  if(fixtures)return "ignored";
+  const key=d.tags.test,providerId=d.email_id;
+  if(typeof key!=="string"||!/^[a-f0-9]{64}$/.test(key)||typeof providerId!=="string"||!/^[0-9a-f-]{36}$/i.test(providerId)||!Array.isArray(d.to)||d.to.length!==1||typeof d.to[0]!=="string")return "ignored";
+  const recipient=d.to[0].trim().toLowerCase(),kind=providerTestKind(recipient.split("@")[0]),date=new Date(typeof p.created_at==="string"?p.created_at:"");
+  if(!kind||recipient!==kind+"@resend.dev"||!Number.isFinite(date.getTime())||date.getTime()>Date.now()+300000)return "ignored";
+  const tests=await providerTests(),match={_id:key,kind,recipient,providerId,state:"accepted" as const};
+  const row=await tests.findOne(match,{projection:{_id:1}});
+  if(!row)return "retry";
+  await tests.updateOne(match,{$min:{["events."+event]:date}});
+  return "applied";
+ }
  if(d.tags?.category==="creative_campaign_test"){
   if(fixtures)return "ignored";
   const key=d.tags.test,providerId=d.email_id;
