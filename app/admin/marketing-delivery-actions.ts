@@ -8,7 +8,7 @@ import {revalidatePath} from "next/cache";
 import {setCampaignSchedule,stopCampaignSchedule} from "@/lib/marketing-campaign-scheduler";
 export type CampaignDispatchResult={status:string};
 export async function manageCampaignDelivery(_previous:CampaignDispatchResult,f:FormData):Promise<CampaignDispatchResult>{
- const staff=await communicationStaff();if(!staff)return {status:"forbidden"};
+ const staff=await communicationStaff();if(!staff||staff.role!=="owner")return {status:"forbidden"};
  const id=String(f.get("id")||""),revision=Number(f.get("revision")),mode=f.get("mode"),hash=String(f.get("hash")||"");
  if(!validProjectId(id)||!Number.isSafeInteger(revision)||revision<1||f.get("confirmed")!=="on"||!["approve","send","cancel","schedule","stop-schedule"].includes(String(mode)))return {status:"invalid"};
  try{
@@ -18,7 +18,7 @@ export async function manageCampaignDelivery(_previous:CampaignDispatchResult,f:
    if(!/^[a-f0-9]{64}$/.test(hash))return {status:"invalid"};
    const c=await (await newsletterCampaigns()).findOne({_id:id,revision,status:"reviewed-held"});
    if(!c)return {status:"changed"};
-   status=await approveCampaignQueue(c,staff._id,hash);
+   status=await approveCampaignQueue(c,staff._id,hash,String(f.get("recipient")||""));
   }else if(mode==="send")status=await dispatchCampaignOne(id,revision,staff._id);
   else if(mode==="schedule")status=await setCampaignSchedule(id,revision,staff._id,String(f.get("start")||""),String(f.get("end")||""));
   else if(mode==="stop-schedule")status=await stopCampaignSchedule(id,revision,staff._id);

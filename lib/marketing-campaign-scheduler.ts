@@ -24,7 +24,7 @@ export async function setCampaignSchedule(id:string,revision:number,staffId:stri
  if(!campaignSchedulingEnabled())return "disabled";
  const window=scheduleWindow(start,end);if(!window)return "invalid-window";
  const col=await newsletterCampaigns();
- const result=await col.updateOne({_id:id,revision,status:"reviewed-held","dispatch.revision":revision,"dispatch.state":"queued","dispatch.schedule.enabled":{$ne:true},$and:[{"dispatch.recipients":{$elemMatch:{state:"queued"}}},{"dispatch.recipients":{$not:{$elemMatch:{state:{$in:["sending","uncertain"]}}}}}]},{$set:{"dispatch.schedule":{...window,enabled:true,authorisedBy:staffId,authorisedAt:new Date()},updatedAt:new Date(),updatedBy:staffId}});
+ const result=await col.updateOne({_id:id,revision,status:"reviewed-held","dispatch.pilot":true,"dispatch.revision":revision,"dispatch.state":"queued","dispatch.schedule.enabled":{$ne:true},$and:[{"dispatch.recipients":{$elemMatch:{state:"queued"}}},{"dispatch.recipients":{$not:{$elemMatch:{state:{$in:["sending","uncertain"]}}}}}]},{$set:{"dispatch.schedule":{...window,enabled:true,authorisedBy:staffId,authorisedAt:new Date()},updatedAt:new Date(),updatedBy:staffId}});
  return result.modifiedCount===1?"scheduled":"blocked";
 }
 export async function stopCampaignSchedule(id:string,revision:number,staffId:string){
@@ -42,5 +42,5 @@ export async function runScheduledCampaign(){
 /** Shared read-only due selector; diagnostic callers never dispatch. */
 export async function findDueScheduledCampaign(){
  const now=new Date().toISOString(),col=await newsletterCampaigns();
- return col.findOne({status:"reviewed-held","dispatch.state":"queued","dispatch.schedule.enabled":true,"dispatch.schedule.notBefore":{$lte:now},"dispatch.schedule.notAfter":{$gt:now},$or:[{plannedDate:""},{plannedDate:{$lte:ukToday()}}],$and:[{"dispatch.recipients":{$elemMatch:{state:"queued"}}},{"dispatch.recipients":{$not:{$elemMatch:{state:{$in:["sending","uncertain"]}}}}}]},{sort:{"dispatch.schedule.notBefore":1,_id:1},projection:{_id:1,revision:1}});
+ return col.findOne({status:"reviewed-held","dispatch.pilot":true,"dispatch.state":"queued","dispatch.schedule.enabled":true,"dispatch.schedule.notBefore":{$lte:now},"dispatch.schedule.notAfter":{$gt:now},$or:[{plannedDate:""},{plannedDate:{$lte:ukToday()}}],$and:[{"dispatch.recipients":{$elemMatch:{state:"queued"}}},{"dispatch.recipients":{$not:{$elemMatch:{state:{$in:["sending","uncertain"]}}}}}]},{sort:{"dispatch.schedule.notBefore":1,_id:1},projection:{_id:1,revision:1}});
 }
