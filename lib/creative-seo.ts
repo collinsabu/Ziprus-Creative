@@ -1,4 +1,5 @@
 import "server-only";
+import {publicLandings,landingPath} from "@/lib/seo-landing-pages";
 import {getDatabase} from "@/lib/mongodb";
 import {getShop,getCategories,offersCollection} from "@/lib/shop-catalogue";
 import {readLanding,readServices} from "@/lib/business-services";
@@ -42,6 +43,7 @@ export async function seoInventory(){
  for(const s of services.filter(s=>s.published))add("/business-solutions/"+s.id,"Business",s.seoTitle.endsWith(brand)?s.seoTitle:s.seoTitle+brand,s.seoDescription,a+"services&view=pages&item="+encodeURIComponent(s.id),!s.alt);
  for(const o of offerings.filter(o=>o.published&&(o.kind==="complete"||services.some(s=>s.published&&s.id===offeringParent(o.kind)))&&(o.kind!=="design-item"||offerings.some(g=>g.kind==="design"&&g._id===designGroupFor(o._id)&&g.published))))add("/business-solutions/packages/"+o._id,"Business",o.seoTitle.endsWith(brand)?o.seoTitle:o.seoTitle+brand,o.seoDescription,a+"services&view=offerings&item="+encodeURIComponent(o._id),!!o.slot&&!o.alt);
  for(const p of posts)add("/blog/"+p._id,"Content",(p.seoTitle||p.title)+brand,p.seoDescription||p.excerpt,a+"blog&item="+encodeURIComponent(p._id),!!p.imageUrl&&!p.imageAlt);
+ for(const p of await publicLandings())add(landingPath(p._id),"Business",p.seoTitle+brand,p.seoDescription,a+"communication&view=seo&kind=landing&item="+p._id,!!p.imageUrl&&!p.imageAlt);
  const titles=new Map<string,number>();for(const p of pages){const k=p.title.trim().toLowerCase();if(k)titles.set(k,(titles.get(k)||0)+1);}
  return pages.map(p=>{const findings:string[]=[];const title=p.title.trim(),description=p.description.trim();if(!title)findings.push("Missing title");else {if(title.length>65)findings.push("Long title");if((titles.get(title.toLowerCase())||0)>1)findings.push("Repeated title");}if(!description)findings.push("Missing description");else if(description.length>165)findings.push("Long description");if(p.imageAltMissing)findings.push("Review image alt text");return {...p,findings};});
 }

@@ -1,0 +1,8 @@
+import Link from "next/link";
+import type {Metadata} from "next";
+import {publicLandings,landingPath,LANDING_ORIGIN} from "@/lib/seo-landing-pages";
+import {articleImage} from "@/lib/blog-settings";
+import {IdeaArtwork} from "@/components/idea-form";
+export const dynamic="force-dynamic";
+export async function generateMetadata():Promise<Metadata>{const pages=await publicLandings(),index=pages.length>0&&(process.env.VERCEL_ENV==="production"||!process.env.VERCEL_ENV);return {title:"Specialist Business & Creative Solutions",description:"Explore specialist printing, branding and digital solutions from Ziprus Creative.",alternates:{canonical:LANDING_ORIGIN+"/solutions"},robots:{index,follow:index}};}
+export default async function Page(){const pages=await publicLandings();return <div className="seo-public-page"><nav className="care-crumb"><Link href="/">Home</Link><span>›</span>Solutions</nav><h1>Specialist Solutions</h1><p>Explore services for specific business projects and purchasing needs.</p><div className="blog-resource-grid">{pages.map(p=><article className="blog-resource-card" key={p._id}><Link className="blog-resource-link" href={landingPath(p._id)}><div className="blog-resource-art"><IdeaArtwork url={articleImage(p.imageUrl)} alt={p.imageAlt} fallback={null} lazy/></div><div className="blog-resource-copy"><h2>{p.title}</h2><p>{p.intro}</p><span className="blog-resource-read">Explore solution →</span></div></Link></article>)}</div>{!pages.length&&<div className="care-help"><div><h2>Discuss your project</h2><p>Explore our existing business solutions while we prepare specialist pages.</p></div><Link className="care-button" href="/business-solutions">Business Solutions →</Link></div>}</div>;}

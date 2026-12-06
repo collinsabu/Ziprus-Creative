@@ -28,10 +28,11 @@ export function shortCode(id:string){return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4
 export function linkId(code:string){if(!/^[A-Za-z0-9_-]{22}$/.test(code))return "";const hex=Buffer.from(code,"base64url").toString("hex");if(hex.length!==32)return "";const id=hex.slice(0,8)+"-"+hex.slice(8,12)+"-"+hex.slice(12,16)+"-"+hex.slice(16,20)+"-"+hex.slice(20);return shortCode(id)===code?id:"";}
 export const brandedOrigin="https://zipruscreative.co.uk";
 export function shortUrl(id:string){return brandedOrigin+"/go/"+shortCode(id);}
-export function safeCampaignPath(path:string){return path==="/"||path.length<=220&&/^\/(?:shop|blog|business-solutions)(?:\/[a-z0-9]+(?:-[a-z0-9]+)*){0,2}$/.test(path)||path==="/contact";}
+export function safeCampaignPath(path:string){return path==="/"||path.length<=220&&/^\/(?:shop|blog|business-solutions|solutions)(?:\/[a-z0-9]+(?:-[a-z0-9]+)*){0,2}$/.test(path)||path==="/contact";}
 export async function publishedDestinations(){
  const {getCategories,getOffers}=await import("@/lib/shop-catalogue");const {getServices}=await import("@/lib/business-services");const {articles}=await import("@/lib/blog-settings");
- const [categories,offers,services,posts]=await Promise.all([getCategories(),getOffers(),getServices(),(await articles()).find({published:true,publishedAt:{$ne:null}},{projection:{_id:1,title:1}}).sort({title:1}).toArray()]);
- const items=[...campaignDestinations,{path:"/blog/articles",label:"All blog articles"},...categories.map(c=>({path:"/shop/"+c._id,label:"Category · "+c.name})),...offers.filter(o=>categories.some(c=>c._id===o.category)).map(o=>({path:"/shop/"+(o.kind==="package"?"packages":"products")+"/"+o._id,label:"Product / package · "+o.name})),...services.filter(s=>s.published).map(s=>({path:"/business-solutions/"+s.id,label:"Service · "+s.name})),...posts.map(a=>({path:"/blog/"+a._id,label:"Article · "+a.title}))];
+ const {publicLandings,landingPath}=await import("@/lib/seo-landing-pages");
+ const [categories,offers,services,posts,landings]=await Promise.all([getCategories(),getOffers(),getServices(),(await articles()).find({published:true,publishedAt:{$ne:null}},{projection:{_id:1,title:1}}).sort({title:1}).toArray(),publicLandings()]);
+ const items=[...campaignDestinations,{path:"/blog/articles",label:"All blog articles"},...categories.map(c=>({path:"/shop/"+c._id,label:"Category · "+c.name})),...offers.filter(o=>categories.some(c=>c._id===o.category)).map(o=>({path:"/shop/"+(o.kind==="package"?"packages":"products")+"/"+o._id,label:"Product / package · "+o.name})),...services.filter(s=>s.published).map(s=>({path:"/business-solutions/"+s.id,label:"Service · "+s.name})),...posts.map(a=>({path:"/blog/"+a._id,label:"Article · "+a.title})),...landings.map(a=>({path:landingPath(a._id),label:"SEO page · "+a.title}))];
  return [...new Map(items.filter(x=>safeCampaignPath(x.path)).map(x=>[x.path,x])).values()];
 }
