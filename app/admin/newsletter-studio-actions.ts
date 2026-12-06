@@ -1,5 +1,6 @@
 "use server";
 import {redirect} from "next/navigation";
+import {randomUUID} from "node:crypto";
 import {revalidatePath} from "next/cache";
 import {communicationStaff} from "@/lib/creative-communication";
 import {newsletterCampaigns,newsletterDesigns,type NewsletterCampaign} from "@/lib/creative-newsletter";
@@ -19,7 +20,7 @@ export async function saveEmailDesign(_prev:StudioResult,f:FormData):Promise<Stu
  try{if(!await throttle("newsletter-design:"+staff._id))return {status:"limited"};const col=await newsletterDesigns(),data={...content,name,updatedAt:new Date(),updatedBy:staff._id};
  if(rev===0)await col.insertOne({_id:id,revision:1,...data});else if(!(await col.updateOne({_id:id,revision:rev},{$set:data,$inc:{revision:1}})).modifiedCount)return {status:"changed",message:"This design changed. Reopen it before editing."};
  }catch{return {status:"unavailable",message:"Could not confirm save. Check the design library before retrying."};}
- revalidatePath("/admin");redirect(root+"&kind=designs");
+ revalidatePath("/admin");redirect(root+"&kind=designs&notice=design-saved&notification="+randomUUID());
 }
 export async function submitCampaignStudio(_prev:StudioResult,f:FormData):Promise<StudioResult>{
  const staff=await communicationStaff();if(!staff)return {status:"forbidden"};
@@ -42,7 +43,7 @@ export async function submitCampaignStudio(_prev:StudioResult,f:FormData):Promis
  else{const r=await col.updateOne({_id:id,revision:rev,status:{$in:["draft","planned","reviewed-held"]},dispatch:{$exists:false}},{$set:data,$unset:{review:""},$inc:{revision:1}});if(!r.modifiedCount)return {status:"changed",message:"This campaign changed or was already approved. Reopen it."};}
  if(launching)outcome=await quickLaunchCampaign(candidate,staff._id,hash,mode as "now"|"schedule",start||"");
  }catch{return {status:"unavailable",message:"Could not confirm the result. Open Campaigns before retrying."};}
- revalidatePath("/admin");redirect(root+"&item="+encodeURIComponent(id)+"&notice="+encodeURIComponent("campaign-"+outcome)+"#sales-detail");
+ revalidatePath("/admin");redirect(root+"&item="+encodeURIComponent(id)+"&"+(["draft","started","scheduled","queued","started-skipped","uncertain"].includes(outcome)?"notice="+encodeURIComponent("campaign-"+outcome):"error=campaign-launch")+"&notification="+randomUUID()+"#sales-detail");
 }
 // A future, untouched schedule can safely return to draft. No accepted or in-flight recipient may be reset.
 export async function editScheduledCampaign(f:FormData){
@@ -51,5 +52,5 @@ export async function editScheduledCampaign(f:FormData){
  if(validProjectId(id)&&Number.isSafeInteger(revision)&&f.get("confirmed")==="on"){
  const now=new Date(),r=await (await newsletterCampaigns()).updateOne({_id:id,revision,"dispatch.live":true,"dispatch.state":"queued","dispatch.schedule.notBefore":{$gt:now.toISOString()},"dispatch.recipients":{$not:{$elemMatch:{state:{$ne:"queued"}}}}},{$set:{status:"draft",updatedAt:now,updatedBy:staff._id},$unset:{dispatch:"",review:""},$inc:{revision:1},$push:{history:{$each:[{kind:"returned",at:now,by:staff._id,revision:revision+1,note:"Future untouched schedule cancelled for editing."}],$slice:-100}}});ok=!!r.modifiedCount;
  }
- revalidatePath("/admin");redirect(root+"&item="+encodeURIComponent(id)+"&"+(ok?"notice=campaign-editing":"error=campaign-edit-blocked")+"#sales-detail");
+ revalidatePath("/admin");redirect(root+"&item="+encodeURIComponent(id)+"&"+(ok?"notice=campaign-editing":"error=campaign-edit-blocked")+"&notification="+randomUUID()+"#sales-detail");
 }

@@ -1,5 +1,6 @@
 "use client";
 import {useActionState,useState} from "react";
+import {useActionToast} from "./admin-toasts";
 import {NewsletterPreview} from "./newsletter-editor";
 import {campaignTemplates} from "@/lib/marketing-campaign-templates";
 import type {NewsletterDesignContent,RecipientSelection} from "@/lib/creative-newsletter";
@@ -12,6 +13,7 @@ const blank:NewsletterDesignContent={subject:"",preheader:"",theme:"products",he
 export function NewsletterStudio({mode,id,revision,name,content,selection,designs,groups,contacts,excluded=[],artwork,logo,cloudPrefix,destinations,canSend}:Props){
  const [v,setV]=useState<NewsletterDesignContent>(content||blank),[title,setTitle]=useState(name||""),[selectedGroups,setGroups]=useState<CampaignAudience[]>(selection?.groups||[]),[selectedContacts,setContacts]=useState<string[]>(selection?.emails||[]),[query,setQuery]=useState(""),[sendMode,setSendMode]=useState("now"),[confirmed,setConfirmed]=useState(false),[picked,setPicked]=useState(""),[showDesign,setShowDesign]=useState(mode==="design"||!content),[mobile,setMobile]=useState(false);
  const [state,action,pending]=useActionState(mode==="design"?saveEmailDesign:submitCampaignStudio,{status:"idle"} as StudioResult);
+ useActionToast(state,state.status==="idle"?null:{kind:"error",title:mode==="design"?"Design not saved":"Campaign action incomplete",message:state.message||"Check your details and try again."});
  const update=(k:keyof NewsletterDesignContent,x:string)=>{setV(old=>({...old,[k]:x}));setConfirmed(false);};
  const recipients=[...new Set([...groups.filter(g=>selectedGroups.includes(g.id)).flatMap(g=>g.emails),...selectedContacts.filter(e=>contacts.includes(e))])].sort();
  const choose=(id:string)=>{setPicked(id);setConfirmed(false);const d=designs.find(x=>x.id===id),t=campaignTemplates.find(x=>"template:"+x.id===id);if(d){const {id:_id,name:_name,...data}=d;setV(data);if(!title)setTitle(d.name);}else if(t){setV({...blank,theme:t.theme,subject:t.subject,preheader:t.preheader,headline:t.headline,body:t.body,ctaLabel:t.ctaLabel,ctaPath:t.ctaPath});}setShowDesign(true);};
