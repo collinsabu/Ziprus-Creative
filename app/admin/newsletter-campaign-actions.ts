@@ -15,7 +15,7 @@ export async function saveNewsletterCampaign(f:FormData){
  try{const col=await newsletterCampaigns(),now=new Date();
  if(mode==="duplicate"&&validProjectId(id)&&Number.isSafeInteger(revision)&&revision>0&&f.get("confirmed")==="on"&&await throttle("campaign-duplicate:"+staff._id)){
  const original=await col.findOne({_id:id,revision});
- if(original){resultId=randomUUID();const {subject,preheader,theme,headline,body,artworkUrl,artworkAlt,ctaLabel,ctaPath}=original;await col.insertOne({_id:resultId,name:(original.name.slice(0,113)+" (copy)"),audience:original.audience||"all",subject,preheader,theme,headline,body,artworkUrl,artworkAlt,ctaLabel,ctaPath,plannedDate:"",status:"draft",revision:1,createdAt:now,updatedAt:now,updatedBy:staff._id});ok=true;}
+ if(original){resultId=randomUUID();const {subject,preheader,theme,headline,body,artworkUrl,artworkAlt,ctaLabel,ctaPath}=original;await col.insertOne({_id:resultId,name:(original.name.slice(0,113)+" (copy)"),audience:original.audience||"all",...(original.selection?{selection:original.selection}:{}),subject,preheader,theme,headline,body,artworkUrl,artworkAlt,ctaLabel,ctaPath,plannedDate:"",status:"draft",revision:1,createdAt:now,updatedAt:now,updatedBy:staff._id});ok=true;}
  }else if(mode==="archive"&&validProjectId(id)&&Number.isInteger(revision)&&revision>0&&f.get("confirmed")==="on"){
  const r=await col.updateOne({_id:id,revision,status:{$in:["draft","planned"]}},{$set:{status:"archived",updatedAt:now,updatedBy:staff._id},$inc:{revision:1}});ok=r.modifiedCount===1;
  }else if(mode==="save"&&Number.isInteger(revision)){

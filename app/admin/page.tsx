@@ -37,7 +37,7 @@ import { CatalogueManager } from "./catalogue-manager";
 export const metadata:Metadata={title:"Management Portal",robots:{index:false,follow:false}};
 export const dynamic="force-dynamic";
 const roleLabel=(s:string)=>s[0].toUpperCase()+s.slice(1);
-export default async function Admin({searchParams}:{searchParams:Promise<{error?:string;section?:string;notice?:string;source?:string;stage?:string;request?:string;job?:string;view?:string;q?:string;category?:string;status?:string;kind?:string;item?:string;edit?:string;page?:string;audience?:string}>}){
+export default async function Admin({searchParams}:{searchParams:Promise<{error?:string;section?:string;notice?:string;source?:string;stage?:string;request?:string;job?:string;view?:string;q?:string;category?:string;status?:string;kind?:string;item?:string;edit?:string;page?:string;audience?:string;design?:string}>}){
  const params=await searchParams;
  const user=await currentStaff();
  let databaseReady=true,exists=true;try{exists=await ownerExists();}catch{databaseReady=false;}

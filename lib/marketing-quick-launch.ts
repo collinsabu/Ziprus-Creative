@@ -3,6 +3,7 @@ import {newsletterCampaigns,type NewsletterCampaign,type CampaignDispatch} from 
 import {campaignManualLiveEnabled,campaignManualLiveLimit,audienceHash,dispatchCampaignOne} from "@/lib/marketing-campaign-delivery";
 import {campaignSchedulingEnabled,scheduleWindow} from "@/lib/marketing-campaign-scheduler";
 import {parseCampaignAudience} from "@/lib/marketing-contact-types";
+import {resolveSelection} from "@/lib/newsletter-studio";
 import {eligibleAudienceEmails} from "@/lib/marketing-contacts";
 import {newsletterRenderCheck,renderNewsletterTest} from "@/lib/newsletter-render";
 export async function quickCampaignReview(c:NewsletterCampaign){
@@ -10,7 +11,7 @@ export async function quickCampaignReview(c:NewsletterCampaign){
  if(!campaignManualLiveEnabled()||!audience||c.dispatch||!["draft","planned","reviewed-held"].includes(c.status)||newsletterRenderCheck(c).length)return null;
  const cap=Math.min(c.status==="reviewed-held"?c.review?.maxRecipients||0:campaignManualLiveLimit,campaignManualLiveLimit);
  if(!Number.isSafeInteger(cap)||cap<1)return null;
- const emails=await eligibleAudienceEmails(audience,cap+1);
+ const emails=c.selection?await resolveSelection(c.selection,cap+1):await eligibleAudienceEmails(audience,cap+1);
  return {audience,cap,emails,overflow:emails.length>cap||emails.some(e=>e.length>254||!/^\S+@\S+\.\S+$/.test(e)||/[\x00-\x1f\x7f<>]/.test(e))};
 }
 export async function quickLaunchCampaign(c:NewsletterCampaign,staffId:string,hash:string,mode:"now"|"schedule",start:string){

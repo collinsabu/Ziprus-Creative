@@ -7,6 +7,7 @@ import {subscribers} from "@/lib/blog-settings";
 import {marketingOrigin} from "@/lib/creative-marketing";
 import {audienceContactFilter,eligibleAudienceEmails,marketingContacts} from "@/lib/marketing-contacts";
 import {eligiblePilotRecipients,pilotRecipients} from "@/lib/marketing-pilot";
+import {resolveSelection,selectionIncludes} from "@/lib/newsletter-studio";
 import {parseCampaignAudience} from "@/lib/marketing-contact-types";
 import {campaignTests} from "@/lib/marketing-test-delivery";
 import {newsletterRenderCheck,renderCampaignDelivery} from "@/lib/newsletter-render";
@@ -27,7 +28,7 @@ export async function reviewCampaignAudience(c:NewsletterCampaign){
  const live=campaignManualLiveEnabled();
  const cap=Math.min(live?campaignManualLiveLimit:campaignPilotLimit,c.review.maxRecipients);
  if(!Number.isSafeInteger(cap)||cap<1)return null;
- const emails=live?await eligibleAudienceEmails(a,cap+1):await eligiblePilotRecipients(a);
+ const emails=live?(c.selection?await resolveSelection(c.selection,cap+1):await eligibleAudienceEmails(a,cap+1)):await eligiblePilotRecipients(a);
  return {audience:a,cap,emails,live,overflow:(live&&emails.length>cap)||emails.some(e=>!safeEmail(e))};
 }
 export async function approveCampaignQueue(c:NewsletterCampaign,staffId:string,expectedHash:string,selectedEmail:string){
@@ -71,7 +72,7 @@ export async function dispatchCampaignOne(id:string,revision:number,staffId:stri
  }
  try{
   // Recheck current group and consent immediately before every individual provider call.
-  if(c.dispatch.audience!=="all"&&!await (await marketingContacts()).findOne({_id:email,...audienceContactFilter(c.dispatch.audience)},{projection:{_id:1}})){await finish("skipped");return "skipped" as const;}
+  if(c.selection?!await selectionIncludes(c.selection,email):c.dispatch.audience!=="all"&&!await (await marketingContacts()).findOne({_id:email,...audienceContactFilter(c.dispatch.audience)},{projection:{_id:1}})){await finish("skipped");return "skipped" as const;}
   const sub=await (await subscribers()).findOne({...eligibleNewsletterFilter(),_id:email},{projection:{_id:1,unsubscribeId:1}});
   const token=sub?unsubscribeToken(sub):null;
   if(!token||!safeEmail(email)){await finish("skipped");return "skipped" as const;}
