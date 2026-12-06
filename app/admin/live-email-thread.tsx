@@ -1,4 +1,5 @@
 "use client";
+import {useActionToast} from "./admin-toasts";
 import {useActionState,useState} from "react";
 import {loadLiveThread,openLiveMessage} from "./live-mailbox-actions";
 import type {ThreadResult,DetailResult,MailboxFolder,MessageDetail} from "@/lib/creative-mailbox";
@@ -8,6 +9,8 @@ export function LiveEmailThread({account,folder,validity,message}:{account:Mailb
  const [state,load,pending]=useActionState(loadLiveThread,{status:"idle"} as ThreadResult);
  const [openKey,setOpenKey]=useState("");
  const [detail,open,reading]=useActionState(openLiveMessage,{status:"idle"} as DetailResult);
+ useActionToast(state,state.status==="idle"||state.status==="ok"?null:{kind:"error",title:"Email thread unavailable"});
+ useActionToast(detail,detail.status==="idle"||detail.status==="ok"?null:{kind:"error",title:"Message preview unavailable"});
  return <details className="zc-mail-compose"><summary>Related email conversation</summary><div className="zc-hannah-review">
  <p>Find related message headers from the latest 100 messages in each of this account’s Inbox, Sent and Archive. Matching uses message identifiers and reply references, not subject text. This is not a complete mailbox history or identity verification.</p>
  <form action={load}><input type="hidden" name="account" value={account.key}/><input type="hidden" name="folder" value={folder}/><input type="hidden" name="uid" value={message.uid}/><input type="hidden" name="validity" value={validity}/><button className="zc-mail-quiet" disabled={pending||reading}>{pending?"Searching…":"Find related messages"}</button></form>

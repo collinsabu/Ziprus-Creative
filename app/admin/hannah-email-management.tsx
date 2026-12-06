@@ -1,4 +1,5 @@
 "use client";
+import {useActionToast} from "./admin-toasts";
 import Link from "next/link";
 import {useActionState} from "react";
 import {manageSelectedEmail,type MailManagementResult} from "./hannah-email-management-actions";
@@ -8,6 +9,7 @@ const root="/admin?section=communication&view=inbox&kind=email";
 const link=(id:string)=>root+"&item="+encodeURIComponent(id)+"#email-thread";
 export function HannahEmailManagement({account,message,validity}:{account:MailboxAccount;message:MessageDetail;validity:string}){
  const [state,action,pending]=useActionState(manageSelectedEmail,{status:"idle"} as MailManagementResult);
+ useActionToast(state,state.status==="idle"||state.status==="ok"?null:state.status==="saved"?{kind:state.existing?"info":"success",title:state.existing?"Conversation already exists":"Private conversation created"}:{kind:"error",title:"Conversation could not be saved",message:"Check the mailbox and try again."});
  const hidden=<><input type="hidden" name="account" value={account.key}/><input type="hidden" name="uid" value={message.uid}/><input type="hidden" name="validity" value={validity}/></>;
  return <details className="zc-mail-compose"><summary>Customer conversation &amp; follow-up</summary><div className="zc-hannah-review">
  <p>Find private conversation records matching the original sender's email address. A match does not establish identity or link a verified customer account.</p>

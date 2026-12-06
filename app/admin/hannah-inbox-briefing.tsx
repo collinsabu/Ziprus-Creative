@@ -1,4 +1,5 @@
 "use client";
+import {useActionToast} from "./admin-toasts";
 import {useActionState,useState} from "react";
 import Link from "next/link";
 import {reviewEmail} from "@/lib/hannah-email-review";
@@ -10,6 +11,7 @@ const root="/admin?section=communication&view=inbox&kind=email";
 export function HannahInboxBriefing({snapshot}:{snapshot?:MailboxSnapshot}){
  const [expanded,setExpanded]=useState(false);
  const [followups,load,pending]=useActionState(loadRecordedFollowUps,{status:"idle"} as FollowUpBrief);
+ useActionToast(followups,followups.status==="idle"?null:{kind:followups.status==="ok"?"success":"error",title:followups.status==="ok"?"Follow-up briefing ready":"Follow-up records unavailable"});
  const inbox=snapshot?.folder==="inbox"?snapshot:undefined;
  const rows=inbox?.headers.map(h=>({h,review:reviewEmail(h.subject,"",false)}))||[];
  const today=inbox?ukDate(inbox.checkedAt):"";

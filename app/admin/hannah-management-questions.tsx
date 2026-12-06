@@ -1,4 +1,5 @@
 "use client";
+import {useActionToast} from "./admin-toasts";
 import Link from "next/link";
 import {useActionState} from "react";
 import {managementQuestions,isMarketingQuestion,type ManagementAnswer} from "@/lib/hannah-management-questions";
@@ -6,6 +7,7 @@ import {askManagementQuestion} from "./hannah-management-question-actions";
 import {AdminIcon} from "./admin-icon";
 export function HannahManagementQuestions(){
  const [answer,ask,pending]=useActionState(askManagementQuestion,{status:"idle"} as ManagementAnswer);
+ useActionToast(answer,answer.status==="idle"?null:{kind:answer.status==="ok"?"info":"error",title:answer.status==="ok"?"Management answer ready":"Management answer unavailable",message:answer.status==="ok"?"Review the source records and any reported limitations.":undefined});
  return <section className="cms-media-card assistant-briefing" id="hannah-management-questions">
  <div className="catalogue-section-heading"><div><h2>Ask Hannah · Live management questions</h2><p>Read-only answers from connected inboxes, customer activity and marketing records. No external AI request.</p></div><span className="communication-module-icon"><AdminIcon kind="sparkles"/></span></div>
  <form action={ask} className="staff-form"><label>Management question<select name="question" defaultValue="priorities" disabled={pending}>{managementQuestions.map(q=><option value={q.id} key={q.id}>{q.label}</option>)}</select></label><label>Or type a question in your own words (optional)<input name="customQuestion" maxLength={240} placeholder="Any urgent emails today?" disabled={pending}/></label><small>Recognises the supported management question types. Typed questions take precedence; no external AI or arbitrary database queries.</small><button className="action" disabled={pending}>{pending?"Checking records…":"Ask Hannah"}</button></form>
