@@ -22,12 +22,12 @@ export async function saveCampaignLink(f:FormData){
  if((mode==="disable"||mode==="enable")&&validProjectId(id)&&revision>0&&f.get("confirmed")==="on"){const r=await col.updateOne({_id:id,revision,archived:false},{$set:{disabled:mode==="disable",updatedAt:now,updatedBy:staff._id},$inc:{revision:1}});ok=r.modifiedCount===1;}
  else if(mode==="archive"&&validProjectId(id)&&revision>0&&f.get("confirmed")==="on"){const r=await col.updateOne({_id:id,revision,archived:false},{$set:{archived:true,disabled:true,updatedAt:now,updatedBy:staff._id},$inc:{revision:1}});ok=r.modifiedCount===1;}
  else if(mode==="save"&&Number.isInteger(revision)){
- const name=val(f,"name"),source=val(f,"source"),medium=val(f,"medium") as CampaignLink["medium"],campaign=val(f,"campaign").toLowerCase(),content=val(f,"content").toLowerCase(),destination=val(f,"destination");
+ const name=val(f,"name"),source=val(f,"source"),medium=val(f,"medium") as CampaignLink["medium"],campaign=val(f,"campaign").toLowerCase()||name.toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-+|-+$/g,"").slice(0,80),content=val(f,"content").toLowerCase(),destination=val(f,"destination");
  const slug=/^[a-z0-9][a-z0-9_-]{0,79}$/;
  if(name.length>0&&name.length<=120&&campaignSources.some(s=>s.id===source)&&campaignMedia.includes(medium)&&slug.test(campaign)&&(!content||slug.test(content))&&safeCampaignPath(destination)&&(await publishedDestinations()).some(d=>d.path===destination)){
  const data={name,source,medium,campaign,content,destination,archived:false,updatedAt:now,updatedBy:staff._id};
  if(!id&&revision===0){resultId=randomUUID();await col.insertOne({_id:resultId,...data,revision:1,createdAt:now});ok=true;}
- else if(validProjectId(id)&&revision>0){const r=await col.updateOne({_id:id,revision,archived:false},{$set:data,$inc:{revision:1}});ok=r.modifiedCount===1;}
+ else if(validProjectId(id)&&revision>0){const r=await col.updateOne({_id:id,revision,archived:false,source,medium,campaign,content},{$set:{name,destination,updatedAt:now,updatedBy:staff._id},$inc:{revision:1}});ok=r.modifiedCount===1;}
  }
  }
  }catch{console.error("Campaign link save failed");}back("seo",ok,validProjectId(resultId)?resultId:"");

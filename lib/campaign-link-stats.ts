@@ -6,11 +6,14 @@ import {orderRequests} from "@/lib/order-requests";
 import {ukToday} from "@/lib/creative-finance";
 type Daily={_id:string;linkId:string;day:string;clicks:number;previews:number;expiresAt:Date};
 async function daily(){return (await getDatabase()).collection<Daily>("creative_campaign_link_daily");}
+let indexReady:Promise<unknown>|undefined;
+export async function ensureLinkIndex(){if(!indexReady)indexReady=daily().then(c=>c.createIndex({expiresAt:1},{expireAfterSeconds:0})).catch(()=>{indexReady=undefined;console.error("Campaign retention index unavailable");});await indexReady;}
 export function automatedRequest(headers:Headers){const purpose=[headers.get("purpose"),headers.get("sec-purpose"),headers.get("x-purpose")].join(" ");const ua=headers.get("user-agent")||"";return /prefetch|preview|prerender/i.test(purpose)||!ua||/bot|crawler|spider|preview|facebookexternalhit|facebot|whatsapp|slackbot|telegrambot|discordbot|linkedinbot|skypeuripreview|urlscan|securityscan|googleimageproxy|bingpreview|headless|curl|wget|python-requests|monitor/i.test(ua);}
 export async function recordLinkVisit(id:string,preview:boolean){const day=ukToday();const col=await daily();const key=id+":"+day;try{await col.updateOne({_id:key},{$setOnInsert:{linkId:id,day,expiresAt:new Date(Date.now()+366*86400000)},$inc:preview?{previews:1}:{clicks:1}},{upsert:true});}catch(e){if((e as {code?:number})?.code===11000)await col.updateOne({_id:key},{$inc:preview?{previews:1}:{clicks:1}});else throw e;}}
 export async function campaignAttribution(value:unknown){if(typeof value!=="string")return undefined;const id=linkId(value);if(!id)return undefined;try{const row=await (await campaignLinks()).findOne({_id:id,archived:false,disabled:{$ne:true}},{projection:{_id:1,source:1,campaign:1}});return row?{linkId:row._id,source:row.source,campaign:row.campaign}:undefined;}catch{return undefined;}}
 export type CampaignAttribution={linkId:string;source:string;campaign:string};
 export async function linkAnalytics(days=30){
+ await ensureLinkIndex();
  const today=ukToday(),startDate=new Date(today+"T12:00:00Z");startDate.setUTCDate(startDate.getUTCDate()-(days-1));const from=startDate.toISOString().slice(0,10);
  // UK calendar days: UTC broad boundary plus precise timezone filtering for submissions.
  const lower=new Date(from+"T00:00:00Z");lower.setUTCHours(lower.getUTCHours()-1);
