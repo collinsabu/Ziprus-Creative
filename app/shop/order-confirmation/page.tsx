@@ -1,3 +1,4 @@
+import {StatusToast} from "@/app/admin/admin-toasts";
 import Link from "next/link";
 import {cookies} from "next/headers";
 import {redirect} from "next/navigation";
@@ -16,7 +17,7 @@ export default async function OrderConfirmation(){
  if(!match)redirect("/basket");
  const order=await (await orderRequests()).findOne({_id:match[1],reference:match[2],createdAt:{$gte:new Date(Date.now()-86400000)}},{projection:{reference:1,items:1}});
  if(!order)redirect("/basket");
- return <div className="receipt-page"><div className="receipt-shell">
+ return <div className="receipt-page"><StatusToast noticeKey={"order-received:"+order.reference} notice={{kind:"success",title:"Order request received",message:"No payment has been taken. Our team will contact you."}}/><div className="receipt-shell">
  <nav className="shop-breadcrumb" aria-label="Breadcrumb"><Link href="/" aria-label="Home"><Icon kind="home"/></Link><Link href="/shop">Shop</Link><span aria-hidden="true">›</span><strong aria-current="page">Order Confirmation</strong></nav>
  <section className="receipt-hero"><div className="receipt-intro"><span className="receipt-success"><svg viewBox="0 0 64 64" fill="none" aria-hidden="true"><path d="m15 33 12 12 24-26" stroke="white" strokeWidth="7" strokeLinecap="round" strokeLinejoin="round"/></svg></span><div><div className="receipt-heading"><h1>Order Received!</h1><p>Thank you for your order.</p></div><p className="receipt-message">We have received your request and our team will contact you shortly to confirm the details, design, pricing and next steps.</p></div></div><div className="receipt-art"><IdeaArtwork url={mediaUrl("confirmation")} fallback={mediaUrl("shop")}/></div></section>
  <section className="receipt-reference" aria-label="Your reference number"><span className="receipt-round green"><Icon kind="mail"/></span><h2>Your Reference Number</h2><strong>{order.reference}</strong></section>

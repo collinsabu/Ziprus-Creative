@@ -23,4 +23,4 @@ export function useActionToast(result:object,notice:ToastNotice|null){
 }
 
 export function useToast(){const push=useContext(ToastContext);return useCallback((notice:ToastNotice)=>{push?.(notice);},[push]);}
-export function StatusToast({notice,noticeKey}:{notice:ToastNotice;noticeKey:string}){const push=useContext(ToastContext),seen=useRef("");useEffect(()=>{if(push&&seen.current!==noticeKey){seen.current=noticeKey;push(notice);}},[push,notice,noticeKey]);return null;}
+export function StatusToast({notice,noticeKey}:{notice:ToastNotice;noticeKey:string}){const push=useContext(ToastContext),seen=useRef("");useEffect(()=>{const token=new URLSearchParams(window.location.search).get("notification");const key=noticeKey+(token?":"+token:"");if(push&&seen.current!==key){seen.current=key;push(notice);}},[push,notice,noticeKey]);return null;}
