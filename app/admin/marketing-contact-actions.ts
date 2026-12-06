@@ -7,7 +7,7 @@ import {revalidatePath} from "next/cache";
 import {randomBytes,createHash} from "node:crypto";
 import {subscribers} from "@/lib/blog-settings";
 import {CONSENT_VERSION,eligibleNewsletterFilter} from "@/lib/newsletter-consent";
-export type ContactResult={status:"idle"|"ok"|"invalid"|"forbidden"|"limited"|"unavailable";added?:number;existing?:number;eligible?:number;errors?:string[]};
+export type ContactResult={status:"idle"|"ok"|"invalid"|"forbidden"|"limited"|"unavailable";added?:number;existing?:number;eligible?:number;event?:string;errors?:string[]};
 const val=(f:FormData,k:string)=>typeof f.get(k)==="string"?String(f.get(k)):"";
 export async function saveMarketingContacts(_previous:ContactResult,f:FormData):Promise<ContactResult>{
  const staff=await communicationStaff();if(!staff)return {status:"forbidden"};
@@ -46,22 +46,29 @@ export async function saveMarketingContacts(_previous:ContactResult,f:FormData):
 
 /** Add event membership and optionally record explicitly documented offline opt-in. Never override a withdrawal or suppression. */
 export async function saveEventContacts(_previous:ContactResult,f:FormData):Promise<ContactResult>{
- const staff=await communicationStaff();if(!staff||staff.role!=="owner")return {status:"forbidden"};
+ const staff=await communicationStaff();if(!staff||staff.role!=="owner")return {status:"forbidden",errors:["Sign in as the owner to add event contacts."]};
  const name=normaliseEventName(val(f,"event")),parsed=parseEventEmails(val(f,"emails")),consented=f.get("optIn")==="on",evidence=val(f,"evidence").trim(),date=val(f,"consentDate");
- if(f.get("confirmed")!=="on"||!name||parsed.errors.length||!parsed.emails.length)return {status:"invalid",errors:parsed.errors.length?parsed.errors:["Enter event name and valid emails; confirm the source."]};
+ if(f.get("confirmed")!=="on")return {status:"invalid",errors:["Confirm the contact source before saving."]};
+ if(!name)return {status:"invalid",errors:["Enter an event name (1–120 characters)."]};
+ if(parsed.errors.length||!parsed.emails.length)return {status:"invalid",errors:parsed.errors.length?parsed.errors:["Enter at least one valid email address."]};
  const captured=new Date(date+"T00:00:00Z"),now=new Date();
- if(consented&&(!/^\d{4}-\d{2}-\d{2}$/.test(date)||!Number.isFinite(captured.getTime())||captured.toISOString().slice(0,10)!==date||captured>now||evidence.length<12||evidence.length>500||/[\x00-\x1f\x7f]/.test(evidence)))return {status:"invalid",errors:["Provide the actual opt-in date and evidence (12–500 characters)."]};
+ if(consented&&(!/^\d{4}-\d{2}-\d{2}$/.test(date)||!Number.isFinite(captured.getTime())||captured.toISOString().slice(0,10)!==date||captured>now))return {status:"invalid",errors:["Choose the actual date consent was collected; it cannot be in the future."]};
+ if(consented&&(evidence.length<3||evidence.length>500||/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/.test(evidence)))return {status:"invalid",errors:["Describe where the opt-in is recorded, e.g. signed event form (3–500 characters)."]};
+ let stage="rate-limit";
  try{
-  if(!await throttle("event-contacts:"+staff._id))return {status:"limited"};
+  if(!await throttle("event-contacts:"+staff._id))return {status:"limited",errors:["Too many attempts. Try again after the 15-minute rate-limit window."]};
+  stage="directory";
   const col=await marketingContacts(),sub=await subscribers();
   const result=await col.bulkWrite(parsed.emails.map(email=>({updateOne:{filter:{_id:email},update:{$setOnInsert:{_id:email,name:"",organisation:"",group:"general",source:"Event: "+name,createdAt:now,createdBy:staff._id},$addToSet:{eventNames:name},$set:{updatedAt:now,updatedBy:staff._id}},upsert:true}})),{ordered:false});
   if(consented){
+   stage="consent";
    // Only new records or still-pending, never withdrawn/suppressed/removed. An existing confirmed record remains authoritative.
    const metadata={status:"confirmed" as const,consentVersion:CONSENT_VERSION,confirmedAt:captured,consentMethod:"event-opt-in" as const,consentSource:name,consentEvidence:evidence,consentRecordedAt:now,consentRecordedBy:staff._id};
    await sub.bulkWrite(parsed.emails.map(email=>({updateOne:{filter:{_id:email},update:{$setOnInsert:{...metadata,requestedAt:now,withdrawalHash:createHash("sha256").update(randomBytes(32)).digest("hex"),unsubscribeId:randomBytes(24).toString("hex")}},upsert:true}})),{ordered:false});
    await sub.bulkWrite(parsed.emails.map(email=>({updateOne:{filter:{_id:email,status:"pending" as const,withdrawnAt:{$exists:false},suppressedAt:{$exists:false},directoryExcludedAt:{$exists:false}},update:{$set:{...metadata,unsubscribeId:randomBytes(24).toString("hex")},$unset:{verificationHash:"",verificationExpiresAt:""}}}})),{ordered:false});
   }
+  stage="eligibility";
   const eligible=await sub.countDocuments({...eligibleNewsletterFilter(),_id:{$in:parsed.emails}});
-  revalidatePath("/admin");return {status:"ok",added:result.upsertedCount,existing:result.matchedCount,eligible};
- }catch{return {status:"unavailable"};}
+  revalidatePath("/admin");return {status:"ok",added:result.upsertedCount,existing:result.matchedCount,eligible,event:name};
+ }catch(e){const code=typeof e==="object"&&e!==null&&"code" in e&&typeof e.code==="number"?e.code:undefined;console.error("Event contact import failed",{stage,code});return {status:"unavailable",errors:[stage==="directory"?"Could not save event membership. Check the directory before retrying.":stage==="consent"?"Contacts may be saved, but permission could not be recorded. Check their marketing status before sending.":"Could not confirm the import. Check saved contacts before retrying."]};}
 }

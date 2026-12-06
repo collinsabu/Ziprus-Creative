@@ -45,5 +45,30 @@ export function parseContactCsv(raw:string,source:string):{rows:ContactInput[];e
  return {rows,errors};
 }
 
-/** Simple email-only import: one address per line, comma or semicolon, optional email header. */
-export function parseEventEmails(raw:string):{emails:string[];errors:string[]}{if(raw.length>100000)return {emails:[],errors:["List exceeds 100 KB."]};const parts=raw.replace(/^\uFEFF/,"").split(/[\s,;]+/).filter(Boolean);if(parts[0]?.toLowerCase()==="email")parts.shift();if(parts.length<1||parts.length>200)return {emails:[],errors:["Enter 1–200 email addresses."]};const emails=new Set<string>(),errors:string[]=[];for(const value of parts){const v=value.replace(/^"|"$/g,"");const row=normaliseContact({email:v,name:"",organisation:"",group:"general",source:"Event"});if(!row)errors.push("Invalid email: "+value.slice(0,100));else emails.add(row.email);}return {emails:[...emails],errors};}
+/** Accept pasted addresses, email-only files and ordinary CSVs with an email column. */
+export function parseEventEmails(raw:string):{emails:string[];errors:string[]}{
+ if(raw.length>100000)return {emails:[],errors:["List exceeds 100 KB."]};
+ raw=raw.replace(/^\uFEFF/,"").trim();
+ if(!raw)return {emails:[],errors:["Enter at least one email address."]};
+ const first=raw.split(/\r?\n/,1)[0],sep=first.includes("\t")?"\t":first.includes(";")?";":",";
+ const header=first.split(sep).map(s=>s.trim().replace(/^"|"$/g,"").toLowerCase());
+ const emailIndex=header.findIndex(s=>["email","email address","email_address","e-mail","e-mail address"].includes(s));
+ let parts:string[];
+ if(emailIndex>=0&&header.length>1){
+  const records:string[][]=[];let row:string[]=[],field="",quoted=false,closed=false;
+  const endField=()=>{row.push(field);field="";closed=false;};
+  const endRow=()=>{endField();if(row.some(x=>x.trim()))records.push(row);row=[];};
+  for(let pos=0;pos<raw.length;pos++){const ch=raw[pos];if(quoted){if(ch==='"'){if(raw[pos+1]==='"'){field+='"';pos++;}else{quoted=false;closed=true;}}else field+=ch;continue;}if(closed&&ch!==sep&&ch!=="\r"&&ch!=="\n")return {emails:[],errors:["Invalid CSV quoting."]};if(ch==='"'){if(field)return {emails:[],errors:["Invalid CSV quoting."]};quoted=true;}else if(ch===sep)endField();else if(ch==="\r"||ch==="\n"){if(ch==="\r"&&raw[pos+1]==="\n")pos++;endRow();}else field+=ch;}
+  if(quoted)return {emails:[],errors:["Unclosed quoted CSV field."]};if(field||row.length||closed)endRow();
+  if(records.slice(1).some(r=>r.length!==header.length))return {emails:[],errors:["CSV rows do not match the header."]};
+  parts=records.slice(1).map(r=>r[emailIndex].trim()).filter(Boolean);
+ }else{
+  const lines=raw.split(/\r?\n/);
+  if(emailIndex===0&&header.length===1)lines.shift();
+  parts=lines.join("\n").split(/[\s,;]+/).filter(Boolean);
+ }
+ if(parts.length<1||parts.length>200)return {emails:[],errors:["Enter 1–200 email addresses per import."]};
+ const emails=new Set<string>(),errors:string[]=[];
+ for(const value of parts){const v=value.trim().replace(/^["“]|["”]$/g,"");const row=normaliseContact({email:v,name:"",organisation:"",group:"general",source:"Event"});if(!row)errors.push("Invalid email: "+value.slice(0,100));else emails.add(row.email);}
+ return {emails:[...emails],errors};
+}
