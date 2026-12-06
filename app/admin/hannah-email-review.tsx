@@ -1,10 +1,11 @@
 "use client";
+import {useToast} from "@/app/admin/admin-toasts";
 import {useState} from "react";
 import {reviewEmail} from "@/lib/hannah-email-review";
 import type {MessageDetail} from "@/lib/creative-mailbox";
 import {AdminIcon} from "./admin-icon";
 
-export function HannahEmailReview({message,aiAvailable,canReply,onDraft}:{message:MessageDetail;aiAvailable:boolean;canReply:boolean;onDraft:(body:string)=>void}){
+export function HannahEmailReview({message,aiAvailable,canReply,onDraft}:{message:MessageDetail;aiAvailable:boolean;canReply:boolean;onDraft:(body:string)=>void}){const toast=useToast();
  const [shown,setShown]=useState(false),[brief,setBrief]=useState(""),[confirmed,setConfirmed]=useState(false),[task,setTask]=useState<"email-review"|"email-draft">("email-review");
  const [answer,setAnswer]=useState(""),[error,setError]=useState(""),[pending,setPending]=useState(false);
  const result=shown?reviewEmail(message.subject,message.body,message.bodyLimited):null;
@@ -15,8 +16,8 @@ export function HannahEmailReview({message,aiAvailable,canReply,onDraft}:{messag
    const response=await fetch("/api/admin/assistant",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({task,brief:brief.trim(),confirmed:true,includeMetrics:false,includeKnowledge:false,knowledgeQuery:""}),signal:AbortSignal.timeout(30000)});
    const data=await response.json();
    if(!response.ok||typeof data.answer!=="string")throw new Error(typeof data.error==="string"?data.error:"AI assistance unavailable.");
-   setAnswer(data.answer);
-  }catch(e){setError(e instanceof Error&&e.name!=="AbortError"?e.message:"AI request timed out. No email was sent.");}
+   setAnswer(data.answer);toast({kind:"success",title:"Hannah response ready"});
+  }catch(e){setError(e instanceof Error&&e.name!=="AbortError"?e.message:"AI request timed out. No email was sent.");toast({kind:"error",title:"Hannah request incomplete",message:"No email was sent."});}
   finally{setPending(false);}
  }
  return <section className="zc-mail-compose" aria-label="Hannah email assistance">

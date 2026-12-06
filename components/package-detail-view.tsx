@@ -1,4 +1,5 @@
 "use client";
+import {useToast} from "@/app/admin/admin-toasts";
 import Link from "next/link";
 import {useState} from "react";
 import {addBasket,designLabels,money,type DesignChoice} from "@/lib/basket";
@@ -6,11 +7,12 @@ type Props={id:string;name:string;description:string;details:string;images:{url:
 function SymbolIcon({kind}:{kind:string}){return <svg viewBox="0 0 40 40" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{kind==="diamond"?<path d="M3 15 11 5h18l8 10-17 22ZM3 15h34M11 5l9 32 9-32"/>:kind==="headset"?<><path d="M6 22v-5a14 14 0 0 1 28 0v5M34 30c0 5-5 7-11 7"/><rect x="3" y="19" width="8" height="12" rx="3"/><rect x="29" y="19" width="8" height="12" rx="3"/></>:kind==="truck"?<><path d="M10 6h18v23H10M28 15h6l5 8v6H28M1 13h16M1 20h16M4 27h7"/><circle cx="15" cy="31" r="4"/><circle cx="32" cy="31" r="4"/></>:kind==="bag"?<><rect x="6" y="12" width="28" height="25" rx="4"/><path d="M13 13V9a7 7 0 0 1 14 0v4"/></>:kind==="chat"?<><path d="M5 34l3-9a15 15 0 1 1 10 10Z"/><path d="M13 20h1m6 0h1m6 0h1"/></>:kind==="star"?<path d="m20 3 5 11 12 1-9 8 3 12-11-6-11 6 3-12-9-8 12-1Z"/>:<><path d="m3 13 8-8 8 6 6-3 12 11-8 12-6 5-17-15zM11 5l-7 10 5 5m26-8-7 11M17 12l-7 8 5 4 8-7 10 11M14 27l5 5m2-9 6 6"/></>}</svg>;}
 const tabs=["Description","Package Options","FAQs"] as const;
 export function PackageDetailView(p:Props){
+ const toast=useToast();
  const [image,setImage]=useState(0),[qty,setQty]=useState(String(p.minimum)),[design,setDesign]=useState<DesignChoice>("discuss"),[printType,setPrintType]=useState(p.printTypes[0]||""),[colour,setColour]=useState(p.colours[0]?.name||""),[tab,setTab]=useState<typeof tabs[number]>("Description"),[status,setStatus]=useState("");
  const q=Number(qty),valid=Number.isInteger(q)&&q>=p.minimum&&q<=10000&&(q-p.minimum)%p.step===0;
  const priced=p.pricing!=="quote"&&p.pricePence!==null,price=priced?money(p.pricePence!):"Price on request",active=p.images[image]||p.images[0];
  const enquiry=(option?:string)=>"/shop/submit-idea?source="+encodeURIComponent(p.id)+"&title="+encodeURIComponent((option?p.name+": "+option:"Enquiry: "+p.name).slice(0,150));
- function add(e:React.FormEvent){e.preventDefault();if(!valid)return;try{addBasket({id:p.id,quantity:q,design,printType,colour});setStatus("Added to your basket.");}catch{setStatus("Unable to save your selection. Please check quantity limits or browser storage.");}}
+ function add(e:React.FormEvent){e.preventDefault();if(!valid)return;try{addBasket({id:p.id,quantity:q,design,printType,colour});setStatus("Added to your basket.");toast({kind:"success",title:"Package added to basket"});}catch{setStatus("Unable to save your selection. Please check quantity limits or browser storage.");toast({kind:"error",title:"Could not add package",message:"Check quantity or browser storage."});}}
  function move(delta:number){setImage(i=>(i+delta+p.images.length)%p.images.length);}
  return <div className="package-approved">
  <section className="package-approved-grid"><div className="offer-gallery"><div className="offer-main-image">{active?<img src={active.url} alt={active.alt} width={900} height={650}/>:<div className="offer-image-empty">Package image coming soon</div>}</div>{p.images.length>1&&<div className="package-gallery-nav"><button type="button" onClick={()=>move(-1)} aria-label="Previous image">‹</button><div className="offer-thumbnails">{p.images.map((im,i)=><button type="button" key={i} onClick={()=>setImage(i)} aria-pressed={image===i} aria-label={"View image "+(i+1)}><img src={im.url} alt={im.alt} width={120} height={100}/></button>)}</div><button type="button" onClick={()=>move(1)} aria-label="Next image">›</button></div>}</div>

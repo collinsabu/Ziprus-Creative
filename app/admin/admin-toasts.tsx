@@ -21,3 +21,6 @@ export function useActionToast(result:object,notice:ToastNotice|null){
  const push=useContext(ToastContext),previous=useRef<object|null>(null);
  useEffect(()=>{if(!notice||!push||previous.current===result)return;previous.current=result;push(notice);},[result,notice,push]);
 }
+
+export function useToast(){const push=useContext(ToastContext);return useCallback((notice:ToastNotice)=>{push?.(notice);},[push]);}
+export function StatusToast({notice,noticeKey}:{notice:ToastNotice;noticeKey:string}){const push=useContext(ToastContext),seen=useRef("");useEffect(()=>{if(push&&seen.current!==noticeKey){seen.current=noticeKey;push(notice);}},[push,notice,noticeKey]);return null;}

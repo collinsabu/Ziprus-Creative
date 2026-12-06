@@ -1,4 +1,5 @@
 "use client";
+import {useToast} from "@/app/admin/admin-toasts";
 import { useEffect, useRef, useState } from "react";
 
 type Slot={key:string;label:string;description:string;url:string|null};
@@ -34,7 +35,7 @@ async function prepareImage(file:File):Promise<File>{
  }finally{URL.revokeObjectURL(url);}
 }
 
-export function MediaManager({slots,enabled}:{slots:Slot[];enabled:boolean}){
+export function MediaManager({slots,enabled}:{slots:Slot[];enabled:boolean}){const toast=useToast();
  const [busy,setBusy]=useState<string|null>(null);const [query,setQuery]=useState("");const match=(s:Slot)=>!query.trim()||[s.key,s.label,s.description].join(" ").toLowerCase().includes(query.trim().toLowerCase());
  const inFlight=useRef(false);
  const [selected,setSelected]=useState<Record<string,File|undefined>>({});
@@ -68,12 +69,13 @@ export function MediaManager({slots,enabled}:{slots:Slot[];enabled:boolean}){
    setPreviews(s=>({...s,[key]:result.url}));
    const w=Number(result.width),h=Number(result.height),minimum=key==="logo"||key==="logoDark"?800:1200;
    setStatus(s=>({...s,[key]:"Uploaded successfully. "+(w&&h?w+" × "+h+" pixels. "+(w<minimum?"Low resolution: consider replacing with artwork at least "+minimum+" pixels wide. ":""):"")+"The public CDN may take a short time to refresh."}));
-  }catch(error){setStatus(s=>({...s,[key]:error instanceof Error&&["TimeoutError","AbortError"].includes(error.name)?"Upload timed out. Refresh to check whether the image was saved, then retry if needed.":error instanceof Error?error.message:"Upload failed."}));}
+   toast({kind:w&&w<minimum?"warning":"success",title:"Image published",message:w&&w<minimum?"Image resolution is below the recommended width.":"The public CDN may take a short time to refresh."});
+  }catch(error){toast({kind:"error",title:"Image upload not confirmed",message:"Check the saved image before retrying."});setStatus(s=>({...s,[key]:error instanceof Error&&["TimeoutError","AbortError"].includes(error.name)?"Upload timed out. Refresh to check whether the image was saved, then retry if needed.":error instanceof Error?error.message:"Upload failed."}));}
   finally{inFlight.current=false;setBusy(null);}
  }
  function upload(key:string){
   const file=selected[key];
-  if(!file){setStatus(s=>({...s,[key]:"Choose an image file first."}));return;}
+  if(!file){setStatus(s=>({...s,[key]:"Choose an image file first."}));toast({kind:"warning",title:"Choose an image first"});return;}
   void publish(key,async()=>file);
  }
  function importStaged(key:string){
