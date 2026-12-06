@@ -1,5 +1,6 @@
 import {currentCustomer} from "@/lib/customer-auth";
 import {randomBytes,createHash} from "node:crypto";
+import {campaignAttribution} from "@/lib/campaign-link-stats";
 import {NextResponse,after} from "next/server";
 import {notifyOrderRequest} from "@/lib/form-notification";
 import {orderRequests,type OrderRequest} from "@/lib/order-requests";
@@ -39,7 +40,8 @@ export async function POST(req:Request){
  if(!Number.isInteger(q)||q<(o.minQuantity||1)||q>10000||(q-(o.minQuantity||1))%(o.quantityStep||1)!==0||!["ready","help","discuss"].includes(design)||(printType&&!o.printTypes?.includes(printType))||(colour&&!o.colours?.some(v=>v.name===colour))||(o.printTypes?.length&&!printType)||(o.colours?.length&&!colour))return fail("Review the quantity or customisation for "+o.name+".",409);
  items.push({id:o._id,name:o.name,description:o.description,imageUrl:o.imageUrl,quantity:q,design,printType,colour,pricePence:o.pricePence,pricing:o.pricing});}
  const reference="ZC-"+randomBytes(6).toString("hex").toUpperCase();
- try{await collection.insertOne({_id:id,reference,createdAt:new Date(),status:"new",notification:{status:"pending"},...(account?{customerId:account._id}:{}),customer:{name,email,phone,organisation},instructions,items});}catch(e){const previous=await collection.findOne({_id:id,"customer.email":email,...ownership},{projection:{reference:1}});if(previous)return receipt(id,previous.reference);throw e;}
+ const attribution=await campaignAttribution(body.campaignCode);
+ try{await collection.insertOne({_id:id,reference,...(attribution?{campaignAttribution:attribution}:{}),createdAt:new Date(),status:"new",notification:{status:"pending"},...(account?{customerId:account._id}:{}),customer:{name,email,phone,organisation},instructions,items});}catch(e){const previous=await collection.findOne({_id:id,"customer.email":email,...ownership},{projection:{reference:1}});if(previous)return receipt(id,previous.reference);throw e;}
  after(()=>notifyOrderRequest(id));
  return receipt(id,reference,201);
  }catch{console.error("Order request could not be saved");return fail("Could not submit your request. Please try again.",503);}
