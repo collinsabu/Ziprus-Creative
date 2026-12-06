@@ -2,6 +2,8 @@ import {getServices} from "@/lib/business-services";
 import {getOfferings} from "@/lib/business-offerings";
 import {currentCustomer} from "@/lib/customer-auth";
 import {randomBytes,createHash} from "node:crypto";
+import {after} from "next/server";
+import {notifyIdeaRequest} from "@/lib/form-notification";
 import {ideaRequests} from "@/lib/idea-requests";
 import {getDatabase} from "@/lib/mongodb";
 export const runtime="nodejs";
@@ -27,8 +29,9 @@ export async function POST(req:Request){
  const limits=(await getDatabase()).collection<{_id:string;count:number;expiresAt:Date}>("idea_request_limits");
  await limits.createIndex({expiresAt:1},{expireAfterSeconds:0});
  for(const [key,max] of [["email:"+email,5],["ip:"+ip,30]] as const){const hash=createHash("sha256").update(key+":"+bucket).digest("hex");const r=await limits.findOneAndUpdate({_id:hash},{$inc:{count:1},$setOnInsert:{expiresAt:new Date((bucket+2)*3600000)}},{upsert:true,returnDocument:"after"});if(!r||r.count>max)return fail("Too many requests. Please try again later.",429);}
- const reference="ZC-I-"+randomBytes(6).toString("hex").toUpperCase();
- try{await collection.insertOne({_id:id,reference,createdAt:new Date(),status:"new",...(linked?{customerId:linked._id}:{}),customer:{name,email,phone},title:title||"General contact enquiry",description,source});}catch(e){const previous=await collection.findOne({_id:id,"customer.email":email,...ownership},{projection:{reference:1}});if(previous)return Response.json({reference:previous.reference},{headers});throw e;}
+ const reference="ZC-I-"+randomBytes(6).toString("hex").toUpperCase(),createdAt=new Date();
+ try{await collection.insertOne({_id:id,reference,createdAt,status:"new",notification:{status:"pending"},...(linked?{customerId:linked._id}:{}),customer:{name,email,phone},title:title||"General contact enquiry",description,source});}catch(e){const previous=await collection.findOne({_id:id,"customer.email":email,...ownership},{projection:{reference:1}});if(previous)return Response.json({reference:previous.reference},{headers});throw e;}
+ after(()=>notifyIdeaRequest(id));
  return Response.json({reference},{status:201,headers});
  }catch{console.error("Idea request could not be saved");return fail("Could not submit your idea. Please try again.",503);}
 }
