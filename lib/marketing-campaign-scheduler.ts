@@ -1,7 +1,7 @@
 import "server-only";
 import {createHash,timingSafeEqual} from "node:crypto";
 import {newsletterCampaigns} from "@/lib/creative-newsletter";
-import {campaignDeliveryEnabled,dispatchCampaignOne} from "@/lib/marketing-campaign-delivery";
+import {campaignDeliveryEnabled,campaignManualLiveEnabled,dispatchCampaignOne} from "@/lib/marketing-campaign-delivery";
 import {ukToday} from "@/lib/creative-finance";
 const secret=()=>process.env.NEWSLETTER_CRON_SECRET?.trim()||"";
 export function schedulerSecretConfigured(){return secret().length>=32;}
@@ -20,11 +20,12 @@ export function scheduleWindow(start:string,end:string,now=new Date()){
  if(a.getTime()<now.getTime()+60000||a.getTime()>now.getTime()+30*86400000||b<=a||b.getTime()-a.getTime()>7*86400000)return null;
  return {notBefore:a.toISOString(),notAfter:b.toISOString()};
 }
+function approvedQueueModes(){return campaignManualLiveEnabled()?[{"dispatch.pilot":true,"dispatch.live":{$ne:true}},{"dispatch.live":true,"dispatch.pilot":{$ne:true}}]:[{"dispatch.pilot":true,"dispatch.live":{$ne:true}}];}
 export async function setCampaignSchedule(id:string,revision:number,staffId:string,start:string,end:string){
  if(!campaignSchedulingEnabled())return "disabled";
  const window=scheduleWindow(start,end);if(!window)return "invalid-window";
  const col=await newsletterCampaigns();
- const result=await col.updateOne({_id:id,revision,status:"reviewed-held","dispatch.pilot":true,"dispatch.revision":revision,"dispatch.state":"queued","dispatch.schedule.enabled":{$ne:true},$and:[{"dispatch.recipients":{$elemMatch:{state:"queued"}}},{"dispatch.recipients":{$not:{$elemMatch:{state:{$in:["sending","uncertain"]}}}}}]},{$set:{"dispatch.schedule":{...window,enabled:true,authorisedBy:staffId,authorisedAt:new Date()},updatedAt:new Date(),updatedBy:staffId}});
+ const result=await col.updateOne({_id:id,revision,status:"reviewed-held",$or:approvedQueueModes(),"dispatch.revision":revision,"dispatch.state":"queued","dispatch.schedule.enabled":{$ne:true},$and:[{"dispatch.recipients":{$elemMatch:{state:"queued"}}},{"dispatch.recipients":{$not:{$elemMatch:{state:{$in:["sending","uncertain"]}}}}}]},{$set:{"dispatch.schedule":{...window,enabled:true,authorisedBy:staffId,authorisedAt:new Date()},updatedAt:new Date(),updatedBy:staffId}});
  return result.modifiedCount===1?"scheduled":"blocked";
 }
 export async function stopCampaignSchedule(id:string,revision:number,staffId:string){
@@ -42,5 +43,5 @@ export async function runScheduledCampaign(){
 /** Shared read-only due selector; diagnostic callers never dispatch. */
 export async function findDueScheduledCampaign(){
  const now=new Date().toISOString(),col=await newsletterCampaigns();
- return col.findOne({status:"reviewed-held","dispatch.pilot":true,"dispatch.state":"queued","dispatch.schedule.enabled":true,"dispatch.schedule.notBefore":{$lte:now},"dispatch.schedule.notAfter":{$gt:now},$or:[{plannedDate:""},{plannedDate:{$lte:ukToday()}}],$and:[{"dispatch.recipients":{$elemMatch:{state:"queued"}}},{"dispatch.recipients":{$not:{$elemMatch:{state:{$in:["sending","uncertain"]}}}}}]},{sort:{"dispatch.schedule.notBefore":1,_id:1},projection:{_id:1,revision:1}});
+ return col.findOne({status:"reviewed-held","dispatch.state":"queued","dispatch.schedule.enabled":true,"dispatch.schedule.notBefore":{$lte:now},"dispatch.schedule.notAfter":{$gt:now},$and:[{$or:approvedQueueModes()},{$or:[{plannedDate:""},{plannedDate:{$lte:ukToday()}}]},{"dispatch.recipients":{$elemMatch:{state:"queued"}}},{"dispatch.recipients":{$not:{$elemMatch:{state:{$in:["sending","uncertain"]}}}}}]},{sort:{"dispatch.schedule.notBefore":1,_id:1},projection:{_id:1,revision:1}});
 }

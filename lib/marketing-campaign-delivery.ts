@@ -13,7 +13,8 @@ import {newsletterRenderCheck,renderCampaignDelivery} from "@/lib/newsletter-ren
 import {ukToday} from "@/lib/creative-finance";
 import {marketingWebhookConfigured} from "@/lib/marketing-webhook-verification";
 export const campaignPilotLimit=1;
-export const campaignManualLiveLimit=10;
+export const campaignManualLiveLimit=1000;
+export function campaignDailyLimit(){const raw=process.env.NEWSLETTER_DAILY_SEND_LIMIT?.trim();const n=Number(raw||100);return Number.isSafeInteger(n)&&n>=1?n:100;}
 export function campaignManualLiveEnabled(){return campaignDeliveryEnabled()&&process.env.NEWSLETTER_MANUAL_LIVE_ENABLED==="true";}
 export function campaignDeliveryEnabled(){
  const sender=process.env.NEWSLETTER_EMAIL_FROM?.trim()||"";
@@ -32,8 +33,7 @@ export async function reviewCampaignAudience(c:NewsletterCampaign){
 export async function approveCampaignQueue(c:NewsletterCampaign,staffId:string,expectedHash:string,selectedEmail:string){
  const review=await reviewCampaignAudience(c);
  if(!review||review.overflow||!review.emails.length||audienceHash(review.emails)!==expectedHash||(review.live?selectedEmail!=="__all__":!review.emails.includes(selectedEmail)))return "changed" as const;
- const test=await (await campaignTests()).findOne({campaignId:c._id,revision:c.revision,state:"accepted"});
- if(!test)return "test-required" as const;
+ if(!review.live){const test=await (await campaignTests()).findOne({campaignId:c._id,revision:c.revision,state:"accepted"});if(!test)return "test-required" as const;}
  const now=new Date(),recipients:CampaignRecipient[]=(review.live?review.emails:[selectedEmail]).map(email=>({email,state:"queued"}));
  const r=await (await newsletterCampaigns()).updateOne({_id:c._id,revision:c.revision,status:"reviewed-held",dispatch:{$exists:false}},{$set:{dispatch:{...(review.live?{live:true}:{pilot:true}),revision:c.revision,audience:review.audience,approvedAt:now,approvedBy:staffId,state:"queued",recipients},updatedAt:now,updatedBy:staffId}});
  return r.modifiedCount===1?"queued" as const:"changed" as const;
@@ -41,15 +41,18 @@ export async function approveCampaignQueue(c:NewsletterCampaign,staffId:string,e
 export function audienceHash(emails:string[]){return createHash("sha256").update(JSON.stringify(emails)).digest("hex");}
 async function reserveQuota(live:boolean){
  const col=(await getDatabase()).collection<{_id:string;count:number}>("newsletter_limits");
- const r=await col.findOneAndUpdate({_id:"campaign-pilot:"+ukToday()},{$inc:{count:1}},{upsert:true,returnDocument:"after"});
- return !!r&&r.count<=(live?campaignManualLiveLimit:2);
+ const id="campaign-pilot:"+ukToday();
+ const limit=live?campaignDailyLimit():2;
+ await col.updateOne({_id:id},{$setOnInsert:{count:0}},{upsert:true});
+ const r=await col.findOneAndUpdate({_id:id,count:{$lt:limit}},{$inc:{count:1}},{returnDocument:"after"});
+ return !!r;
 }
 export async function dispatchCampaignOne(id:string,revision:number,staffId:string,scheduled=false){
  if(!campaignDeliveryEnabled())return "disabled" as const;
  const col=await newsletterCampaigns(),c=await col.findOne({_id:id,revision,status:"reviewed-held","dispatch.revision":revision,"dispatch.state":"queued"});
  if(!c?.dispatch)return "blocked" as const;
  const pilot=c.dispatch.pilot===true&&c.dispatch.live!==true,live=c.dispatch.live===true&&c.dispatch.pilot!==true;
- if((!pilot&&!live)||(pilot&&c.dispatch.recipients.length!==1)||(live&&(!campaignManualLiveEnabled()||scheduled||c.dispatch.recipients.length<1||c.dispatch.recipients.length>campaignManualLiveLimit))||(scheduled?(!c.dispatch.schedule?.enabled||c.dispatch.schedule.notBefore>new Date().toISOString()||c.dispatch.schedule.notAfter<=new Date().toISOString()):c.dispatch.schedule?.enabled)||c.dispatch.recipients.some(r=>r.state==="sending"||r.state==="uncertain"))return "blocked" as const;
+ if((!pilot&&!live)||(pilot&&c.dispatch.recipients.length!==1)||(live&&(!campaignManualLiveEnabled()||c.dispatch.recipients.length<1||c.dispatch.recipients.length>campaignManualLiveLimit))||(scheduled?(!c.dispatch.schedule?.enabled||c.dispatch.schedule.notBefore>new Date().toISOString()||c.dispatch.schedule.notAfter<=new Date().toISOString()):c.dispatch.schedule?.enabled)||c.dispatch.recipients.some(r=>r.state==="sending"||r.state==="uncertain"))return "blocked" as const;
  if(c.plannedDate&&c.plannedDate>ukToday())return "too-early" as const;
  const recipient=c.dispatch.recipients.find(r=>r.state==="queued");
  if(!recipient)return "complete" as const;
@@ -73,7 +76,7 @@ export async function dispatchCampaignOne(id:string,revision:number,staffId:stri
   const token=sub?unsubscribeToken(sub):null;
   if(!token||!safeEmail(email)){await finish("skipped");return "skipped" as const;}
   const content=renderCampaignDelivery(c,token);
-  if(!campaignDeliveryEnabled()||(pilot&&!(await pilotRecipients()).includes(email))||(live&&!campaignManualLiveEnabled())){await finish("skipped");return "skipped" as const;}
+  if(!campaignDeliveryEnabled()||(scheduled&&process.env.NEWSLETTER_SCHEDULE_ENABLED!=="true")||(pilot&&!(await pilotRecipients()).includes(email))||(live&&!campaignManualLiveEnabled())){await finish("skipped");return "skipped" as const;}
   const key=createHash("sha256").update(id+":"+revision+":"+email).digest("hex");
   const response=await fetch("https://api.resend.com/emails",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+process.env.NEWSLETTER_RESEND_API_KEY,"Idempotency-Key":"creative-campaign-"+key},body:JSON.stringify({from:process.env.NEWSLETTER_EMAIL_FROM,to:[email],subject:content.subject,html:content.html,text:content.text,headers:{"List-Unsubscribe":"<"+marketingOrigin()+"/api/newsletter/one-click?token="+token+">","List-Unsubscribe-Post":"List-Unsubscribe=One-Click"},tags:[{name:"category",value:"creative_marketing_campaign"},{name:"campaign",value:id},{name:"revision",value:String(revision)}]}),signal:AbortSignal.timeout(10000)});
   if(!response.ok)throw Error("Provider acceptance unconfirmed");

@@ -13,7 +13,7 @@ export async function eligibleAudienceCount(audience:CampaignAudience="all"){
 }
 
 export async function eligibleAudienceEmails(audience:CampaignAudience,limit:number):Promise<string[]>{
- if(!Number.isSafeInteger(limit)||limit<1||limit>51)throw Error("Invalid audience limit");
+ if(!Number.isSafeInteger(limit)||limit<1||limit>1001)throw Error("Invalid audience limit");
  const sub=await subscribers();
  if(audience==="all")return (await sub.find(eligibleNewsletterFilter(),{projection:{_id:1}}).sort({_id:1}).limit(limit).toArray()).map(r=>r._id);
  const rows=await sub.aggregate<{_id:string}>([{$match:eligibleNewsletterFilter()},{$lookup:{from:"creative_marketing_contacts",localField:"_id",foreignField:"_id",as:"contact"}},{$match:{"contact.group":audience}},{$sort:{_id:1}},{$limit:limit},{$project:{_id:1}}]).toArray();
