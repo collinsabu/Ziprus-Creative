@@ -16,9 +16,9 @@ function message(title:string,fields:Field[],href:string){
 }
 async function send<T extends IdeaRequest|OrderRequest>(col:Collection<T>,id:string,kind:"idea"|"order",build:(r:T)=>{title:string;fields:Field[]}){
  try{
- const row=await col.findOneAndUpdate({_id:id,"notification.status":"pending"} as import("mongodb").Filter<T>,{$set:{notification:{status:"sending",attemptedAt:new Date()}}} as import("mongodb").UpdateFilter<T>,{returnDocument:"after"});
+ const row=await col.findOneAndUpdate({_id:id,"notification.status":"pending"} as unknown as import("mongodb").Filter<T>,{$set:{notification:{status:"sending",attemptedAt:new Date()}}} as unknown as import("mongodb").UpdateFilter<T>,{returnDocument:"after"});
  if(!row)return;
- const finish=async(status:FormNotification["status"],reason?:string,providerId?:string)=>{await col.updateOne({_id:id,"notification.status":"sending"} as import("mongodb").Filter<T>,{$set:{"notification.status":status,"notification.completedAt":new Date(),...(reason?{"notification.reason":reason}:{}),...(providerId?{"notification.providerId":providerId}:{})}} as import("mongodb").UpdateFilter<T>);};
+ const finish=async(status:FormNotification["status"],reason?:string,providerId?:string)=>{await col.updateOne({_id:id,"notification.status":"sending"} as unknown as import("mongodb").Filter<T>,{$set:{"notification.status":status,"notification.completedAt":new Date(),...(reason?{"notification.reason":reason}:{}),...(providerId?{"notification.providerId":providerId}:{})}} as unknown as import("mongodb").UpdateFilter<T>);};
  const to=process.env.FORM_NOTIFICATION_EMAIL?.trim(),key=process.env.CUSTOMER_RESEND_API_KEY?.trim(),from=process.env.CUSTOMER_EMAIL_FROM?.trim();
  if(!to||!/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(to)||!key||!from){await finish("failed","configuration");console.error("Form notification unavailable: configuration");return;}
  const {title,fields}=build(row as unknown as T),href="https://zipruscreative.co.uk/admin?section="+(kind==="idea"?"ideas":"orders")+"&request="+encodeURIComponent(id);
