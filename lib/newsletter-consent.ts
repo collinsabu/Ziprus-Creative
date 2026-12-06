@@ -2,6 +2,7 @@ import "server-only";
 import {createHash,createHmac,randomBytes,timingSafeEqual} from "node:crypto";
 import {getDatabase} from "@/lib/mongodb";
 import {subscribers,type Subscriber} from "@/lib/blog-settings";
+import type {Collection} from "mongodb";
 import {marketingOrigin} from "@/lib/creative-marketing";
 import {syncConfirmedContact} from "@/lib/marketing-subscriber-sync";
 export const CONSENT_VERSION="newsletter-v1";
@@ -44,10 +45,12 @@ export function unsubscribeToken(row:Pick<Subscriber,"unsubscribeId">){
  const id=row.unsubscribeId;if(!id||!/^[a-f0-9]{48}$/.test(id)||secret().length<32)return null;
  return id+"."+createHmac("sha256",secret()).update("newsletter-unsubscribe:"+id).digest("hex");
 }
-export async function unsubscribeNewsletter(token:string){
+export async function unsubscribeNewsletter(token:string){return unsubscribeFromCollection(token,await subscribers());}
+/** Shared opt-out operation; diagnostics supply only isolated fixture storage. */
+export async function unsubscribeFromCollection(token:string,col:Collection<Subscriber>){
  const match=/^([a-f0-9]{48})\.([a-f0-9]{64})$/.exec(token);if(!match||secret().length<32)return false;
  const id=match[1],expected=unsubscribeToken({unsubscribeId:id});if(!expected||!timingSafeEqual(Buffer.from(expected),Buffer.from(token)))return false;
- const col=await subscribers(),r=await col.updateOne({unsubscribeId:id,status:{$in:["pending","confirmed"]}},{$set:{status:"unsubscribed",withdrawnAt:new Date(),withdrawalSource:"subscriber"},$unset:{verificationHash:"",verificationExpiresAt:""}});
+ const r=await col.updateOne({unsubscribeId:id,status:{$in:["pending","confirmed"]}},{$set:{status:"unsubscribed",withdrawnAt:new Date(),withdrawalSource:"subscriber"},$unset:{verificationHash:"",verificationExpiresAt:""}});
  return r.modifiedCount===1||!!await col.findOne({unsubscribeId:id,status:"unsubscribed"},{projection:{_id:1}});
 }
 export function eligibleNewsletterFilter(){return {status:"confirmed" as const,consentVersion:CONSENT_VERSION,confirmedAt:{$type:"date" as const},unsubscribeId:{$regex:/^[a-f0-9]{48}$/},withdrawnAt:{$exists:false},suppressedAt:{$exists:false}};}
