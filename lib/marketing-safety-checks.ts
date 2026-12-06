@@ -57,6 +57,6 @@ export async function runMarketingSafetyChecks(staffId:string){
   const deleted=await Promise.allSettled([sub.deleteMany({_id:{$in:ids}}),campaigns.deleteMany({_id:{$in:campaignIds}})]);
   cleanup=deleted.every(x=>x.status==="fulfilled");
  }
- await (await safetyRecords()).replaceOne({_id:"latest"},{_id:"latest",checkedAt:new Date(),checkedBy:staffId,results,cleanup},{upsert:true});
+ await (await safetyRecords()).updateOne({_id:"latest"},{$set:{checkedAt:new Date(),checkedBy:staffId,results,cleanup}},{upsert:true});
  return {results,cleanup};
 }
