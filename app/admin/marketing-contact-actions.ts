@@ -72,3 +72,21 @@ export async function saveEventContacts(_previous:ContactResult,f:FormData):Prom
   revalidatePath("/admin");return {status:"ok",added:result.upsertedCount,existing:result.matchedCount,eligible,event:name};
  }catch(e){const code=typeof e==="object"&&e!==null&&"code" in e&&typeof e.code==="number"?e.code:undefined;console.error("Event contact import failed",{stage,code});return {status:"unavailable",errors:[stage==="directory"?"Could not save event membership. Check the directory before retrying.":stage==="consent"?"Contacts may be saved, but permission could not be recorded. Check their marketing status before sending.":"Could not confirm the import. Check saved contacts before retrying."]};}
 }
+
+/** Record an actual offline marketing opt-in for an existing directory contact, never override withdrawal or suppression. */
+export async function recordContactPermission(_previous:ContactResult,f:FormData):Promise<ContactResult>{
+ const staff=await communicationStaff();if(!staff||staff.role!=="owner")return {status:"forbidden",errors:["Owner access is required."]};
+ const email=val(f,"email").trim().toLowerCase(),date=val(f,"consentDate"),evidence=val(f,"evidence").trim(),now=new Date(),captured=new Date(date+"T00:00:00Z");
+ if(f.get("confirmed")!=="on"||email.length>254||!/^\S+@\S+\.\S+$/.test(email)||!/^\d{4}-\d{2}-\d{2}$/.test(date)||!Number.isFinite(captured.getTime())||captured.toISOString().slice(0,10)!==date||captured>now||evidence.length<3||evidence.length>500||/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/.test(evidence))return {status:"invalid",errors:["Confirm the actual permission, date and source/evidence."]};
+ try{
+  if(!await throttle("contact-permission:"+staff._id))return {status:"limited",errors:["Too many attempts. Try again after the 15-minute rate-limit window."]};
+  const contact=await (await marketingContacts()).findOne({_id:email});if(!contact)return {status:"invalid",errors:["Contact not found."]};
+  const sub=await subscribers(),existing=await sub.findOne({_id:email});
+  if(existing&&(existing.status==="unsubscribed"||existing.withdrawnAt||existing.suppressedAt||existing.directoryExcludedAt))return {status:"invalid",errors:["This address has withdrawn, is suppressed or was removed. It cannot be enabled using this form."]};
+  const metadata={status:"confirmed" as const,consentVersion:CONSENT_VERSION,confirmedAt:captured,consentMethod:"event-opt-in" as const,consentSource:contact.eventNames?.[0]||contact.source,consentEvidence:evidence,consentRecordedAt:now,consentRecordedBy:staff._id};
+  if(!existing)await sub.updateOne({_id:email},{$setOnInsert:{...metadata,requestedAt:now,withdrawalHash:createHash("sha256").update(randomBytes(32)).digest("hex"),unsubscribeId:randomBytes(24).toString("hex")}}, {upsert:true});
+  else if(existing.status==="pending")await sub.updateOne({_id:email,status:"pending",withdrawnAt:{$exists:false},suppressedAt:{$exists:false},directoryExcludedAt:{$exists:false}},{$set:{...metadata,unsubscribeId:randomBytes(24).toString("hex")},$unset:{verificationHash:"",verificationExpiresAt:""}});
+  const eligible=await sub.countDocuments({...eligibleNewsletterFilter(),_id:email});
+  revalidatePath("/admin");return eligible?{status:"ok",eligible:1}:{status:"invalid",errors:["The contact is still not eligible. Review the subscription record."]};
+ }catch(e){console.error("Contact permission save failed",{code:typeof e==="object"&&e!==null&&"code" in e?e.code:undefined});return {status:"unavailable",errors:["Could not confirm permission was saved. Refresh before retrying."]};}
+}
