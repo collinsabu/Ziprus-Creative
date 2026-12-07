@@ -1,0 +1,60 @@
+import "server-only";
+import {headers} from "next/headers";
+import {communicationStaff} from "@/lib/creative-communication";
+const property="567671127";
+const account="ziprus-analytics@ziprus-creative.iam.gserviceaccount.com";
+const audience="//iam.googleapis.com/projects/566291452028/locations/global/workloadIdentityPools/ziprus-vercel/providers/vercel";
+const expectedSubject="owner:ziprus-creative:project:ziprus-creative:environment:production";
+type Failure="not-production"|"missing-oidc"|"identity-mismatch"|"token-exchange"|"service-account"|"report-permission"|"quota"|"report-unavailable";
+class ReportingError extends Error{constructor(readonly code:Failure){super(code);}}
+type Row={dimensionValues?:{value?:string}[];metricValues?:{value?:string}[]};
+type Report={rows?:Row[];metadata?:{timeZone?:string;subjectToThresholding?:boolean;dataLossFromOtherRow?:boolean;samplingMetadatas?:unknown[]}};
+async function requestJson(url:string,body:unknown,token?:string,stage:Failure="report-unavailable"){
+ let r:Response;try{r=await fetch(url,{method:"POST",headers:{"Content-Type":"application/json",...(token?{Authorization:"Bearer "+token}:{})},body:JSON.stringify(body),cache:"no-store",redirect:"error",signal:AbortSignal.timeout(7000)});}catch{throw new ReportingError(stage);}
+ if(!r.ok)throw new ReportingError(stage==="report-unavailable"?(r.status===403||r.status===401?"report-permission":r.status===429?"quota":stage):stage);
+ return await r.json();
+}
+async function googleToken(){
+ if(process.env.VERCEL_ENV!=="production")throw new ReportingError("not-production");
+ const token=(await headers()).get("x-vercel-oidc-token");
+ if(!token)throw new ReportingError("missing-oidc");
+ // Preflight only. Google STS verifies the signature, issuer, audience and provider condition.
+ try{const claims=JSON.parse(Buffer.from(token.split(".")[1],"base64url").toString("utf8"));if(claims.sub!==expectedSubject||claims.iss!=="https://oidc.vercel.com/ziprus-creative"||!(claims.aud==="https://vercel.com/ziprus-creative"||Array.isArray(claims.aud)&&claims.aud.includes("https://vercel.com/ziprus-creative")))throw Error();}catch{throw new ReportingError("identity-mismatch");}
+ const exchanged=await requestJson("https://sts.googleapis.com/v1/token",{audience,grantType:"urn:ietf:params:oauth:grant-type:token-exchange",requestedTokenType:"urn:ietf:params:oauth:token-type:access_token",scope:"https://www.googleapis.com/auth/cloud-platform",subjectTokenType:"urn:ietf:params:oauth:token-type:jwt",subjectToken:token},undefined,"token-exchange");
+ if(typeof exchanged.access_token!=="string")throw new ReportingError("token-exchange");
+ const credential=await requestJson("https://iamcredentials.googleapis.com/v1/projects/-/serviceAccounts/"+account+":generateAccessToken",{scope:["https://www.googleapis.com/auth/analytics.readonly"],lifetime:"600s"},exchanged.access_token,"service-account");
+ if(typeof credential.accessToken!=="string")throw new ReportingError("service-account");return credential.accessToken as string;
+}
+const metrics=(...names:string[])=>names.map(name=>({name}));
+const dimension=(name:string)=>[{name}];
+const num=(r:Row|undefined,i=0)=>{const v=Number(r?.metricValues?.[i]?.value??0);if(!Number.isFinite(v)||v<0)throw new ReportingError("report-unavailable");return v;};
+const name=(r:Row)=>r.dimensionValues?.[0]?.value||"(not set)";
+const dateRange=(days:7|30)=>[{startDate:(days-1)+"daysAgo",endDate:"today"}];
+const endpoint="https://analyticsdata.googleapis.com/v1beta/properties/"+property;
+async function load(days:7|30){
+ const token=await googleToken();const query=(body:unknown)=>requestJson(endpoint+":runReport",body,token) as Promise<Report>;
+ const base={dateRanges:dateRange(days)};
+ const [summary,realtime,events,channels,pages,trend]=await Promise.allSettled([
+ query({...base,metrics:metrics("activeUsers","sessions","screenPageViews","engagementRate")}),
+ requestJson(endpoint+":runRealtimeReport",{metrics:metrics("activeUsers")},token) as Promise<Report>,
+ query({...base,dimensions:dimension("eventName"),metrics:metrics("eventCount"),dimensionFilter:{filter:{fieldName:"eventName",inListFilter:{values:["generate_lead","order_request"]}}}}),
+ query({...base,dimensions:dimension("sessionDefaultChannelGroup"),metrics:metrics("sessions"),orderBys:[{metric:{metricName:"sessions"},desc:true}],limit:10}),
+ query({...base,dimensions:dimension("pagePath"),metrics:metrics("screenPageViews"),orderBys:[{metric:{metricName:"screenPageViews"},desc:true}],limit:10}),
+ query({...base,dimensions:dimension("date"),metrics:metrics("screenPageViews"),orderBys:[{dimension:{dimensionName:"date"}}],limit:31})
+ ]);
+ if(summary.status==="rejected")throw summary.reason;
+ const r=summary.value.rows?.[0];
+ const read=(v:PromiseSettledResult<Report>)=>v.status==="fulfilled"?v.value.rows||[]:null;
+ const ev=read(events),ch=read(channels),pg=read(pages),tr=read(trend),rt=read(realtime);
+ const all=[summary,realtime,events,channels,pages,trend];
+ return {status:"connected" as const,days,asOf:new Date().toISOString(),timeZone:summary.value.metadata?.timeZone||"Property timezone",activeUsers:num(r),sessions:num(r,1),pageViews:num(r,2),engagementRate:num(r,3),realtimeUsers:rt===null?null:num(rt[0]),enquiries:ev===null?null:num(ev.find(v=>name(v)==="generate_lead")),orderRequests:ev===null?null:num(ev.find(v=>name(v)==="order_request")),channels:ch?.map(v=>({name:name(v),sessions:num(v)}))??null,pages:pg?.map(v=>({path:name(v).split("?")[0].slice(0,180),views:num(v)}))??null,trend:tr?.map(v=>({date:name(v),views:num(v)}))??null,partial:all.some(v=>v.status==="rejected"),limited:all.some(v=>v.status==="fulfilled"&&(v.value.metadata?.subjectToThresholding||v.value.metadata?.dataLossFromOtherRow||v.value.metadata?.samplingMetadatas?.length))};
+}
+export type GoogleAnalyticsReport=Awaited<ReturnType<typeof load>>;
+let cache=new Map<number,{until:number;report:GoogleAnalyticsReport}>();
+export async function googleAnalyticsReport(days:7|30=7):Promise<GoogleAnalyticsReport|{status:"unavailable";reason:Failure}>{
+ if(!await communicationStaff())return {status:"unavailable",reason:"report-permission"};
+ if(process.env.VERCEL_ENV!=="production")return {status:"unavailable",reason:"not-production"};
+ const old=cache.get(days);if(old&&old.until>Date.now())return old.report;
+ try{const report=await load(days);cache.set(days,{until:Date.now()+60000,report});return report;}catch(e){const reason=e instanceof ReportingError?e.code:"report-unavailable";console.warn("GA4 reporting unavailable:",reason);return {status:"unavailable",reason};}
+}
+export const googleAnalyticsHelp:Record<Failure,string>={"not-production":"Reporting is restricted to Vercel production.","missing-oidc":"Vercel did not supply a runtime OIDC token. Check project OIDC configuration.","identity-mismatch":"The runtime issuer, audience or production subject does not match the configured identity.","token-exchange":"Google rejected the federated token. Check provider ID, issuer, audience, mapping and production condition.","service-account":"Check IAM Service Account Credentials API and the exact Workload Identity User binding on the service account.","report-permission":"Check Analytics Data API is enabled and the service account has Viewer access to property 567671127.","quota":"Google reporting quota reached. Try again later.","report-unavailable":"Google reporting could not be retrieved. Try again or inspect server logs."};
