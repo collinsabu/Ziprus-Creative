@@ -12,9 +12,24 @@ const graph="https://graph.facebook.com/v27.0";
 const digest=(s:string)=>createHash("sha256").update(s).digest("hex");
 const idOK=(s:unknown):s is string=>typeof s==="string"&&/^\d{5,32}$/.test(s);
 const handleOK=(s:unknown):s is string=>typeof s==="string"&&/^[a-z0-9_.]{1,30}$/i.test(s);
+function metaInputs(){
+ return {enabled:process.env.CREATIVE_META_ENABLED?.trim()||"",app:process.env.CREATIVE_META_APP_ID?.trim()||"",secret:process.env.CREATIVE_META_APP_SECRET?.trim()||"",config:process.env.CREATIVE_META_INSTAGRAM_CONFIG_ID?.trim()||"",business:process.env.CREATIVE_META_BUSINESS_ID?.trim()||"",username:(process.env.CREATIVE_META_INSTAGRAM_USERNAME||"").trim().replace(/^@/,"").toLowerCase(),key:process.env.CREATIVE_META_TOKEN_KEY?.trim()||""};
+}
+export function metaConfigIssues(){
+ const {enabled,app,secret,config,business,username,key}=metaInputs();
+ return [
+  ["CREATIVE_META_ENABLED",enabled,enabled==="true","Must be true"],
+  ["CREATIVE_META_APP_ID",app,idOK(app),"Expected numeric app ID"],
+  ["CREATIVE_META_APP_SECRET",secret,!!secret,"Required"],
+  ["CREATIVE_META_INSTAGRAM_CONFIG_ID",config,idOK(config),"Expected numeric configuration ID"],
+  ["CREATIVE_META_BUSINESS_ID",business,idOK(business),"Expected numeric business portfolio ID"],
+  ["CREATIVE_META_INSTAGRAM_USERNAME",username,handleOK(username),"Expected Instagram username, not a URL"],
+  ["CREATIVE_META_TOKEN_KEY",key,/^[a-f0-9]{64}$/i.test(key),"Expected exactly 64 hexadecimal characters"]
+ ].filter(([, ,valid])=>!valid).map(([name,value,,hint])=>({name:String(name),issue:value?String(hint):"Missing or empty"}));
+}
 export function metaConfig(){
- const app=process.env.CREATIVE_META_APP_ID?.trim()||"",secret=process.env.CREATIVE_META_APP_SECRET?.trim()||"",config=process.env.CREATIVE_META_INSTAGRAM_CONFIG_ID?.trim()||"",business=process.env.CREATIVE_META_BUSINESS_ID?.trim()||"",username=(process.env.CREATIVE_META_INSTAGRAM_USERNAME||"").trim().replace(/^@/,"").toLowerCase(),key=process.env.CREATIVE_META_TOKEN_KEY?.trim()||"";
- if(process.env.CREATIVE_META_ENABLED!=="true"||!idOK(app)||!secret||!idOK(config)||!idOK(business)||!handleOK(username)||! /^[a-f0-9]{64}$/i.test(key))return null;
+ const {app,secret,config,business,username,key}=metaInputs();
+ if(metaConfigIssues().length)return null;
  return {app,secret,config,business,username,key:Buffer.from(key,"hex")};
 }
 type State={_id:string;sessionId:string;staffId:string;version:number;expiresAt:Date};
