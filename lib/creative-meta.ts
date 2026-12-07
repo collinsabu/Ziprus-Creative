@@ -55,13 +55,13 @@ export async function finishMeta(state:string,code:string,cookie:string){
  const row=await (await states()).findOneAndDelete({_id:digest(state),expiresAt:{$gt:new Date()}});
  if(!row)throw new Error("expired-oauth");
  const db=await getDatabase();
- const session=await db.collection("staff_sessions").findOne({_id:row.sessionId,userId:row.staffId,version:row.version,expiresAt:{$gt:new Date()}});
+ const session=await db.collection<{_id:string;userId:string;version:number;expiresAt:Date}>("staff_sessions").findOne({_id:row.sessionId,userId:row.staffId,version:row.version,expiresAt:{$gt:new Date()}});
  const owner=await (await staffCollection()).findOne({_id:row.staffId,version:row.version,role:"owner",active:true,mustChange:false});
  if(!session||!owner)throw new Error("invalid-session");
  const result=await graphGet("oauth/access_token",{client_id:cfg.app,client_secret:cfg.secret,redirect_uri:metaCallback,code});
  if(typeof result.access_token!=="string"||!result.access_token)throw new Error("missing-token");
  const asset=await verifyAsset(result.access_token,cfg),now=new Date();
- await (await connections()).replaceOne({_id:"instagram"},{_id:"instagram",businessId:cfg.business,accountId:asset.id,username:asset.username,configId:cfg.config,appId:cfg.app,encryptedToken:seal(result.access_token,cfg.key),connectedAt:now,checkedAt:now,status:"verified"},{upsert:true});
+ await (await connections()).replaceOne({_id:"instagram"},{businessId:cfg.business,accountId:asset.id,username:asset.username,configId:cfg.config,appId:cfg.app,encryptedToken:seal(result.access_token,cfg.key),connectedAt:now,checkedAt:now,status:"verified"},{upsert:true});
 }
 export async function metaStatus(){
  const cfg=metaConfig();if(!cfg)return {ready:false,record:null};
