@@ -3,7 +3,7 @@ import {createCipheriv,createDecipheriv,createHash,randomBytes} from "node:crypt
 import {cookies} from "next/headers";
 import {SESSION_COOKIE,staffCollection} from "@/lib/cms-auth";
 import {getDatabase} from "@/lib/mongodb";
-import {communicationStaff} from "@/lib/creative-communication";
+import {communicationStaff,scheduledCommunicationStaff} from "@/lib/creative-communication";
 import {metaOwner,metaOrigin,metaReturn} from "@/lib/creative-meta";
 export const facebookCallback=metaOrigin+"/api/marketing/meta/facebook/callback";
 export const facebookCookie="zc_facebook_oauth";
@@ -56,8 +56,8 @@ export async function checkFacebook(){const cfg=config();if(!await metaOwner()||
 export async function removeFacebook(){if(!await metaOwner())throw new Error("forbidden");await (await connections()).deleteOne({_id:"facebook"});}
 
 /** Authorised Communication Hub staff only. Never expose the token to a client component. */
-export async function facebookPublishingCredential(){
- const cfg=config();if(!await communicationStaff()||!cfg)throw new Error("not-ready");
+export async function facebookPublishingCredential(scheduledBy?:string){
+ const cfg=config();if(!await (scheduledBy?scheduledCommunicationStaff(scheduledBy):communicationStaff())||!cfg)throw new Error("not-ready");
  const r=await (await connections()).findOne({_id:"facebook"});
  if(!r||!matches(r,cfg)||r.status!=="verified")throw new Error("not-connected");
  const token=unseal(r.encryptedToken,cfg.key);

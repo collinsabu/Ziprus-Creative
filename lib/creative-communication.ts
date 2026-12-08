@@ -1,7 +1,7 @@
 import "server-only";
 import {cloudName} from "@/lib/brand-media";
 import {getDatabase} from "@/lib/mongodb";
-import {currentStaff,type Staff} from "@/lib/cms-auth";
+import {currentStaff,staffCollection,type Staff} from "@/lib/cms-auth";
 export const channels=[
  {id:"instagram",name:"Instagram",priority:"Launch",purpose:"Visual product and design portfolio",url:"https://www.instagram.com/",method:"Meta publishing API after account authorisation"},
  {id:"facebook",name:"Facebook",priority:"Launch",purpose:"Local and consumer marketing",url:"https://business.facebook.com/",method:"Meta Pages API after account authorisation"},
@@ -12,9 +12,12 @@ export const channels=[
  {id:"google-business",name:"Google Business Profile",priority:"Eligibility required",purpose:"Local discovery and reviews",url:"https://www.google.com/business/",method:"Only if eligible for in-person customer contact; API access separate"}
 ] as const;
 export type Channel=typeof channels[number]["id"];
-export type ContentDraft={_id:string;channel:Channel;title:string;caption:string;plannedDate:string;status:"draft"|"planned"|"published-manually"|"publishing"|"published-api"|"publication-uncertain";providerPostId?:string;publicationStartedAt?:Date;publicationAttemptId?:string;publicationIssue?:string;groupId?:string;artworkUrl?:string;artworkAlt?:string;plannedTime?:string;publishedUrl?:string;publishedAt?:Date;createdAt:Date;updatedAt:Date;updatedBy:string;revision:number};
+export type ContentDraft={_id:string;channel:Channel;title:string;caption:string;plannedDate:string;status:"draft"|"planned"|"published-manually"|"publishing"|"published-api"|"publication-uncertain"|"scheduled";schedule?:{at:Date;expiresAt:Date;by:string;createdAt:Date};providerPostId?:string;publicationStartedAt?:Date;publicationAttemptId?:string;publicationIssue?:string;groupId?:string;artworkUrl?:string;artworkAlt?:string;plannedTime?:string;publishedUrl?:string;publishedAt?:Date;createdAt:Date;updatedAt:Date;updatedBy:string;revision:number};
 export function canManageCommunication(s:Staff|null){return !!s&&s.active&&!s.mustChange&&["owner","manager"].includes(s.role);}
 export async function communicationStaff(){const s=await currentStaff();return canManageCommunication(s)?s:null;}
 export async function contentDrafts(){return (await getDatabase()).collection<ContentDraft>("creative_content_drafts");}
 
 export function safeSocialArtwork(value:string){if(!value)return true;if(value.length>1000||!cloudName())return false;try{const u=new URL(value);return u.origin==="https://res.cloudinary.com"&&!u.username&&!u.password&&!u.port&&u.pathname.startsWith("/"+cloudName()+"/image/upload/")&&u.pathname.includes("/ziprus-creative/")&&!u.search&&!u.hash;}catch{return false;}}
+
+/** Scheduler may act only for a currently authorised staff member who scheduled a saved draft. */
+export async function scheduledCommunicationStaff(id:string){const s=await (await staffCollection()).findOne({_id:id,active:true,mustChange:false});return canManageCommunication(s)?s:null;}

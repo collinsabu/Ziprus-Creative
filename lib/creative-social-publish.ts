@@ -24,13 +24,13 @@ async function containerReady(id:string,token:string){
  const r=await fetch(url,{headers:{Authorization:"Bearer "+token},cache:"no-store",redirect:"error",signal:AbortSignal.timeout(8000)});
  const data=await r.json();if(!r.ok||data.error||data.status_code!=="FINISHED")throw Error("container-not-ready");
 }
-export async function prepareSocialPublication(d:ContentDraft){
+export async function prepareSocialPublication(d:ContentDraft,scheduledBy?:string){
  if(!socialPublishEnabled()||socialPublishIssue(d))throw Error("not-ready");
  if(d.channel==="facebook"){
-  const c=await facebookPublishingCredential();
+  const c=await facebookPublishingCredential(scheduledBy);
   return async()=>{const r=d.artworkUrl?await graphPost(c.id+"/photos",c.token,{url:d.artworkUrl,caption:d.caption,published:"true",...(d.artworkAlt?{alt_text_custom:d.artworkAlt}:{})}):await graphPost(c.id+"/feed",c.token,{message:d.caption,published:"true"});return validId(r.post_id)?r.post_id:r.id;};
  }
- const c=await instagramPublishingCredential();
+ const c=await instagramPublishingCredential(scheduledBy);
  // Cloudinary delivers JPEG without changing the stored original.
  const url=d.artworkUrl!.replace("/image/upload/","/image/upload/f_jpg/");
  // Creation is non-public. Only media_publish makes a public post.
