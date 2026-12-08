@@ -1,5 +1,6 @@
 "use server";
 import {createHash,randomUUID} from "node:crypto";
+import type {UpdateFilter} from "mongodb";
 import {redirect} from "next/navigation";
 import {revalidatePath} from "next/cache";
 import {channels,communicationStaff,contentDrafts,safeSocialArtwork,type Channel,type ContentDraft} from "@/lib/creative-communication";
@@ -43,7 +44,7 @@ export async function saveContentDraft(f:FormData){
  if(await checkIntent([row],intent,now,staff._id)){
   const { _id,createdAt,revision:initialRevision,schedule,...data}=row;
   if(!id&&revision===0){resultId=_id;await col.insertOne(row);ok=true;if(intent==="publish")immediate=[{id:_id,revision:initialRevision}];}
-  else if(validProjectId(id)&&revision>0){const changes=schedule?{$set:{...data,schedule},$unset:{publicationIssue:"" as const},$inc:{revision:1}}:{$set:data,$unset:{schedule:"" as const,publicationIssue:"" as const},$inc:{revision:1}};const r=await col.updateOne({_id:id,revision,status:{$in:["draft","planned","scheduled"]},$or:[{groupId:{$exists:false}},{channel}]},changes);ok=r.modifiedCount===1;if(ok&&intent==="publish")immediate=[{id,revision:revision+1}];}
+  else if(validProjectId(id)&&revision>0){const changes:UpdateFilter<ContentDraft>=schedule?{$set:{...data,schedule},$unset:{publicationIssue:""},$inc:{revision:1}}:{$set:data,$unset:{schedule:"",publicationIssue:""},$inc:{revision:1}};const r=await col.updateOne({_id:id,revision,status:{$in:["draft","planned","scheduled"]},$or:[{groupId:{$exists:false}},{channel}]},changes);ok=r.modifiedCount===1;if(ok&&intent==="publish")immediate=[{id,revision:revision+1}];}
   if(ok&&intent==="schedule")code="social-scheduled";
  }else if(intent!=="draft"){code="social-compose-invalid";}
  }else if(mode==="record-manual"&&validProjectId(id)&&revision>0&&f.get("confirmed")==="on"){
