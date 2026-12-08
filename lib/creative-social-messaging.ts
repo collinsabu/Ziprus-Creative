@@ -11,11 +11,11 @@ const clean=(v:unknown,max=4000)=>typeof v==="string"?v.slice(0,max):"";
 const graph="https://graph.facebook.com/v27.0";
 type Credential={pageId:string;accountId:string;token:string};
 type Person={id:string;name:string};
-type Thread={id:string;updated:string;customer:Person|null};
-type Message={id:string;text:string;time:string;direction:"in"|"out"|"unknown";attachment:boolean};
+export type Thread={id:string;updated:string;customer:Person|null;snippet:string};
+export type Message={id:string;text:string;time:string;direction:"in"|"out"|"unknown";attachment:boolean};
 async function get(path:string,token:string,params:Record<string,string>){
  const u=new URL(graph+"/"+path);for(const [k,v] of Object.entries(params))u.searchParams.set(k,v);
- const r=await fetch(u,{headers:{Authorization:"Bearer "+token},cache:"no-store",redirect:"error",signal:AbortSignal.timeout(10000)});if(!r.ok)throw Error("meta-unavailable");const d=await r.json();if(!d||d.error)throw Error("meta-unavailable");return d;
+ const r=await fetch(u,{headers:{Authorization:"Bearer "+token},cache:"no-store",redirect:"error",signal:AbortSignal.timeout(10000)});const d=await r.json().catch(()=>null);if(!r.ok||!d||d.error){console.warn("Meta inbox read failed",{operation:path.endsWith("/conversations")?"conversations":path.endsWith("/messages")?"messages":"account-link",httpStatus:r.status,code:typeof d?.error?.code==="number"?d.error.code:undefined,subcode:typeof d?.error?.error_subcode==="number"?d.error.error_subcode:undefined});throw Error("meta-unavailable");}return d;
 }
 function people(data:unknown):Person[]{if(!Array.isArray(data))return [];return data.filter(p=>p&&personId(p.id)).map(p=>({id:p.id,name:clean(p.name||p.username,150)||"Customer"}));}
 async function credentials(platform:MessagingPlatform):Promise<Credential>{
@@ -28,7 +28,7 @@ async function credentials(platform:MessagingPlatform):Promise<Credential>{
 async function threads(platform:MessagingPlatform,c:Credential){
  const r=await get(c.pageId+"/conversations",c.token,{platform:platform==="instagram"?"instagram":"messenger",fields:"id,updated_time,participants",limit:"20"});
  if(!Array.isArray(r.data))throw Error("conversations-unavailable");
- const rows:Thread[]=r.data.filter((v:any)=>v&&conversationId(v.id)).slice(0,20).map((v:any)=>{const participants=people(v.participants?.data),own=participants.filter(p=>p.id===c.accountId||p.id===c.pageId),others=participants.filter(p=>p.id!==c.accountId&&p.id!==c.pageId);return {id:v.id,updated:clean(v.updated_time,80),customer:own.length===1&&others.length===1&&participants.length===2?others[0]:null};});
+ const rows:Thread[]=r.data.filter((v:any)=>v&&conversationId(v.id)).slice(0,20).map((v:any)=>{const participants=people(v.participants?.data),own=participants.filter(p=>p.id===c.accountId||p.id===c.pageId),others=participants.filter(p=>p.id!==c.accountId&&p.id!==c.pageId);return {id:v.id,updated:clean(v.updated_time,80),snippet:"",customer:own.length===1&&others.length===1&&participants.length===2?others[0]:null};});
  return {rows,more:!!r.paging?.next};
 }
 async function messages(c:Credential,t:Thread){
@@ -63,3 +63,5 @@ export async function sendMetaReply(platform:MessagingPlatform,id:string,text:st
   const u=await col.updateOne({_id:requestId,state:"sending"},{$set:{state:"confirmed",providerId:clean(d.message_id,512)}});return u.modifiedCount===1?"confirmed":"uncertain";
  }catch{try{await col.updateOne({_id:requestId,state:"sending"},{$set:{state:"uncertain"}});}catch{}return "uncertain";}
 }
+
+export type MetaInboxData=Awaited<ReturnType<typeof loadMetaInbox>>;
