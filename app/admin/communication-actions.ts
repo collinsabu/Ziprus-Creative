@@ -5,11 +5,29 @@ import {revalidatePath} from "next/cache";
 import {channels,communicationStaff,contentDrafts,safeSocialArtwork,type Channel,type ContentDraft} from "@/lib/creative-communication";
 import {validDueDate} from "@/lib/creative-jobs";
 import {validProjectId} from "@/lib/customer-projects";
+import {socialPublishEnabled,socialPublishIssue} from "@/lib/creative-social-publish";
+import {socialScheduleEnabled,ukScheduleTime} from "@/lib/creative-social-scheduler";
+import {facebookStatus} from "@/lib/creative-facebook";
+import {metaStatus} from "@/lib/creative-meta";
+import {publishSavedSocialDraft,type SocialResult} from "@/lib/creative-social-manual";
 const val=(f:FormData,k:string)=>String(f.get(k)||"").trim();
-function back(ok:boolean,id=""){revalidatePath("/admin");redirect("/admin?section=communication&view=social"+(validProjectId(id)?"&item="+encodeURIComponent(id):"")+"&"+(ok?"notice=communication-saved":"error=communication"));}
+function back(ok:boolean,id="",code=""){revalidatePath("/admin");redirect("/admin?section=communication&view=social"+(validProjectId(id)?"&item="+encodeURIComponent(id):"")+"&"+(ok?"notice="+(code||"communication-saved"):"error="+(code||"communication"))+"&notification="+randomUUID()+(validProjectId(id)?"#sales-detail":""));}
+async function checkIntent(rows:ContentDraft[],intent:string,now:Date,staffId:string){
+ if(intent==="draft")return true;
+ if(intent!=="publish"&&intent!=="schedule"||!socialPublishEnabled()||rows.some(r=>socialPublishIssue(r)))return false;
+ const [fb,ig]=await Promise.all([facebookStatus(),metaStatus()]);
+ if(rows.some(r=>(r.channel==="facebook"?fb:ig).record?.status!=="verified"))return false;
+ if(intent==="schedule"){
+  if(!socialScheduleEnabled())return false;
+  const at=ukScheduleTime(rows[0].plannedDate,rows[0].plannedTime||"");
+  if(!at||at.getTime()<=now.getTime()+60000||at.getTime()>now.getTime()+90*86400000)return false;
+  for(const r of rows){r.status="scheduled";r.schedule={at,expiresAt:new Date(at.getTime()+2*3600000),by:staffId,createdAt:now};}
+ }
+ return true;
+}
 export async function saveContentDraft(f:FormData){
  const staff=await communicationStaff();if(!staff)redirect("/admin?error=forbidden");
- const id=val(f,"id"),revision=Number(val(f,"revision")),mode=val(f,"mode"),channel=val(f,"channel") as Channel,title=val(f,"title"),caption=val(f,"caption"),plannedDate=val(f,"plannedDate");let resultId=id,ok=false;
+ const id=val(f,"id"),revision=Number(val(f,"revision")),mode=val(f,"mode"),channel=val(f,"channel") as Channel,title=val(f,"title"),caption=val(f,"caption"),plannedDate=val(f,"plannedDate");let resultId=id,ok=false,code="";const intent=val(f,"intent")||"draft";let immediate:{id:string;revision:number}[]=[];
  try{
  const col=await contentDrafts(),now=new Date();
  const artworkUrl=val(f,"artworkUrl"),artworkAlt=val(f,"artworkAlt"),plannedTime=val(f,"plannedTime");const validArtwork=safeSocialArtwork(artworkUrl)&&artworkAlt.length<=180&&(!artworkUrl||!!artworkAlt);const validDate=validDueDate(plannedDate)&&(!plannedDate||plannedDate>="2000-01-01"&&plannedDate<="2099-12-31");const validTime=!plannedTime||!!plannedDate&&/^([01][0-9]|2[0-3]):[0-5][0-9]$/.test(plannedTime);
@@ -17,13 +35,17 @@ export async function saveContentDraft(f:FormData){
  const groupId=val(f,"groupId"),chosen=[...new Set(f.getAll("channels").map(String))];
  if(!id&&revision===0&&validProjectId(groupId)&&chosen.length>0&&chosen.length<=channels.length&&chosen.every(v=>channels.some(c=>c.id===v))&&title.length>0&&title.length<=120&&caption.length>0&&caption.length<=5000&&validDate&&validArtwork&&validTime){
  const records=chosen.map(v=>{const override=val(f,"caption-"+v);const hash=createHash("sha256").update(groupId+":"+v).digest("hex").slice(0,32),uid=hash.slice(0,8)+"-"+hash.slice(8,12)+"-"+hash.slice(12,16)+"-"+hash.slice(16,20)+"-"+hash.slice(20);const row:ContentDraft={_id:uid,groupId,channel:v as Channel,title,caption:override||caption,plannedDate,plannedTime,artworkUrl,artworkAlt,status:plannedDate?"planned":"draft",createdAt:now,updatedAt:now,updatedBy:staff._id,revision:1};return row;});
- if(records.every(r=>r.caption.length<=5000)){await col.bulkWrite(records.map(row=>({updateOne:{filter:{_id:row._id},update:{$setOnInsert:row},upsert:true}})));resultId=records[0]._id;ok=true;}
+ if(records.every(r=>r.caption.length<=5000)&&await checkIntent(records,intent,now,staff._id)){const saved=await col.bulkWrite(records.map(row=>({updateOne:{filter:{_id:row._id},update:{$setOnInsert:row},upsert:true}})));resultId=records[0]._id;ok=saved.upsertedCount===records.length;if(intent==="publish")immediate=records.filter((_,i)=>Object.prototype.hasOwnProperty.call(saved.upsertedIds,i)).map(r=>({id:r._id,revision:r.revision}));if(intent==="schedule"&&ok)code="social-scheduled";}else if(intent!=="draft"){code="social-compose-invalid";}
  }
  }else
  if(mode==="save"&&validArtwork&&validTime&&channels.some(c=>c.id===channel)&&title.length>0&&title.length<=120&&caption.length>0&&caption.length<=5000&&validDate&&Number.isInteger(revision)){
- const data={channel,title,caption,plannedDate,plannedTime,artworkUrl,artworkAlt,status:plannedDate?"planned" as const:"draft" as const,updatedAt:now,updatedBy:staff._id};
- if(!id&&revision===0){resultId=randomUUID();await col.insertOne({_id:resultId,...data,createdAt:now,revision:1});ok=true;}
- else if(validProjectId(id)&&revision>0){const r=await col.updateOne({_id:id,revision,status:{$in:["draft","planned"]},$or:[{groupId:{$exists:false}},{channel}]},{$set:data,$inc:{revision:1}});ok=r.modifiedCount===1;}
+ const row:ContentDraft={_id:id||randomUUID(),channel,title,caption,plannedDate,plannedTime,artworkUrl,artworkAlt,status:plannedDate?"planned":"draft",updatedAt:now,updatedBy:staff._id,createdAt:now,revision:1};
+ if(await checkIntent([row],intent,now,staff._id)){
+  const { _id,createdAt,revision:initialRevision,schedule,...data}=row;
+  if(!id&&revision===0){resultId=_id;await col.insertOne(row);ok=true;if(intent==="publish")immediate=[{id:_id,revision:initialRevision}];}
+  else if(validProjectId(id)&&revision>0){const changes=schedule?{$set:{...data,schedule},$unset:{publicationIssue:"" as const},$inc:{revision:1}}:{$set:data,$unset:{schedule:"" as const,publicationIssue:"" as const},$inc:{revision:1}};const r=await col.updateOne({_id:id,revision,status:{$in:["draft","planned","scheduled"]},$or:[{groupId:{$exists:false}},{channel}]},changes);ok=r.modifiedCount===1;if(ok&&intent==="publish")immediate=[{id,revision:revision+1}];}
+  if(ok&&intent==="schedule")code="social-scheduled";
+ }else if(intent!=="draft"){code="social-compose-invalid";}
  }else if(mode==="record-manual"&&validProjectId(id)&&revision>0&&f.get("confirmed")==="on"){
  const old=await col.findOne({_id:id,revision,status:{$in:["draft","planned"]}});
  const url=val(f,"publishedUrl");let safe=false;
@@ -31,5 +53,13 @@ export async function saveContentDraft(f:FormData){
  if(old&&safe){const data:Partial<ContentDraft>={status:"published-manually",publishedUrl:url,publishedAt:now,updatedAt:now,updatedBy:staff._id};const r=await col.updateOne({_id:id,revision,status:{$in:["draft","planned"]}},{$set:data,$inc:{revision:1}});ok=r.modifiedCount===1;}
  }
  }catch{console.error("Communication draft save failed");}
- back(ok,resultId);
+ if(immediate.length){
+  const results=await Promise.all(immediate.map(async row=>{try{return await publishSavedSocialDraft(row.id,row.revision);}catch{return "social-publish-uncertain" as SocialResult;}}));
+  const successes=results.filter(x=>x==="facebook-published"||x==="instagram-published").length;
+  if(!ok||successes>0&&successes!==results.length)back(true,resultId,"social-publish-mixed");
+  if(successes===results.length)back(true,resultId,results.length>1?"social-posts-published":results[0]);
+  if(results.includes("social-publish-uncertain"))back(true,resultId,"social-publish-uncertain");
+  back(false,resultId,results.includes("social-publish-preparation")?"social-publish-preparation":"social-publish-blocked");
+ }
+ back(ok,resultId,code);
 }
