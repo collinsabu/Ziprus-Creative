@@ -12,7 +12,7 @@ export const channels=[
  {id:"google-business",name:"Google Business Profile",priority:"Eligibility required",purpose:"Local discovery and reviews",url:"https://www.google.com/business/",method:"Only if eligible for in-person customer contact; API access separate"}
 ] as const;
 export type Channel=typeof channels[number]["id"];
-export type ContentDraft={_id:string;channel:Channel;title:string;caption:string;plannedDate:string;status:"draft"|"planned"|"published-manually";groupId?:string;artworkUrl?:string;artworkAlt?:string;plannedTime?:string;publishedUrl?:string;publishedAt?:Date;createdAt:Date;updatedAt:Date;updatedBy:string;revision:number};
+export type ContentDraft={_id:string;channel:Channel;title:string;caption:string;plannedDate:string;status:"draft"|"planned"|"published-manually"|"publishing"|"published-api"|"publication-uncertain";providerPostId?:string;publicationStartedAt?:Date;publicationAttemptId?:string;publicationIssue?:string;groupId?:string;artworkUrl?:string;artworkAlt?:string;plannedTime?:string;publishedUrl?:string;publishedAt?:Date;createdAt:Date;updatedAt:Date;updatedBy:string;revision:number};
 export function canManageCommunication(s:Staff|null){return !!s&&s.active&&!s.mustChange&&["owner","manager"].includes(s.role);}
 export async function communicationStaff(){const s=await currentStaff();return canManageCommunication(s)?s:null;}
 export async function contentDrafts(){return (await getDatabase()).collection<ContentDraft>("creative_content_drafts");}
