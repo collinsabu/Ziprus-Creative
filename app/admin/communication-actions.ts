@@ -4,6 +4,7 @@ import type {UpdateFilter} from "mongodb";
 import {redirect} from "next/navigation";
 import {revalidatePath} from "next/cache";
 import {channels,communicationStaff,contentDrafts,safeSocialArtwork,type Channel,type ContentDraft} from "@/lib/creative-communication";
+import {verifySocialVideo} from "@/lib/creative-social-video";
 import {validDueDate} from "@/lib/creative-jobs";
 import {validProjectId} from "@/lib/customer-projects";
 import {socialPublishEnabled,socialPublishIssue} from "@/lib/creative-social-publish";
@@ -31,16 +32,16 @@ export async function saveContentDraft(f:FormData){
  const id=val(f,"id"),revision=Number(val(f,"revision")),mode=val(f,"mode"),channel=val(f,"channel") as Channel,title=val(f,"title"),caption=val(f,"caption"),plannedDate=val(f,"plannedDate");let resultId=id,ok=false,code="";const intent=val(f,"intent")||"draft";let immediate:{id:string;revision:number}[]=[];
  try{
  const col=await contentDrafts(),now=new Date();
- const artworkUrl=val(f,"artworkUrl"),artworkAlt=val(f,"artworkAlt"),plannedTime=val(f,"plannedTime");const validArtwork=safeSocialArtwork(artworkUrl)&&artworkAlt.length<=180&&(!artworkUrl||!!artworkAlt);const validDate=validDueDate(plannedDate)&&(!plannedDate||plannedDate>="2000-01-01"&&plannedDate<="2099-12-31");const validTime=!plannedTime||!!plannedDate&&/^([01][0-9]|2[0-3]):[0-5][0-9]$/.test(plannedTime);
+ const videoUrl=val(f,"videoUrl"),artworkUrl=val(f,"artworkUrl"),artworkAlt=val(f,"artworkAlt"),plannedTime=val(f,"plannedTime");const validArtwork=(!videoUrl||!artworkUrl&&await verifySocialVideo(videoUrl))&&safeSocialArtwork(artworkUrl)&&artworkAlt.length<=180&&(!artworkUrl||!!artworkAlt);const validDate=validDueDate(plannedDate)&&(!plannedDate||plannedDate>="2000-01-01"&&plannedDate<="2099-12-31");const validTime=!plannedTime||!!plannedDate&&/^([01][0-9]|2[0-3]):[0-5][0-9]$/.test(plannedTime);
  if(mode==="batch"){
  const groupId=val(f,"groupId"),chosen=[...new Set(f.getAll("channels").map(String))];
  if(!id&&revision===0&&validProjectId(groupId)&&chosen.length>0&&chosen.length<=channels.length&&chosen.every(v=>channels.some(c=>c.id===v))&&title.length>0&&title.length<=120&&caption.length>0&&caption.length<=5000&&validDate&&validArtwork&&validTime){
- const records=chosen.map(v=>{const override=val(f,"caption-"+v);const hash=createHash("sha256").update(groupId+":"+v).digest("hex").slice(0,32),uid=hash.slice(0,8)+"-"+hash.slice(8,12)+"-"+hash.slice(12,16)+"-"+hash.slice(16,20)+"-"+hash.slice(20);const row:ContentDraft={_id:uid,groupId,channel:v as Channel,title,caption:override||caption,plannedDate,plannedTime,artworkUrl,artworkAlt,status:plannedDate?"planned":"draft",createdAt:now,updatedAt:now,updatedBy:staff._id,revision:1};return row;});
+ const records=chosen.map(v=>{const override=val(f,"caption-"+v);const hash=createHash("sha256").update(groupId+":"+v).digest("hex").slice(0,32),uid=hash.slice(0,8)+"-"+hash.slice(8,12)+"-"+hash.slice(12,16)+"-"+hash.slice(16,20)+"-"+hash.slice(20);const row:ContentDraft={_id:uid,groupId,channel:v as Channel,title,caption:override||caption,plannedDate,plannedTime,artworkUrl,artworkAlt,videoUrl,status:plannedDate?"planned":"draft",createdAt:now,updatedAt:now,updatedBy:staff._id,revision:1};return row;});
  if(records.every(r=>r.caption.length<=5000)&&await checkIntent(records,intent,now,staff._id)){const saved=await col.bulkWrite(records.map(row=>({updateOne:{filter:{_id:row._id},update:{$setOnInsert:row},upsert:true}})));resultId=records[0]._id;ok=saved.upsertedCount===records.length;if(intent==="publish")immediate=records.filter((_,i)=>Object.prototype.hasOwnProperty.call(saved.upsertedIds,i)).map(r=>({id:r._id,revision:r.revision}));if(intent==="schedule"&&ok)code="social-scheduled";}else if(intent!=="draft"){code="social-compose-invalid";}
  }
  }else
  if(mode==="save"&&validArtwork&&validTime&&channels.some(c=>c.id===channel)&&title.length>0&&title.length<=120&&caption.length>0&&caption.length<=5000&&validDate&&Number.isInteger(revision)){
- const row:ContentDraft={_id:id||randomUUID(),channel,title,caption,plannedDate,plannedTime,artworkUrl,artworkAlt,status:plannedDate?"planned":"draft",updatedAt:now,updatedBy:staff._id,createdAt:now,revision:1};
+ const row:ContentDraft={_id:id||randomUUID(),channel,title,caption,plannedDate,plannedTime,artworkUrl,artworkAlt,videoUrl,status:plannedDate?"planned":"draft",updatedAt:now,updatedBy:staff._id,createdAt:now,revision:1};
  if(await checkIntent([row],intent,now,staff._id)){
   const { _id,createdAt,revision:initialRevision,schedule,...data}=row;
   if(!id&&revision===0){resultId=_id;await col.insertOne(row);ok=true;if(intent==="publish")immediate=[{id:_id,revision:initialRevision}];}

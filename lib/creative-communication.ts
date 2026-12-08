@@ -12,7 +12,7 @@ export const channels=[
  {id:"google-business",name:"Google Business Profile",priority:"Eligibility required",purpose:"Local discovery and reviews",url:"https://www.google.com/business/",method:"Only if eligible for in-person customer contact; API access separate"}
 ] as const;
 export type Channel=typeof channels[number]["id"];
-export type ContentDraft={_id:string;channel:Channel;title:string;caption:string;plannedDate:string;status:"draft"|"planned"|"published-manually"|"publishing"|"published-api"|"publication-uncertain"|"scheduled";schedule?:{at:Date;expiresAt:Date;by:string;createdAt:Date};providerPostId?:string;publicationStartedAt?:Date;publicationAttemptId?:string;publicationIssue?:string;groupId?:string;artworkUrl?:string;artworkAlt?:string;plannedTime?:string;publishedUrl?:string;publishedAt?:Date;createdAt:Date;updatedAt:Date;updatedBy:string;revision:number};
+export type ContentDraft={_id:string;channel:Channel;title:string;caption:string;plannedDate:string;status:"draft"|"planned"|"published-manually"|"publishing"|"published-api"|"publication-uncertain"|"scheduled";schedule?:{at:Date;expiresAt:Date;by:string;createdAt:Date};providerPostId?:string;publicationStartedAt?:Date;publicationAttemptId?:string;publicationIssue?:string;groupId?:string;artworkUrl?:string;artworkAlt?:string;videoUrl?:string;plannedTime?:string;publishedUrl?:string;publishedAt?:Date;createdAt:Date;updatedAt:Date;updatedBy:string;revision:number};
 export function canManageCommunication(s:Staff|null){return !!s&&s.active&&!s.mustChange&&["owner","manager"].includes(s.role);}
 export async function communicationStaff(){const s=await currentStaff();return canManageCommunication(s)?s:null;}
 export async function contentDrafts(){return (await getDatabase()).collection<ContentDraft>("creative_content_drafts");}
@@ -21,3 +21,6 @@ export function safeSocialArtwork(value:string){if(!value)return true;if(value.l
 
 /** Scheduler may act only for a currently authorised staff member who scheduled a saved draft. */
 export async function scheduledCommunicationStaff(id:string){const s=await (await staffCollection()).findOne({_id:id,active:true,mustChange:false});return canManageCommunication(s)?s:null;}
+
+/** Only immutable MP4 delivery URLs from the dedicated company social-video folder. */
+export function socialVideoId(value:string){if(!value||value.length>500||!cloudName())return null;try{const u=new URL(value),prefix="/"+cloudName()+"/video/upload/";if(u.origin!=="https://res.cloudinary.com"||u.username||u.password||u.search||u.hash||!u.pathname.startsWith(prefix))return null;const path=u.pathname.slice(prefix.length),m=/^v\d+\/(ziprus-creative\/social-video\/[0-9a-f-]{36})\.mp4$/.exec(path);return m?m[1]:null;}catch{return null;}}

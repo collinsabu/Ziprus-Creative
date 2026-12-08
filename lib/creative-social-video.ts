@@ -1,0 +1,8 @@
+import "server-only";
+import {v2 as cloudinary} from "cloudinary";
+import {cloudName,mediaConfigured} from "@/lib/brand-media";
+import {socialVideoId} from "@/lib/creative-communication";
+import {getDatabase} from "@/lib/mongodb";
+export function socialVideoCloud(){if(!mediaConfigured())throw Error("Cloudinary unavailable");cloudinary.config({cloud_name:cloudName()!,api_key:process.env.CLOUDINARY_API_KEY?.trim(),api_secret:process.env.CLOUDINARY_API_SECRET?.trim(),secure:true});return cloudinary;}
+export async function verifySocialVideo(url:string){const id=socialVideoId(url);if(!id)return false;try{const d=await socialVideoCloud().api.resource(id,{resource_type:"video",type:"upload",timeout:8000});return d.secure_url===url&&d.resource_type==="video"&&d.format==="mp4"&&d.bytes>0&&d.bytes<=50*1024*1024&&d.duration>=4&&d.duration<=60&&d.width>=540&&d.height>=960&&Math.abs(d.width/d.height-9/16)<0.01&&Number(d.frame_rate??d.video?.frame_rate??0)>=23;}catch{return false;}}
+export async function reserveVideoUpload(staffId:string){const now=new Date(),day=now.toISOString().slice(0,10),expiresAt=new Date(now.getTime()+3*86400000),col=(await getDatabase()).collection<{_id:string;count:number;expiresAt:Date}>("creative_social_video_limits");await col.createIndex({expiresAt:1},{expireAfterSeconds:0});const personal=await col.findOneAndUpdate({_id:"staff:"+staffId+":"+day},{$inc:{count:1},$setOnInsert:{expiresAt}},{upsert:true,returnDocument:"after"});if(!personal||personal.count>10)return false;const global=await col.findOneAndUpdate({_id:"global:"+day},{$inc:{count:1},$setOnInsert:{expiresAt}},{upsert:true,returnDocument:"after"});return !!global&&global.count<=30;}
