@@ -53,3 +53,13 @@ function matches(row:Connection,cfg:Cfg){return row.businessId===cfg.business&&r
 export async function facebookStatus(){const cfg=config();if(!cfg)return {ready:false,record:null};try{const r=await (await connections()).findOne({_id:"facebook"},{projection:{encryptedToken:0}});return {ready:true,record:r&&matches(r,cfg)?{name:r.name,status:r.status,checkedAt:r.checkedAt}:null};}catch{return {ready:true,record:null,unavailable:true};}}
 export async function checkFacebook(){const cfg=config();if(!await metaOwner()||!cfg)throw new Error("not-ready");const col=await connections(),r=await col.findOne({_id:"facebook"});if(!r||!matches(r,cfg))throw new Error("no-connection");const f={_id:r._id,encryptedToken:r.encryptedToken};try{const name=await verifyPage(unseal(r.encryptedToken,cfg.key),cfg);const u=await col.updateOne(f,{$set:{name,checkedAt:new Date(),status:"verified"}});if(!u.matchedCount)throw new Error("connection-changed");}catch{await col.updateOne(f,{$set:{checkedAt:new Date(),status:"unavailable"}});throw new Error("verification-failed");}}
 export async function removeFacebook(){if(!await metaOwner())throw new Error("forbidden");await (await connections()).deleteOne({_id:"facebook"});}
+
+/** Owner-only publishing credential. Never expose the token to a client component. */
+export async function facebookPublishingCredential(){
+ const cfg=config();if(!await metaOwner()||!cfg)throw new Error("not-ready");
+ const r=await (await connections()).findOne({_id:"facebook"});
+ if(!r||!matches(r,cfg)||r.status!=="verified")throw new Error("not-connected");
+ const token=unseal(r.encryptedToken,cfg.key);
+ await verifyPage(token,cfg);
+ return {id:cfg.page,token};
+}
