@@ -3,6 +3,7 @@ import {createCipheriv,createDecipheriv,createHash,randomBytes} from "node:crypt
 import {cookies} from "next/headers";
 import {currentStaff,SESSION_COOKIE,staffCollection} from "@/lib/cms-auth";
 import {getDatabase} from "@/lib/mongodb";
+import {communicationStaff} from "@/lib/creative-communication";
 
 export const metaOrigin="https://zipruscreative.co.uk";
 export const metaCallback=metaOrigin+"/api/marketing/meta/callback";
@@ -94,7 +95,7 @@ export async function removeMeta(){if(!await metaOwner())throw new Error("forbid
 
 /** Unified Login uses a business integration system user token. Server-only. */
 export async function instagramPublishingCredential(){
- const cfg=metaConfig();if(!await metaOwner()||!cfg)throw new Error("not-ready");
+ const cfg=metaConfig();if(!await communicationStaff()||!cfg)throw new Error("not-ready");
  const row=await (await connections()).findOne({_id:"instagram"});
  if(!row||row.status!=="verified"||row.businessId!==cfg.business||row.appId!==cfg.app||row.configId!==cfg.config||row.username.toLowerCase()!==cfg.username)throw new Error("not-connected");
  const token=unseal(row.encryptedToken,cfg.key),asset=await verifyAsset(token,cfg);
