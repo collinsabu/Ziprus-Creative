@@ -91,3 +91,13 @@ export async function checkMeta(){
  try{const asset=await verifyAsset(unseal(row.encryptedToken,cfg.key),cfg);if(asset.id!==row.accountId)throw new Error("asset-changed");await col.updateOne(filter,{$set:{checkedAt:new Date(),status:"verified"}});}catch{await col.updateOne(filter,{$set:{checkedAt:new Date(),status:"unavailable"}});throw new Error("verification-failed");}
 }
 export async function removeMeta(){if(!await metaOwner())throw new Error("forbidden");await (await connections()).deleteOne({_id:"instagram"});}
+
+/** Unified Login uses a business integration system user token. Server-only. */
+export async function instagramPublishingCredential(){
+ const cfg=metaConfig();if(!await metaOwner()||!cfg)throw new Error("not-ready");
+ const row=await (await connections()).findOne({_id:"instagram"});
+ if(!row||row.status!=="verified"||row.businessId!==cfg.business||row.appId!==cfg.app||row.configId!==cfg.config||row.username.toLowerCase()!==cfg.username)throw new Error("not-connected");
+ const token=unseal(row.encryptedToken,cfg.key),asset=await verifyAsset(token,cfg);
+ if(asset.id!==row.accountId)throw new Error("asset-changed");
+ return {id:asset.id,token};
+}
