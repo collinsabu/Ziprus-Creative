@@ -12,6 +12,7 @@ function fail(error:string,status:number,reason:string){
  return Response.json({error},{status,headers});
 }
 export async function POST(request:Request){
+ console.info("Media upload request received");
  const user=await currentStaff();
  if(!canManageMedia(user))return fail("Your staff session may have expired. Sign in again with a media-authorised account.",401,"session");
  const origin=request.headers.get("origin");
@@ -26,9 +27,9 @@ export async function POST(request:Request){
   if((slot==="social"||slot==="footerLogo"||slot==="businessBanner"||(typeof slot==="string"&&(slot.startsWith("service")||slot.startsWith("bundle"))))&&(!user||!["owner","manager"].includes(user.role)))return fail("Only the owner or a manager can change this artwork.",403,"permission");
   let targetOffer:null|{_id:string;name:string;imageAlt:string}=null;
   if(offerId!==null){
-   if(slot!=="catalogue"||typeof offerId!=="string"||offerId.length>80||!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(offerId))return fail("Invalid package reference.",400,"offer");
-   const existing=await (await offersCollection()).findOne({_id:offerId,kind:"package"},{projection:{_id:1,name:1,imageAlt:1}});
-   if(!existing)return fail("Save the package before uploading its image.",404,"offer");
+   if(slot!=="catalogue"||typeof offerId!=="string"||offerId.length>80||!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(offerId))return fail("Invalid catalogue offering reference.",400,"offer");
+   const existing=await (await offersCollection()).findOne({_id:offerId,kind:{$in:["product","package"]}},{projection:{_id:1,name:1,imageAlt:1}});
+   if(!existing)return fail("Save the offering before uploading its image.",404,"offer");
    targetOffer=existing;
   }
   if((slot!=="catalogue"&&slot!=="social"&&!isMediaSlot(slot))||!(file instanceof File)||file.size===0||file.size>3*1024*1024)return fail("Select a JPG, PNG or WebP image up to 3 MB.",400,"file");
@@ -49,12 +50,12 @@ export async function POST(request:Request){
   }
   if(targetOffer){
    stage="database";
-   const result=await (await offersCollection()).updateOne({_id:targetOffer._id,kind:"package"},{$set:{imageUrl:uploaded.secure_url,imageAlt:targetOffer.imageAlt||targetOffer.name+" by Ziprus Creative",updatedAt:new Date()}});
-   if(!result.matchedCount)return fail("Image uploaded, but the package no longer exists.",409,"offer");
-   revalidatePath("/shop");revalidatePath("/shop/packages");revalidatePath("/shop/packages/"+targetOffer._id);revalidatePath("/shop/[slug]","page");revalidatePath("/admin");
+   const result=await (await offersCollection()).updateOne({_id:targetOffer._id,kind:{$in:["product","package"]}},{$set:{imageUrl:uploaded.secure_url,imageAlt:targetOffer.imageAlt||targetOffer.name+" by Ziprus Creative",updatedAt:new Date()}});
+   if(!result.matchedCount)return fail("Image uploaded, but the offering no longer exists.",409,"offer");
+   revalidatePath("/shop");revalidatePath("/shop/packages");revalidatePath("/shop/packages/"+targetOffer._id);revalidatePath("/shop/products/"+targetOffer._id);revalidatePath("/shop/[slug]","page");revalidatePath("/admin");
   }
   if(slot!=="catalogue"&&slot!=="social")revalidatePath("/","layout");
-  console.info("Public marketing media uploaded",{slot,packageImageSaved:!!targetOffer});
+  console.info("Public marketing media uploaded",{slot,offeringImageSaved:!!targetOffer});
   return Response.json({url:uploaded.secure_url,saved:!!targetOffer,width:uploaded.width,height:uploaded.height},{headers});
  }catch(error){
   const e=error as {http_code?:number;error?:{http_code?:number};code?:string};
@@ -63,7 +64,7 @@ export async function POST(request:Request){
   const code=typeof e?.code==="string"&&["ENOTFOUND","ETIMEDOUT","ECONNRESET","ECONNREFUSED","EAI_AGAIN"].includes(e.code)?e.code:undefined;
   console.error("Media upload failed",{stage,providerStatus:status,networkCode:code});
   if(stage==="footer-database")return Response.json({error:"The image reached Cloudinary but the footer setting could not be saved. Please try again."},{status:503,headers});
-  if(stage==="database")return Response.json({error:"The image reached Cloudinary but could not be saved to the package. Try again."},{status:503,headers});
+  if(stage==="database")return Response.json({error:"The image reached Cloudinary but could not be saved to the offering. Try again."},{status:503,headers});
   if(stage==="form")return Response.json({error:"The image request could not be read. Select the file again."},{status:400,headers});
   const message=status===401||status===403?"Cloudinary rejected the credentials or API key permissions. Check the configured API key and secret.":status===400?"Cloudinary rejected the image or upload settings (400).":status===429||status===420?"Cloudinary is limiting requests. Check your usage allowance.":code?"Cloudinary connection failed ("+code+"). Try again.":"Cloudinary upload failed"+(status?" ("+status+")":"")+". The administrator can check the runtime logs.";
   return Response.json({error:message},{status:502,headers});
