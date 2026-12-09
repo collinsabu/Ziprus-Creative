@@ -19,10 +19,15 @@ export async function saveShopSettings(f:FormData){
 }
 export async function saveCategory(f:FormData){
  await authorised();
- const _id=str(f,"slug"),name=str(f,"name"),summary=str(f,"summary"),examples=str(f,"examples").split("\n").map(s=>s.trim()).filter(Boolean),imageUrl=str(f,"imageUrl"),imageAlt=str(f,"imageAlt"),seoTitle=str(f,"seoTitle"),seoDescription=str(f,"seoDescription"),sort=Number(str(f,"sort")),published=str(f,"published")==="on";
+ const _id=str(f,"slug"),name=str(f,"name"),summary=str(f,"summary"),examples=str(f,"examples").split("\n").map(s=>s.trim()).filter(Boolean),imageUrl=str(f,"imageUrl"),imageAlt=str(f,"imageAlt")||name+" by Ziprus Creative",seoTitle=str(f,"seoTitle"),seoDescription=str(f,"seoDescription"),sort=Number(str(f,"sort")),published=str(f,"published")==="on";
  const bannerImage=str(f,"bannerImage"),bannerAlt=str(f,"bannerAlt")||name+" by Ziprus Creative";
- if(!safeMedia(bannerImage)||bannerAlt.length>180||!validSlug(_id)||!validText(name,100)||!validText(summary,300)||examples.length>12||examples.some(s=>s.length>100)||!safeMedia(imageUrl)||(imageUrl&&!validText(imageAlt,180))||!validText(seoTitle,100)||!validText(seoDescription,300)||!Number.isInteger(sort)||sort<0||sort>10000)return back("error=catalogue");
- try{const collection=await categoriesCollection();const existing=await getCategories(true);if(str(f,"mode")==="new"&&existing.some(c=>c._id===_id))return back("error=duplicate");await collection.updateOne({_id},{$set:{name,summary,examples,imageUrl,imageAlt,bannerImage,bannerAlt,seoTitle,seoDescription,sort,published,updatedAt:new Date()}},{upsert:true});}catch(error){if(error&&typeof error==="object"&&"digest" in error)throw error;return back("error=catalogue");}
+ const editMode=str(f,"mode")==="edit";
+ const categoryError=(code:string)=>redirect("/admin?section=catalogue&view=categories&edit="+(editMode?"category&item="+encodeURIComponent(_id):"new-category")+"&error="+code+"#catalogue-editor");
+ if(!validSlug(_id)||!validText(name,100)||!Number.isInteger(sort)||sort<0||sort>10000)return categoryError("category-details");
+ if(!validText(summary,1000)||examples.length>12||examples.some(s=>s.length>100))return categoryError("category-description");
+ if(!safeMedia(imageUrl)||!safeMedia(bannerImage)||!validText(imageAlt,180)||bannerAlt.length>180)return categoryError("category-artwork");
+ if(!validText(seoTitle,100)||!validText(seoDescription,300))return categoryError("category-seo");
+ try{const collection=await categoriesCollection();const existing=await getCategories(true);if(str(f,"mode")==="new"&&existing.some(c=>c._id===_id))return categoryError("category-duplicate");await collection.updateOne({_id},{$set:{name,summary,examples,imageUrl,imageAlt,bannerImage,bannerAlt,seoTitle,seoDescription,sort,published,updatedAt:new Date()}},{upsert:true});}catch(error){if(error&&typeof error==="object"&&"digest" in error)throw error;console.warn("Category save failed",{category:_id});return categoryError("category-save");}
  refresh();redirect("/admin?section=catalogue&view=categories&item="+encodeURIComponent(_id)+"&edit=category&notice=saved");
 }
 export async function saveOffer(f:FormData){

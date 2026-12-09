@@ -12,10 +12,10 @@ function CategoryForm({item}:{item?:Category}){
  <input type="hidden" name="mode" value={item?"edit":"new"}/>
  <label>URL slug<input name="slug" required pattern="[a-z0-9]+(-[a-z0-9]+)*" maxLength={80} defaultValue={item?._id} readOnly={!!item}/></label>
  <label>Category name<input name="name" required maxLength={100} defaultValue={item?.name}/></label>
- <label>Short description<textarea name="summary" required maxLength={300} defaultValue={item?.summary}/></label>
+ <label>Category description (up to 1,000 characters)<textarea name="summary" required maxLength={1000} rows={5} defaultValue={item?.summary}/></label>
  <label>Example products (one per line)<textarea name="examples" rows={4} defaultValue={item?.examples.join("\n")}/></label>
- <CatalogueImageField initial={item?.imageUrl}/>
- <label>Image alt text<input name="imageAlt" maxLength={180} defaultValue={item?.imageAlt}/></label>
+ <CatalogueImageField initial={item?.imageUrl} label="Category thumbnail image URL"/>
+ <label>Image alt text<input name="imageAlt" maxLength={180} defaultValue={item?.imageAlt||item?.name}/></label>
  <CatalogueImageField name="bannerImage" initial={item?.bannerImage} label="Category page banner artwork URL"/>
  <label>Banner image alt text<input name="bannerAlt" maxLength={180} defaultValue={item?.bannerAlt}/></label>
  <label>SEO title<input name="seoTitle" required maxLength={100} defaultValue={item?.seoTitle}/></label>
