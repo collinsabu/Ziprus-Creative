@@ -1,3 +1,4 @@
+import {publicSearchMetadata} from "@/lib/commercial-search-config";
 import {NewsletterSection} from "@/components/newsletter-section";
 import Link from "next/link";
 import type { Metadata } from "next";
@@ -8,7 +9,7 @@ import { getCategories,getPublishedPackages,getShop,defaultShop,printingSlugs,po
 export const dynamic="force-dynamic";
 export async function generateMetadata():Promise<Metadata>{
  const s=await getShop().catch(()=>defaultShop);
- return {title:s.seoTitle,description:s.seoDescription,openGraph:{title:s.seoTitle,description:s.seoDescription,...(s.heroImage?{images:[{url:s.heroImage,alt:s.heroAlt}]}:{})}};
+ return {...publicSearchMetadata("/shop"),title:s.seoTitle,description:s.seoDescription,openGraph:{title:s.seoTitle,description:s.seoDescription,...(s.heroImage?{images:[{url:s.heroImage,alt:s.heroAlt}]}:{})}};
 }
 function Cards({items}:{items:Category[]}){
  return <div className="shop-compact-grid">{items.map(c=><article className="shop-compact-card" key={c._id}><Link href={"/shop/"+c._id} tabIndex={-1} aria-hidden="true"><ShopVisual category={c}/></Link><div><h3><Link href={"/shop/"+c._id}>{c.name}</Link></h3><Link className="shop-pill" href={"/shop/"+c._id}>View Products <span aria-hidden="true">→</span></Link></div></article>)}</div>;

@@ -1,14 +1,13 @@
 import "server-only";
-import {categoriesCollection,getCategories,getOffers} from "@/lib/shop-catalogue";
-import {familyFor} from "@/lib/category-layout";
-import {commercialCategorySlugs,commercialProduction} from "@/lib/commercial-search-config";
-export async function indexableCommercialCategories(){
+import {getCategories,getOffers} from "@/lib/shop-catalogue";
+import {getServices} from "@/lib/business-services";
+import {getOfferings,offeringUrl} from "@/lib/business-offerings";
+import {commercialProduction} from "@/lib/commercial-search-config";
+const slug=(s:string)=>/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(s);
+export async function indexableCommercialCategories(){return commercialProduction()?(await getCategories()).filter(c=>c.published&&slug(c._id)):[];}
+export async function commercialSearchEntries():Promise<{path:string;lastModified?:Date}[]>{
  if(!commercialProduction())return [];
- const [saved,offers,visible]=await Promise.all([ (await categoriesCollection()).find({published:true,_id:{$in:[...commercialCategorySlugs]}}).toArray(),getOffers(),getCategories()]);
- return saved.filter(c=>{
-  if(!c.seoTitle?.trim()||!c.seoDescription?.trim()||!c.summary?.trim()||!c.imageUrl?.trim())return false;
-  const family=familyFor(c._id);
-  const ids=new Set([c._id,...(family?.id===c._id?family.children:[])]);
-  return offers.some(o=>ids.has(o.category)&&visible.some(v=>v._id===o.category));
- });
+ const [categories,offers,services,businessOffers]=await Promise.all([indexableCommercialCategories(),getOffers(),getServices(),getOfferings()]);
+ const ids=new Set(categories.map(c=>c._id));
+ return [...categories.map(c=>({path:"/shop/"+c._id,lastModified:c.updatedAt})),...offers.filter(o=>o.published&&ids.has(o.category)&&slug(o._id)).map(o=>({path:"/shop/"+(o.kind==="package"?"packages":"products")+"/"+o._id,lastModified:o.updatedAt})),...services.filter(s=>s.published&&slug(s.id)).map(s=>({path:"/business-solutions/"+s.id})),...businessOffers.filter(o=>o.published&&slug(o._id)).map(o=>({path:offeringUrl(o)}))];
 }

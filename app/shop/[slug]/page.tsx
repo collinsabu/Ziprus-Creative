@@ -1,6 +1,5 @@
+import {publicSearchMetadata} from "@/lib/commercial-search-config";
 import Link from "next/link";
-import {commercialCategoryAllowed,commercialOrigin} from "@/lib/commercial-search-config";
-import {indexableCommercialCategories} from "@/lib/commercial-search-readiness";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { getCategories,getOffers,formatGBP } from "@/lib/shop-catalogue";
@@ -10,7 +9,7 @@ export const dynamic="force-dynamic";
 type Props={params:Promise<{slug:string}>;searchParams:Promise<Record<string,string|string[]|undefined>>};
 export async function generateMetadata({params}:Props):Promise<Metadata>{
  const {slug}=await params;
- try{const c=(await getCategories()).find(row=>row._id===slug);const index=!!c&&commercialCategoryAllowed(slug)&&(await indexableCommercialCategories()).some(row=>row._id===slug);return c?{title:{absolute:c.seoTitle},description:c.seoDescription,robots:{index,follow:index},alternates:{canonical:commercialOrigin+"/shop/"+slug},openGraph:{title:c.seoTitle,description:c.seoDescription,...(c.bannerImage||c.imageUrl?{images:[{url:c.bannerImage||c.imageUrl,alt:c.bannerAlt||c.imageAlt||c.name}]}:{})}}:{title:"Category not found",robots:{index:false,follow:false}};}catch{return {title:"Shop category",robots:{index:false,follow:false}};}
+ try{const c=(await getCategories()).find(row=>row._id===slug);return c?{title:{absolute:c.seoTitle},description:c.seoDescription,...publicSearchMetadata("/shop/"+slug),openGraph:{title:c.seoTitle,description:c.seoDescription,...(c.bannerImage||c.imageUrl?{images:[{url:c.bannerImage||c.imageUrl,alt:c.bannerAlt||c.imageAlt||c.name}]}:{})}}:{title:"Category not found",robots:{index:false,follow:false}};}catch{return {title:"Shop category",robots:{index:false,follow:false}};}
 }
 export default async function CategoryPage({params,searchParams}:Props){
  const [{slug},query,categories]=await Promise.all([params,searchParams,getCategories()]);
