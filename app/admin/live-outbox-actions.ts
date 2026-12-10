@@ -1,7 +1,7 @@
 "use server";
 import {communicationStaff} from "@/lib/creative-communication";
 import {throttle} from "@/lib/cms-auth";
-import {prepareDraft,sendPreparedDraft,type DraftResult,type SendHistoryResult,readSendHistory,smtpEnabled,type ReplyThread} from "@/lib/creative-outbox";
+import {prepareDraft,sendPreparedDraft,type DraftResult,type SendHistoryResult,readSendHistory,smtpEnabled,type ReplyThread,verifyOutgoingMailbox,type SmtpDiagnosticResult} from "@/lib/creative-outbox";
 import {mailboxFolder,readMailboxMessage} from "@/lib/creative-mailbox";
 import {parseMailboxKey,mailboxAddress,imapConfigured} from "@/lib/creative-mailbox-config";
 export async function prepareLiveEmail(_state:DraftResult,form:FormData):Promise<DraftResult>{
@@ -44,4 +44,10 @@ export async function loadLiveSendHistory(_state:SendHistoryResult,form:FormData
  if(!await throttle("creative-history:"+actor._id))return {status:"limited"};
   return await readSendHistory(actor._id,account);
  }catch{return {status:"unavailable"};}
+}
+
+export async function checkOutgoingMailbox(_state:SmtpDiagnosticResult,form:FormData):Promise<SmtpDiagnosticResult>{
+ const actor=await communicationStaff();if(!actor)return {status:"forbidden"};
+ const account=parseMailboxKey(form.get("account"));if(!account||!smtpEnabled(account))return {status:"disabled"};
+ try{if(!await throttle("creative-smtp-check-user:"+actor._id)||!await throttle("creative-smtp-check-"+account))return {status:"limited"};return await verifyOutgoingMailbox(account);}catch{return {status:"failed",diagnostic:{code:"UNKNOWN",stage:"verify"}};}
 }
