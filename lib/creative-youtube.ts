@@ -10,6 +10,7 @@ export const youtubeCallback="https://zipruscreative.co.uk/api/auth/youtube/call
 export const youtubeReturn="https://zipruscreative.co.uk/admin?section=communication&view=connections";
 export const youtubeCookie="zc_youtube_oauth";
 const uploadScope="https://www.googleapis.com/auth/youtube.upload";
+const replyScope="https://www.googleapis.com/auth/youtube.force-ssl";
 const scopes=["https://www.googleapis.com/auth/youtube.readonly","https://www.googleapis.com/auth/yt-analytics.readonly"];
 const digest=(s:string)=>createHash("sha256").update(s).digest("hex");
 const aad=Buffer.from("ziprus-creative:youtube:v1");
@@ -22,7 +23,7 @@ export function youtubeIssues(){const c=input();return [
  ].filter(([,valid])=>!valid).map(([name,,issue])=>({name:String(name),issue:String(issue)}));}
 function config(){const c=input();return youtubeIssues().length?null:{...c,key:Buffer.from(c.key,"hex")};}
 type Config=NonNullable<ReturnType<typeof config>>;
-type State={upload?:boolean;_id:string;sessionId:string;staffId:string;version:number;verifier:string;expiresAt:Date};
+type State={upload?:boolean;replies?:boolean;_id:string;sessionId:string;staffId:string;version:number;verifier:string;expiresAt:Date};
 type Connection={grantedScopes?:string[];_id:"youtube";clientId:string;channelId:string;name:string;encryptedRefresh:string;checkedAt:Date;connectedAt:Date;status:"verified"|"unavailable";views:string|null;subscribers:string|null;videos:string|null};
 async function states(){return (await getDatabase()).collection<State>("creative_youtube_oauth_states");}
 async function connections(){return (await getDatabase()).collection<Connection>("creative_youtube_connections");}
@@ -32,10 +33,10 @@ function unseal(value:string,key:Buffer){const [iv,tag,enc]=value.split(".").map
 function equal(a:string,b:string){return timingSafeEqual(Buffer.from(digest(a),"hex"),Buffer.from(digest(b),"hex"));}
 async function token(cfg:Config,params:Record<string,string>){const r=await fetch("https://oauth2.googleapis.com/token",{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:new URLSearchParams({...params,client_id:cfg.client,client_secret:cfg.secret}),cache:"no-store",redirect:"error",signal:AbortSignal.timeout(12000)});if(!r.ok)throw new Error("token-failed");const d=await r.json();if(typeof d.access_token!=="string"||!d.access_token)throw new Error("token-failed");return d;}
 async function channel(access:string){const r=await fetch("https://www.googleapis.com/youtube/v3/channels?part=snippet%2Cstatistics&mine=true&maxResults=2",{headers:{Authorization:"Bearer "+access},cache:"no-store",redirect:"error",signal:AbortSignal.timeout(12000)});if(!r.ok)throw new Error("channel-failed");const d=await r.json();if(!Array.isArray(d.items)||d.items.length!==1||d.nextPageToken)throw new Error("choose-one-channel");const c=d.items[0];if(typeof c.id!=="string"||!/^UC[A-Za-z0-9_-]{22}$/.test(c.id)||typeof c.snippet?.title!=="string"||!c.snippet.title.trim())throw new Error("channel-failed");const count=(v:unknown)=>typeof v==="string"&&/^\d{1,30}$/.test(v)?v:null;return {channelId:c.id as string,name:c.snippet.title.slice(0,250) as string,views:count(c.statistics?.viewCount),subscribers:c.statistics?.hiddenSubscriberCount?null:count(c.statistics?.subscriberCount),videos:count(c.statistics?.videoCount)};}
-export async function beginYouTube(upload=false){const owner=await youtubeOwner(),cfg=config(),jar=await cookies(),session=jar.get(SESSION_COOKIE)?.value;if(!owner||!cfg||!session||!/^[A-Za-z0-9_-]{43}$/.test(session))throw new Error("not-ready");const state=randomBytes(32).toString("base64url"),verifier=randomBytes(48).toString("base64url"),col=await states();await col.createIndex({expiresAt:1},{expireAfterSeconds:0});await col.insertOne({_id:digest(state),sessionId:digest(session),staffId:owner._id,version:owner.version,verifier,upload,expiresAt:new Date(Date.now()+600000)});jar.set(youtubeCookie,state,{httpOnly:true,secure:true,sameSite:"lax",path:"/api/auth/youtube/callback",maxAge:600});const u=new URL("https://accounts.google.com/o/oauth2/v2/auth");for(const [k,v] of Object.entries({client_id:cfg.client,redirect_uri:youtubeCallback,response_type:"code",scope:[...scopes,...(upload?[uploadScope]:[])].join(" "),access_type:"offline",prompt:"consent select_account",state,code_challenge:createHash("sha256").update(verifier).digest("base64url"),code_challenge_method:"S256"}))u.searchParams.set(k,v);return u.toString();}
+export async function beginYouTube(upload=false,replies=false){const owner=await youtubeOwner(),cfg=config(),jar=await cookies(),session=jar.get(SESSION_COOKIE)?.value;if(!owner||!cfg||!session||!/^[A-Za-z0-9_-]{43}$/.test(session))throw new Error("not-ready");const current=await (await connections()).findOne({_id:"youtube",clientId:cfg.client});upload=upload||!!current?.grantedScopes?.includes(uploadScope);replies=replies||!!current?.grantedScopes?.includes(replyScope);const state=randomBytes(32).toString("base64url"),verifier=randomBytes(48).toString("base64url"),col=await states();await col.createIndex({expiresAt:1},{expireAfterSeconds:0});await col.insertOne({_id:digest(state),sessionId:digest(session),staffId:owner._id,version:owner.version,verifier,upload,replies,expiresAt:new Date(Date.now()+600000)});jar.set(youtubeCookie,state,{httpOnly:true,secure:true,sameSite:"lax",path:"/api/auth/youtube/callback",maxAge:600});const u=new URL("https://accounts.google.com/o/oauth2/v2/auth");for(const [k,v] of Object.entries({client_id:cfg.client,redirect_uri:youtubeCallback,response_type:"code",scope:[...scopes,...(upload?[uploadScope]:[]),...(replies?[replyScope]:[])].join(" "),access_type:"offline",prompt:"consent select_account",state,code_challenge:createHash("sha256").update(verifier).digest("base64url"),code_challenge_method:"S256"}))u.searchParams.set(k,v);return u.toString();}
 export async function finishYouTube(state:string,code:string,cookie:string){const cfg=config();if(!cfg||!/^[A-Za-z0-9_-]{43}$/.test(state)||!equal(state,cookie)||!code||code.length>8192)throw new Error("invalid-oauth");const row=await (await states()).findOneAndDelete({_id:digest(state),expiresAt:{$gt:new Date()}});if(!row)throw new Error("expired-oauth");const db=await getDatabase();const session=await db.collection<{_id:string;userId:string;version:number;expiresAt:Date}>("staff_sessions").findOne({_id:row.sessionId,userId:row.staffId,version:row.version,expiresAt:{$gt:new Date()}});const owner=await (await staffCollection()).findOne({_id:row.staffId,version:row.version,role:"owner",active:true,mustChange:false});if(!session||!owner)throw new Error("invalid-session");
- const d=await token(cfg,{grant_type:"authorization_code",code,redirect_uri:youtubeCallback,code_verifier:row.verifier});if(typeof d.refresh_token!=="string"||!d.refresh_token||typeof d.scope!=="string"||![...scopes,...(row.upload?[uploadScope]:[])].every(s=>d.scope.split(" ").includes(s)))throw new Error("consent-incomplete");const info=await channel(d.access_token);const col=await connections(),existing=await col.findOne({_id:"youtube"});if(existing&&existing.channelId!==info.channelId)throw new Error("different-channel");const now=new Date();await col.updateOne({_id:"youtube",...(existing?{channelId:existing.channelId,encryptedRefresh:existing.encryptedRefresh}:{})},{$set:{...info,clientId:cfg.client,grantedScopes:d.scope.split(" "),encryptedRefresh:seal(d.refresh_token,cfg.key),checkedAt:now,connectedAt:now,status:"verified"}},{upsert:!existing}).then(r=>{if(!r.matchedCount&&!r.upsertedCount)throw new Error("connection-changed");});}
-export async function youtubeStatus(){const cfg=config();if(!cfg)return {ready:false,record:null};try{if(!await communicationStaff())return {ready:true,record:null};const r=await (await connections()).findOne({_id:"youtube"},{projection:{encryptedRefresh:0}});return {ready:true,record:r&&r.clientId===cfg.client?{name:r.name,channelId:r.channelId,uploadGranted:!!r.grantedScopes?.includes(uploadScope),status:r.status,checkedAt:r.checkedAt,views:r.views,subscribers:r.subscribers,videos:r.videos}:null};}catch{return {ready:true,record:null,unavailable:true};}}
+ const d=await token(cfg,{grant_type:"authorization_code",code,redirect_uri:youtubeCallback,code_verifier:row.verifier});if(typeof d.refresh_token!=="string"||!d.refresh_token||typeof d.scope!=="string"||![...scopes,...(row.upload?[uploadScope]:[]),...(row.replies?[replyScope]:[])].every(s=>d.scope.split(" ").includes(s)))throw new Error("consent-incomplete");const info=await channel(d.access_token);const col=await connections(),existing=await col.findOne({_id:"youtube"});if(existing&&existing.channelId!==info.channelId)throw new Error("different-channel");const now=new Date();await col.updateOne({_id:"youtube",...(existing?{channelId:existing.channelId,encryptedRefresh:existing.encryptedRefresh}:{})},{$set:{...info,clientId:cfg.client,grantedScopes:d.scope.split(" "),encryptedRefresh:seal(d.refresh_token,cfg.key),checkedAt:now,connectedAt:now,status:"verified"}},{upsert:!existing}).then(r=>{if(!r.matchedCount&&!r.upsertedCount)throw new Error("connection-changed");});}
+export async function youtubeStatus(){const cfg=config();if(!cfg)return {ready:false,record:null};try{if(!await communicationStaff())return {ready:true,record:null};const r=await (await connections()).findOne({_id:"youtube"},{projection:{encryptedRefresh:0}});return {ready:true,record:r&&r.clientId===cfg.client?{name:r.name,channelId:r.channelId,uploadGranted:!!r.grantedScopes?.includes(uploadScope),replyGranted:!!r.grantedScopes?.includes(replyScope),status:r.status,checkedAt:r.checkedAt,views:r.views,subscribers:r.subscribers,videos:r.videos}:null};}catch{return {ready:true,record:null,unavailable:true};}}
 export async function checkYouTube(){const cfg=config();if(!await youtubeOwner()||!cfg)throw new Error("not-ready");const col=await connections(),r=await col.findOne({_id:"youtube"});if(!r||r.clientId!==cfg.client)throw new Error("not-connected");const filter={_id:r._id,encryptedRefresh:r.encryptedRefresh};try{const d=await token(cfg,{grant_type:"refresh_token",refresh_token:unseal(r.encryptedRefresh,cfg.key)});const info=await channel(d.access_token);if(info.channelId!==r.channelId)throw new Error("different-channel");const result=await col.updateOne(filter,{$set:{...info,checkedAt:new Date(),status:"verified",...(typeof d.refresh_token==="string"&&d.refresh_token?{encryptedRefresh:seal(d.refresh_token,cfg.key)}:{})}});if(!result.matchedCount)throw new Error("connection-changed");}catch{await col.updateOne(filter,{$set:{checkedAt:new Date(),status:"unavailable"}});throw new Error("verification-failed");}}
 export async function removeYouTube(){if(!await youtubeOwner())throw new Error("forbidden");await (await connections()).deleteOne({_id:"youtube"});}
 
@@ -90,7 +91,7 @@ const videoIdPattern=/^[A-Za-z0-9_-]{11}$/;
 const countValue=(v:unknown)=>typeof v==="string"&&/^\d{1,30}$/.test(v)?v:null;
 const pageValue=(v:unknown)=>typeof v==="string"&&/^[A-Za-z0-9_=-]{1,512}$/.test(v)?v:null;
 function safeThumbnail(v:unknown){if(typeof v!=="string"||v.length>1000)return null;try{const u=new URL(v);return u.protocol==="https:"&&["i.ytimg.com","i9.ytimg.com","img.youtube.com"].includes(u.hostname)&&!u.username&&!u.password&&!u.port?u.href:null;}catch{return null;}}
-async function youtubeRead(access:string,path:"channels"|"playlistItems"|"videos",query:Record<string,string>){const url=new URL("https://www.googleapis.com/youtube/v3/"+path);url.search=new URLSearchParams(query).toString();const res=await fetch(url,{headers:{Authorization:"Bearer "+access},cache:"no-store",redirect:"error",signal:AbortSignal.timeout(12000)});if(!res.ok)throw Error("youtube-read-failed");const data=await res.json();if(!Array.isArray(data.items))throw Error("youtube-read-invalid");return data;}
+async function youtubeRead(access:string,path:"channels"|"playlistItems"|"videos"|"commentThreads"|"comments",query:Record<string,string>){const url=new URL("https://www.googleapis.com/youtube/v3/"+path);url.search=new URLSearchParams(query).toString();const res=await fetch(url,{headers:{Authorization:"Bearer "+access},cache:"no-store",redirect:"error",signal:AbortSignal.timeout(12000)});if(!res.ok)throw Error("youtube-read-failed");const data=await res.json();if(!Array.isArray(data.items))throw Error("youtube-read-invalid");return data;}
 /** Read-only owner library. Do not expose private or unlisted video metadata to managers. */
 export async function youtubeLibrary(page?:string):Promise<YouTubeLibrary>{
  if(!await youtubeOwner())return {kind:"forbidden"};
@@ -185,4 +186,62 @@ export async function youtubeAnalytics(days:7|28|90):Promise<YouTubeAnalyticsRep
  if(!await youtubeOwner()||!await col.findOne({_id:"youtube",channelId:r.channelId,clientId:cfg.client,encryptedRefresh:r.encryptedRefresh}))throw Error("connection-changed");
  return {kind:"ok",name:r.name,from,to,checkedAt:new Date(),summary,daily,videos,countries,devices,ages,gender,titles};
  }catch{return {kind:"unavailable"};}
+}
+
+const commentIdPattern=/^[A-Za-z0-9_.-]{1,200}$/;
+export type YouTubeComment={id:string;author:string;text:string;date:string|null;likes:number|null;own:boolean};
+export type YouTubeThread={comment:YouTubeComment;videoId:string;replies:YouTubeComment[];replyCount:number;canReply:boolean};
+type CommentReport={kind:"ok";name:string;canSend:boolean;threads:YouTubeThread[];next:string|null;previous:string|null;videoId:string|null;videoTitle:string|null}|{kind:"forbidden"|"disconnected"|"unavailable"};
+function commentValue(item:any,channelId:string):YouTubeComment|null{
+ const s=item?.snippet;if(typeof item?.id!=="string"||!commentIdPattern.test(item.id)||!s||typeof s.textDisplay!=="string")return null;
+ return {id:item.id,author:typeof s.authorDisplayName==="string"?s.authorDisplayName.slice(0,200):"YouTube viewer",text:s.textDisplay.slice(0,10000),date:typeof s.publishedAt==="string"&&Number.isFinite(Date.parse(s.publishedAt))?s.publishedAt:null,likes:typeof s.likeCount==="number"&&Number.isSafeInteger(s.likeCount)&&s.likeCount>=0?s.likeCount:null,own:s.authorChannelId?.value===channelId};
+}
+async function commentContext(){
+ const owner=await youtubeOwner(),cfg=config();if(!owner||!cfg)throw Error("forbidden");
+ const col=await connections(),r=await col.findOne({_id:"youtube"});if(!r||r.clientId!==cfg.client)throw Error("not-connected");
+ const d=await token(cfg,{grant_type:"refresh_token",refresh_token:unseal(r.encryptedRefresh,cfg.key)}),access=d.access_token as string;
+ if((await channel(access)).channelId!==r.channelId)throw Error("different-channel");
+ return {owner,cfg,col,r,access,canSend:r.status==="verified"&&!!r.grantedScopes?.includes(replyScope)&&(typeof d.scope!=="string"||d.scope.split(" ").includes(replyScope))};
+}
+async function ownedVideo(access:string,channelId:string,id:string){
+ if(!videoIdPattern.test(id))throw Error("invalid-video");
+ const data=await youtubeRead(access,"videos",{part:"snippet",id});
+ const video=data.items[0];if(data.items.length!==1||video?.id!==id||video.snippet?.channelId!==channelId)throw Error("video-not-owned");
+ return typeof video.snippet.title==="string"?video.snippet.title.slice(0,250):"Video";
+}
+export async function youtubeComments(videoId?:string,page?:string):Promise<CommentReport>{
+ if(!await youtubeOwner())return {kind:"forbidden"};if(!config())return {kind:"disconnected"};
+ try{
+ const {cfg,col,r,access,canSend}=await commentContext();
+ const videoTitle=videoId?await ownedVideo(access,r.channelId,videoId):null;
+ const cursor=pageValue(page);if(page&&!cursor)throw Error("invalid-page");
+ const data=await youtubeRead(access,"commentThreads",{part:"snippet,replies",...(videoId?{videoId}:{allThreadsRelatedToChannelId:r.channelId}),order:"time",textFormat:"plainText",maxResults:"20",...(cursor?{pageToken:cursor}:{})});
+ const threads:YouTubeThread[]=[];
+ for(const x of data.items){const s=x?.snippet,id=s?.videoId;if(typeof id!=="string"||!videoIdPattern.test(id)||s.channelId!==r.channelId||videoId&&id!==videoId)continue;
+ const comment=commentValue(s.topLevelComment,r.channelId);if(!comment)continue;
+ const replies:YouTubeComment[]=Array.isArray(x.replies?.comments)?x.replies.comments.flatMap((item:any)=>{const v=commentValue(item,r.channelId);return v&&item.snippet?.parentId===comment.id?[v]:[];}):[];
+ threads.push({comment,videoId:id,replies,replyCount:Number.isSafeInteger(s.totalReplyCount)&&s.totalReplyCount>=0?s.totalReplyCount:replies.length,canReply:s.canReply===true&&!comment.own});}
+ if(!await youtubeOwner()||!await col.findOne({_id:"youtube",clientId:cfg.client,encryptedRefresh:r.encryptedRefresh,channelId:r.channelId}))throw Error("connection-changed");
+ return {kind:"ok",name:r.name,canSend,threads,next:pageValue(data.nextPageToken),previous:pageValue(data.prevPageToken),videoId:videoId||null,videoTitle};
+ }catch(e){return {kind:e instanceof Error&&e.message==="not-connected"?"disconnected":"unavailable"};}
+}
+export async function sendYouTubeReply(videoId:string,parentId:string,message:string){
+ if(!videoIdPattern.test(videoId)||!commentIdPattern.test(parentId)||!message.trim()||message.length>1000)throw Error("invalid-reply");
+ const {owner,cfg,col,r,access,canSend}=await commentContext();if(!canSend)throw Error("reply-not-authorised");
+ await ownedVideo(access,r.channelId,videoId);
+ const data=await youtubeRead(access,"comments",{part:"snippet",id:parentId,textFormat:"plainText"});
+ const c=data.items[0];if(data.items.length!==1||c?.id!==parentId||c.snippet?.videoId!==videoId||c.snippet?.parentId||c.snippet?.authorChannelId?.value===r.channelId)throw Error("comment-not-owned-video");
+ if(!await youtubeOwner()||!await col.findOne({_id:"youtube",clientId:cfg.client,encryptedRefresh:r.encryptedRefresh,channelId:r.channelId,status:"verified"}))throw Error("connection-changed");
+ // One identical reply to a parent per day; hold uncertain remote writes rather than auto-retry.
+ const attempts=(await getDatabase()).collection<{_id:string;owner:string;status:string;expiresAt:Date}>("creative_youtube_reply_attempts");
+ await attempts.createIndex({expiresAt:1},{expireAfterSeconds:0});
+ const key=digest(JSON.stringify([r.channelId,parentId,message.trim()]));
+ try{await attempts.insertOne({_id:key,owner:owner._id,status:"pending",expiresAt:new Date(Date.now()+86400000)});}catch{throw Error("reply-already-attempted");}
+ try{
+ const url="https://www.googleapis.com/youtube/v3/comments?part=snippet";
+ const response=await fetch(url,{method:"POST",headers:{Authorization:"Bearer "+access,"Content-Type":"application/json"},body:JSON.stringify({snippet:{parentId,textOriginal:message.trim()}}),redirect:"error",cache:"no-store",signal:AbortSignal.timeout(15000)});
+ if(!response.ok)throw Error("reply-not-confirmed");
+ const result=await response.json();if(typeof result.id!=="string"||!commentIdPattern.test(result.id)||result.snippet?.parentId!==parentId)throw Error("reply-not-confirmed");
+ await attempts.updateOne({_id:key},{$set:{status:"confirmed"}});return {ok:true};
+ }catch{await attempts.updateOne({_id:key},{$set:{status:"uncertain"}}).catch(()=>{});throw Error("reply-not-confirmed");}
 }

@@ -20,7 +20,7 @@ function VideoCard({v,canEdit}:{v:YouTubeVideo;canEdit:boolean}){
  {v.date&&<small className={styles.videoDate}>{new Date(v.date).toLocaleDateString("en-GB",{day:"numeric",month:"short",year:"numeric",timeZone:"Europe/London"})} · YouTube date</small>}
  <div className={styles.videoStats}>{[{label:"Views",value:v.views},{label:"Likes",value:v.likes},{label:"Comments",value:v.comments}].map(s=><div key={s.label}><strong>{count(s.value)}</strong><small>{s.label}</small></div>)}</div>
  <div className={styles.videoCardActions}><a className={styles.studioButton} href={"https://studio.youtube.com/video/"+v.id+"/edit"} target="_blank" rel="noopener noreferrer">Open in Studio ↗</a>{v.visibility!=="private"&&v.visibility!==null&&<a className={styles.watchButton} href={"https://www.youtube.com/watch?v="+v.id} target="_blank" rel="noopener noreferrer">Watch ↗</a>}</div>
- {canEdit&&v.uploadStatus==="processed"&&<YouTubeThumbnailEditor videoId={v.id}/>}{canEdit&&v.uploadStatus==="uploaded"&&<small className={styles.libraryNote}>Thumbnail editing available after processing.</small>}
+ <Link className={styles.watchButton} prefetch={false} href={root+"&kind=youtube-comments&category="+v.id}>View comments</Link>{canEdit&&v.uploadStatus==="processed"&&<YouTubeThumbnailEditor videoId={v.id}/>}{canEdit&&v.uploadStatus==="uploaded"&&<small className={styles.libraryNote}>Thumbnail editing available after processing.</small>}
  {v.description&&<details className={styles.videoDescription}><summary>Description</summary><p>{v.description}</p></details>}
  </div></article>;
 }
