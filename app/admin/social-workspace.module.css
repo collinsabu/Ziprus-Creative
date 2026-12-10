@@ -88,3 +88,46 @@
 .mediaTiles .uploadIcon svg{width:29px;height:29px}
 .editor :global(.staff-form) input:not([type=checkbox]):not([type=radio]):not([type=hidden]):not([type=file]),.editor :global(.staff-form) textarea,.editor :global(.staff-form) select{border:1px solid #dfe3e9;border-radius:10px;padding:12px 13px;background:#fff;box-sizing:border-box}
 @media(max-width:600px){.youtubeFields{gap:11px}.uploadTile{min-height:155px}.audienceGrid{grid-template-columns:minmax(0,1fr)}.editor:has(.youtubeForm) .editorHeading h2{font-size:1.08rem}.editor:has(.youtubeForm) .editorHeading a{font-size:.77rem}.visibilityOption span{padding:9px 12px}.editor:has(.youtubeForm){padding:14px}}
+
+.library{background:#fff;border:1px solid #e1e7ef;border-radius:16px;padding:clamp(13px,2.5vw,24px);box-shadow:0 4px 18px #163a5d08}
+.libraryHeader,.libraryToolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.libraryTitle{display:flex;align-items:center;gap:11px;min-width:0}
+.libraryTitle h2{margin:0;color:#17263c;font-size:1.4rem}
+.libraryTitle p{color:#647083;font-size:.88rem;margin:3px 0 0}
+.youtubeNew,.studioButton,.watchButton{display:inline-flex;align-items:center;justify-content:center;padding:10px 13px;border-radius:9px;line-height:1.3;text-decoration:none;font-size:.88rem;font-weight:600}
+.youtubeNew{background:#ff0033;color:#fff!important;white-space:nowrap}
+.youtubeNew:hover{background:#e5002e}
+.libraryToolbar{padding:10px 0;border-top:1px solid #edf0f4;border-bottom:1px solid #edf0f4}
+.libraryToolbar strong,.libraryToolbar small{display:block}
+.libraryToolbar strong{font-size:.9rem}
+.libraryToolbar small{font-size:.75rem;color:#647083;margin-top:4px}
+.videoCards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,255px),1fr));gap:16px}
+.videoCard{border:1px solid #e0e6ee;border-radius:13px;overflow:hidden;background:#fff;min-width:0;box-shadow:0 4px 14px #17263c08}
+.thumbnail{position:relative;display:block;aspect-ratio:16/9;background:#eef1f5;overflow:hidden}
+.thumbnail img{width:100%;height:100%;object-fit:cover;display:block}
+.thumbPlaceholder{height:100%;display:grid;place-items:center}
+.duration{position:absolute;bottom:8px;right:8px;background:#151922e8;color:white;font-size:.75rem;padding:4px 6px;border-radius:4px}
+.videoCardBody{padding:13px;display:grid;gap:9px;min-width:0}
+.videoCardBody h3{font-size:1rem;color:#17263c;line-height:1.35;overflow-wrap:anywhere;margin:0}
+.videoBadges{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap}
+.videoBadges span{font-size:.72rem;padding:4px 8px;border-radius:5px;background:#edf0f4;color:#526173;font-weight:600}
+.videoBadges span[data-visibility="public"]{background:#e4f5eb;color:#197145}
+.videoBadges span[data-visibility="unlisted"]{background:#fff2de;color:#805600}
+.videoBadges small,.videoDate{color:#697588;font-size:.75rem}
+.videoStats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;padding:12px 0;border-block:1px solid #edf0f4}
+.videoStats div{display:grid;gap:3px;text-align:center;min-width:0}
+.videoStats strong{font-size:.98rem;color:#17263c;overflow-wrap:anywhere}
+.videoStats small{font-size:.74rem;color:#68758a}
+.videoCardActions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.studioButton{background:#ff0033;color:#fff!important}
+.studioButton:hover{background:#e5002e}
+.watchButton{border:1px solid #dce3ec;background:#fff;color:#245b91!important}
+.watchButton:hover{background:#f1f6fc}
+.videoDescription{color:#66758a;font-size:.8rem}
+.videoDescription p{white-space:pre-wrap;overflow-wrap:anywhere;max-height:260px;overflow:auto}
+.libraryEmpty{display:grid;justify-items:center;gap:10px;text-align:center;padding:35px 14px;border:1px dashed #dce3ec;border-radius:12px;background:#fafbfd}
+.libraryEmpty h3,.libraryEmpty p{margin:0}
+.libraryEmpty p,.libraryNote{font-size:.85rem;color:#65758a;line-height:1.5}
+.libraryPagination{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+.libraryNote{margin:0}
+@media(max-width:600px){.libraryHeader{gap:9px}.libraryTitle h2{font-size:1.22rem}.youtubeNew{font-size:.8rem;padding:10px}.videoCards{grid-template-columns:minmax(0,1fr)}.videoCardBody{padding:12px}.editor:has(.youtubeForm) .editorHeading{flex-wrap:wrap}}

@@ -47,7 +47,7 @@ export function YouTubeUploader({channelId,channelName}:{channelId:string;channe
  </fieldset>
  {(busy||progress>0)&&<progress className={styles.uploadProgress} max={100} value={progress} aria-label="Upload progress"/>}
  {message&&<p className={styles.uploadMessage} role="status" aria-live="polite">{message}</p>}
- {videoId&&<a className="action secondary" href={"https://studio.youtube.com/video/"+videoId+"/edit"} target="_blank" rel="noopener noreferrer">Review uploaded video in Studio</a>}
+ {videoId&&<div className={styles.videoCardActions}><a className={styles.studioButton} href="/admin?section=communication&view=social&kind=youtube-library">Open Video Library</a><a className={styles.watchButton} href={"https://studio.youtube.com/video/"+videoId+"/edit"} target="_blank" rel="noopener noreferrer">Review in Studio ↗</a></div>}
  {uncertain&&<a href="https://studio.youtube.com/" target="_blank" rel="noopener noreferrer">Check YouTube Studio</a>}
  <details className={styles.channelDetails}><summary>Connected channel: {channelName}</summary><small>Channel ID: {channelId}</small><p>Upload a standard video or Short. YouTube determines Shorts eligibility and final visibility.</p></details>
  </form>;
