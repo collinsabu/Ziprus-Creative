@@ -1,9 +1,10 @@
 "use client";
 import {useRef,useState,useEffect,type FormEvent} from "react";
 import styles from "./social-workspace.module.css";
-export function YouTubeUploader({channelId,channelName}:{channelId:string;channelName:string}){
+import {HannahYouTubeTools} from "./hannah-youtube-tools";
+export function YouTubeUploader({channelId,channelName,aiEnabled=false}:{channelId:string;channelName:string;aiEnabled?:boolean}){
  const [busy,setBusy]=useState(false),[message,setMessage]=useState(""),[progress,setProgress]=useState(0),[videoId,setVideoId]=useState(""),[privacy,setPrivacy]=useState("private"),[uncertain,setUncertain]=useState(false);
- const lock=useRef(false);const [title,setTitle]=useState(""),[description,setDescription]=useState(""),[previewFile,setPreviewFile]=useState<File|null>(null),[preview,setPreview]=useState("");
+ const lock=useRef(false);const [title,setTitle]=useState(""),[description,setDescription]=useState(""),[tags,setTags]=useState(""),[previewFile,setPreviewFile]=useState<File|null>(null),[preview,setPreview]=useState("");
  useEffect(()=>{if(!previewFile){setPreview("");return;}const u=URL.createObjectURL(previewFile);setPreview(u);return()=>URL.revokeObjectURL(u);},[previewFile]);
  async function submit(e:FormEvent<HTMLFormElement>){
   e.preventDefault();if(lock.current||uncertain||videoId)return;
@@ -34,9 +35,10 @@ export function YouTubeUploader({channelId,channelName}:{channelId:string;channe
   <small>{previewFile?previewFile.name+" · "+(previewFile.size/1048576).toFixed(1)+" MB":"Up to 100 MB"}</small>
  </label>
  {preview&&<details className={styles.localVideo}><summary>Preview selected video</summary><video src={preview} controls playsInline preload="metadata"/></details>}
+ <HannahYouTubeTools enabled={aiEnabled} disabled={busy||uncertain||!!videoId} title={title} description={description} tags={tags} onApply={v=>{if(v.title!==undefined)setTitle(v.title);if(v.description!==undefined)setDescription(v.description);if(v.tags!==undefined)setTags(v.tags);}}/>
  <label className={styles.field}><span>Video title</span><input name="title" required maxLength={100} placeholder="Enter your video title" value={title} onChange={e=>setTitle(e.target.value)}/>{title&&<small>{title.length}/100 characters</small>}</label>
  <label className={styles.field}><span>Description</span><textarea name="description" maxLength={5000} rows={3} placeholder="Describe your video..." value={description} onChange={e=>setDescription(e.target.value)}/>{description&&<small>{new TextEncoder().encode(description).length}/5,000 bytes</small>}</label>
- <label className={styles.field}><span>SEO tags</span><input name="tags" maxLength={400} placeholder="Printing, branding, graphic design..."/></label>
+ <label className={styles.field}><span>SEO tags</span><input name="tags" maxLength={400} value={tags} onChange={e=>setTags(e.target.value)} placeholder="Printing, branding, graphic design..."/></label>
  <fieldset className={styles.visibility}><legend>Visibility</legend><div className={styles.visibilityOptions}>{(["private","unlisted","public"] as const).map(value=><label key={value} className={styles.visibilityOption}><input type="radio" name="visibility" value={value} checked={privacy===value} onChange={()=>setPrivacy(value)}/><span>{value[0].toUpperCase()+value.slice(1)}</span></label>)}</div><small>{privacy==="private"?"Only you and people you choose can watch. Recommended for testing.":privacy==="unlisted"?"Anyone with the video link can watch.":"Anyone can watch and find this video."}</small></fieldset>
  <section className={styles.youtubeCompliance} aria-label="Required YouTube settings"><div className={styles.complianceHeading}><strong>Audience &amp; permissions</strong><small>Required before uploading</small></div><div className={styles.audienceGrid}>
  <label className={styles.field}><span>Made for children?</span><select name="kids" required defaultValue=""><option value="" disabled>Select audience</option><option value="no">No</option><option value="yes">Yes</option></select></label>
