@@ -143,3 +143,46 @@ export async function setYouTubeThumbnail(id:string,mime:string,body:Uint8Array)
  const data=await response.json();if(!Array.isArray(data.items)||!data.items.length)throw Error("thumbnail-uncertain");
  return {ok:true};
 }
+
+export type YouTubeAnalyticsRow={key:string;values:Record<string,number|null>};
+export type YouTubeAnalyticsSection={ok:boolean;rows:YouTubeAnalyticsRow[]};
+export type YouTubeAnalyticsReport={kind:"ok";name:string;from:string;to:string;checkedAt:Date;summary:YouTubeAnalyticsSection;daily:YouTubeAnalyticsSection;videos:YouTubeAnalyticsSection;countries:YouTubeAnalyticsSection;devices:YouTubeAnalyticsSection;ages:YouTubeAnalyticsSection;gender:YouTubeAnalyticsSection;titles:Record<string,string>}|{kind:"forbidden"|"disconnected"|"unavailable"};
+const analyticsMetrics="views,estimatedMinutesWatched,averageViewDuration,averageViewPercentage,likes,comments,shares,subscribersGained,subscribersLost";
+function pacificDay(){const parts=Object.fromEntries(new Intl.DateTimeFormat("en-GB",{timeZone:"America/Los_Angeles",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date()).map(p=>[p.type,p.value]));return new Date(parts.year+"-"+parts.month+"-"+parts.day+"T00:00:00Z");}
+const shiftDay=(date:Date,n:number)=>new Date(date.getTime()+n*86400000).toISOString().slice(0,10);
+async function analyticsQuery(access:string,from:string,to:string,metrics:string,dimension="",extra:Record<string,string>={}):Promise<YouTubeAnalyticsSection>{
+ try{
+ const url=new URL("https://youtubeanalytics.googleapis.com/v2/reports");url.search=new URLSearchParams({ids:"channel==MINE",startDate:from,endDate:to,metrics,...(dimension?{dimensions:dimension}:{}),...extra}).toString();
+ const res=await fetch(url,{headers:{Authorization:"Bearer "+access},cache:"no-store",redirect:"error",signal:AbortSignal.timeout(12000)});if(!res.ok)return {ok:false,rows:[]};
+ const d=await res.json();const names=metrics.split(","),expected=dimension?[dimension,...names]:names;
+ if(!Array.isArray(d.columnHeaders)||d.columnHeaders.length!==expected.length||expected.some((name,i)=>d.columnHeaders[i]?.name!==name)||d.rows!==undefined&&!Array.isArray(d.rows))return {ok:false,rows:[]};
+ const rows:YouTubeAnalyticsRow[]=[];
+ for(const row of d.rows||[]){if(!Array.isArray(row)||row.length!==expected.length)return {ok:false,rows:[]};const key=dimension?row[0]:"total";if(typeof key!=="string"||key.length>100)return {ok:false,rows:[]};const values:Record<string,number|null>={};for(let i=0;i<names.length;i++){const n=row[i+(dimension?1:0)];values[names[i]]=typeof n==="number"&&Number.isFinite(n)&&n>=0?n:null;}rows.push({key,values});}
+ return {ok:true,rows};
+ }catch{return {ok:false,rows:[]};}
+}
+/** Owner-only, read-only reporting. Individual reports fail independently; no inferred zeroes. */
+export async function youtubeAnalytics(days:7|28|90):Promise<YouTubeAnalyticsReport>{
+ if(!await youtubeOwner())return {kind:"forbidden"};
+ const cfg=config();if(!cfg)return {kind:"disconnected"};
+ try{
+ const col=await connections(),r=await col.findOne({_id:"youtube"});if(!r||r.clientId!==cfg.client)return {kind:"disconnected"};
+ const tokenResult=await token(cfg,{grant_type:"refresh_token",refresh_token:unseal(r.encryptedRefresh,cfg.key)}),access=tokenResult.access_token as string;
+ const c=await channel(access);if(c.channelId!==r.channelId)throw Error("different-channel");
+ // Analytics reports use Pacific dates. Leave three complete days for processing.
+ const today=pacificDay(),to=shiftDay(today,-4),from=shiftDay(today,-days-3);
+ const [summary,daily,videos,countries,devices,ages,gender]=await Promise.all([
+ analyticsQuery(access,from,to,analyticsMetrics),
+ analyticsQuery(access,from,to,"views,estimatedMinutesWatched,subscribersGained,subscribersLost","day",{sort:"day"}),
+ analyticsQuery(access,from,to,"views,estimatedMinutesWatched,likes,comments,shares","video",{sort:"-views",maxResults:"10"}),
+ analyticsQuery(access,from,to,"views,estimatedMinutesWatched","country",{sort:"-views",maxResults:"10"}),
+ analyticsQuery(access,from,to,"views,estimatedMinutesWatched","deviceType"),
+ analyticsQuery(access,from,to,"viewerPercentage","ageGroup"),
+ analyticsQuery(access,from,to,"viewerPercentage","gender")
+ ]);
+ const titles:Record<string,string>={};const ids=videos.rows.map(v=>v.key).filter(v=>videoIdPattern.test(v));
+ if(ids.length){try{const detail=await youtubeRead(access,"videos",{part:"snippet",id:ids.join(",")});for(const x of detail.items)if(typeof x.id==="string"&&ids.includes(x.id)&&x.snippet?.channelId===r.channelId&&typeof x.snippet.title==="string")titles[x.id]=x.snippet.title.slice(0,250);}catch{/* Analytics metrics remain available without titles. */}}
+ if(!await youtubeOwner()||!await col.findOne({_id:"youtube",channelId:r.channelId,clientId:cfg.client,encryptedRefresh:r.encryptedRefresh}))throw Error("connection-changed");
+ return {kind:"ok",name:r.name,from,to,checkedAt:new Date(),summary,daily,videos,countries,devices,ages,gender,titles};
+ }catch{return {kind:"unavailable"};}
+}
