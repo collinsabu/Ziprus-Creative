@@ -245,3 +245,18 @@ export async function sendYouTubeReply(videoId:string,parentId:string,message:st
  await attempts.updateOne({_id:key},{$set:{status:"confirmed"}});return {ok:true};
  }catch{await attempts.updateOne({_id:key},{$set:{status:"uncertain"}}).catch(()=>{});throw Error("reply-not-confirmed");}
 }
+
+/** Lightweight owner-only overview: one analytics request, no cached API data or AI transfer. */
+export async function youtubeOverview(days:7|28){
+ if(!await youtubeOwner())return {kind:"forbidden" as const};
+ const cfg=config();if(!cfg)return {kind:"disconnected" as const};
+ try{
+ const col=await connections(),r=await col.findOne({_id:"youtube"});if(!r||r.clientId!==cfg.client)return {kind:"disconnected" as const};
+ const d=await token(cfg,{grant_type:"refresh_token",refresh_token:unseal(r.encryptedRefresh,cfg.key)}),access=d.access_token as string;
+ const c=await channel(access);if(c.channelId!==r.channelId)throw Error("different-channel");
+ const today=pacificDay(),to=shiftDay(today,-4),from=shiftDay(today,-days-3);
+ const report=await analyticsQuery(access,from,to,"views,estimatedMinutesWatched,subscribersGained,subscribersLost,likes,comments,shares");
+ if(!await youtubeOwner()||!await col.findOne({_id:"youtube",channelId:r.channelId,clientId:cfg.client,encryptedRefresh:r.encryptedRefresh}))throw Error("connection-changed");
+ return {kind:"ok" as const,name:r.name,from,to,checkedAt:new Date(),summary:report};
+ }catch{return {kind:"unavailable" as const};}
+}
