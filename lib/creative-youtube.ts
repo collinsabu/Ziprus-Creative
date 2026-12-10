@@ -4,6 +4,7 @@ import {cookies} from "next/headers";
 import {currentStaff,SESSION_COOKIE,staffCollection} from "@/lib/cms-auth";
 import {getDatabase} from "@/lib/mongodb";
 import {communicationStaff} from "@/lib/creative-communication";
+import {ukScheduleTime} from "@/lib/creative-social-scheduler";
 
 export const youtubeCallback="https://zipruscreative.co.uk/api/auth/youtube/callback";
 export const youtubeReturn="https://zipruscreative.co.uk/admin?section=communication&view=connections";
@@ -38,7 +39,7 @@ export async function youtubeStatus(){const cfg=config();if(!cfg)return {ready:f
 export async function checkYouTube(){const cfg=config();if(!await youtubeOwner()||!cfg)throw new Error("not-ready");const col=await connections(),r=await col.findOne({_id:"youtube"});if(!r||r.clientId!==cfg.client)throw new Error("not-connected");const filter={_id:r._id,encryptedRefresh:r.encryptedRefresh};try{const d=await token(cfg,{grant_type:"refresh_token",refresh_token:unseal(r.encryptedRefresh,cfg.key)});const info=await channel(d.access_token);if(info.channelId!==r.channelId)throw new Error("different-channel");const result=await col.updateOne(filter,{$set:{...info,checkedAt:new Date(),status:"verified",...(typeof d.refresh_token==="string"&&d.refresh_token?{encryptedRefresh:seal(d.refresh_token,cfg.key)}:{})}});if(!result.matchedCount)throw new Error("connection-changed");}catch{await col.updateOne(filter,{$set:{checkedAt:new Date(),status:"unavailable"}});throw new Error("verification-failed");}}
 export async function removeYouTube(){if(!await youtubeOwner())throw new Error("forbidden");await (await connections()).deleteOne({_id:"youtube"});}
 
-type UploadJob={_id:string;ownerId:string;sessionId:string;channelId:string;credential:string;url:string;access:string;size:number;offset:number;busy:boolean;expiresAt:Date};
+type UploadJob={publishAt?:Date;_id:string;ownerId:string;sessionId:string;channelId:string;credential:string;url:string;access:string;size:number;offset:number;busy:boolean;expiresAt:Date};
 const chunkSize=2*1024*1024;
 async function uploadJobs(){return (await getDatabase()).collection<UploadJob>("creative_youtube_upload_jobs");}
 function uploadUrl(value:string){const u=new URL(value);if(u.protocol!=="https:"||!["www.googleapis.com","youtube.googleapis.com"].includes(u.hostname)||u.port||u.username||u.password||u.hash||u.pathname!=="/upload/youtube/v3/videos"||!u.searchParams.get("upload_id"))throw Error("upload-url");return u.href;}
@@ -48,6 +49,9 @@ export async function startYouTubeUpload(v:unknown){
  if(!v||typeof v!=="object")throw Error("invalid-input");
  const p=v as Record<string,unknown>,title=typeof p.title==="string"?p.title.trim():"",description=typeof p.description==="string"?p.description.trim():"",privacy=p.privacy,size=p.size;
  if(!title||[...title].length>100||/[<>]/.test(title)||typeof p.description!=="string"||Buffer.byteLength(description)>5000||/[<>]/.test(description)||!["private","unlisted","public"].includes(String(privacy))||typeof size!=="number"||!Number.isSafeInteger(size)||size<1||size>100*1024*1024||typeof p.kids!=="boolean"||typeof p.synthetic!=="boolean"||p.confirmed!==true||p.channelId!==r.channelId)throw Error("invalid-input");
+ const scheduleRequested=p.scheduleDate!==undefined||p.scheduleTime!==undefined;
+ const publishAt=scheduleRequested&&typeof p.scheduleDate==="string"&&typeof p.scheduleTime==="string"?ukScheduleTime(p.scheduleDate,p.scheduleTime):null;
+ if(scheduleRequested&&(!publishAt||privacy!=="private"||publishAt.getTime()<Date.now()+2*3600000||publishAt.getTime()>Date.now()+90*86400000))throw Error("invalid-schedule");
  const tags=typeof p.tags==="string"?p.tags.split(",").map(t=>t.trim()).filter(Boolean):[];
  if(tags.join(",").length>400||tags.length>30||tags.some(t=>/[<>]/.test(t)))throw Error("invalid-input");
  const d=await token(cfg,{grant_type:"refresh_token",refresh_token:unseal(r.encryptedRefresh,cfg.key)});
@@ -55,18 +59,18 @@ export async function startYouTubeUpload(v:unknown){
  if((await channel(d.access_token)).channelId!==r.channelId)throw Error("different-channel");
  // Recheck the connection before initiating a remote upload.
  if(!await (await connections()).findOne({_id:"youtube",encryptedRefresh:r.encryptedRefresh,status:"verified"}))throw Error("connection-changed");
- const response=await fetch("https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&part=snippet%2Cstatus",{method:"POST",headers:{Authorization:"Bearer "+d.access_token,"Content-Type":"application/json","X-Upload-Content-Type":"video/mp4","X-Upload-Content-Length":String(size)},body:JSON.stringify({snippet:{title,description,categoryId:"26",tags},status:{privacyStatus:privacy,selfDeclaredMadeForKids:p.kids,containsSyntheticMedia:p.synthetic}}),redirect:"manual",cache:"no-store",signal:AbortSignal.timeout(20000)});
+ const response=await fetch("https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&part=snippet%2Cstatus",{method:"POST",headers:{Authorization:"Bearer "+d.access_token,"Content-Type":"application/json","X-Upload-Content-Type":"video/mp4","X-Upload-Content-Length":String(size)},body:JSON.stringify({snippet:{title,description,categoryId:"26",tags},status:{privacyStatus:privacy,selfDeclaredMadeForKids:p.kids,containsSyntheticMedia:p.synthetic,...(publishAt?{publishAt:publishAt.toISOString()}:{})}}),redirect:"manual",cache:"no-store",signal:AbortSignal.timeout(20000)});
  const location=response.headers.get("location");if(!response.ok||!location)throw Error("upload-start-failed");
  const col=await uploadJobs();await col.createIndex({expiresAt:1},{expireAfterSeconds:0});
  const id=randomBytes(32).toString("hex");
- await col.insertOne({_id:id,ownerId:owner._id,sessionId,channelId:r.channelId,credential:digest(r.encryptedRefresh),url:seal(uploadUrl(location),cfg.key),access:seal(d.access_token,cfg.key),size,offset:0,busy:false,expiresAt:new Date(Date.now()+45*60000)});
+ await col.insertOne({_id:id,ownerId:owner._id,sessionId,channelId:r.channelId,credential:digest(r.encryptedRefresh),url:seal(uploadUrl(location),cfg.key),access:seal(d.access_token,cfg.key),size,offset:0,busy:false,...(publishAt?{publishAt}:{}),expiresAt:new Date(Date.now()+45*60000)});
  return {id,chunkSize};
 }
 export async function sendYouTubeChunk(id:string,offset:number,body:Uint8Array){
  const {owner,cfg,r,sessionId}=await uploadContext();
  if(!/^[a-f0-9]{64}$/.test(id)||!Number.isSafeInteger(offset)||offset<0||!body.length||body.length>chunkSize)throw Error("invalid-input");
  const col=await uploadJobs(),filter={_id:id,ownerId:owner._id,sessionId,channelId:r.channelId,credential:digest(r.encryptedRefresh),offset,busy:false,expiresAt:{$gt:new Date()}};
- const job=await col.findOne(filter);if(!job||body.length!==Math.min(chunkSize,job.size-offset))throw Error("upload-state");
+ const job=await col.findOne(filter);if(!job||job.publishAt&&job.publishAt.getTime()<Date.now()+15*60000||body.length!==Math.min(chunkSize,job.size-offset))throw Error("upload-state");
  if(!(await col.updateOne(filter,{$set:{busy:true}})).modifiedCount)throw Error("upload-state");
  // Do not retry uncertain remote writes automatically. A locked job expires.
  const end=offset+body.length-1;
@@ -76,11 +80,11 @@ export async function sendYouTubeChunk(id:string,offset:number,body:Uint8Array){
   return {offset:end+1};
  }
  if(response.ok&&end+1===job.size){const data=await response.json();if(typeof data.id!=="string"||!/^[A-Za-z0-9_-]{11}$/.test(data.id)||data.snippet?.channelId!==job.channelId)throw Error("upload-uncertain");
-  await col.deleteOne({_id:id,busy:true});return {offset:end+1,videoId:data.id as string};}
+  await col.deleteOne({_id:id,busy:true});const scheduledAt=job.publishAt&&data.status?.privacyStatus==="private"&&typeof data.status?.publishAt==="string"&&Date.parse(data.status.publishAt)===job.publishAt.getTime()?job.publishAt.toISOString():null;return {offset:end+1,videoId:data.id as string,scheduledAt,scheduleRequested:!!job.publishAt};}
  throw Error("upload-uncertain");
 }
 
-export type YouTubeVideo={id:string;title:string;description:string;thumbnail:string|null;date:string|null;duration:string|null;visibility:string|null;uploadStatus:string|null;views:string|null;likes:string|null;comments:string|null};
+export type YouTubeVideo={id:string;title:string;description:string;thumbnail:string|null;date:string|null;publishAt:string|null;duration:string|null;visibility:string|null;uploadStatus:string|null;views:string|null;likes:string|null;comments:string|null};
 type YouTubeLibrary={kind:"ok";channelName:string;channelId:string;videos:YouTubeVideo[];previous:string|null;next:string|null;missing:number;checkedAt:Date}|{kind:"forbidden"|"disconnected"|"unavailable"};
 const videoIdPattern=/^[A-Za-z0-9_-]{11}$/;
 const countValue=(v:unknown)=>typeof v==="string"&&/^\d{1,30}$/.test(v)?v:null;
@@ -108,7 +112,7 @@ export async function youtubeLibrary(page?:string):Promise<YouTubeLibrary>{
  if(typeof item.id!=="string"||!ids.includes(item.id)||item.snippet?.channelId!==r.channelId)continue;
  const s=item.snippet,st=item.status,stats=item.statistics,t=s.thumbnails;
  const date=typeof s.publishedAt==="string"&&Number.isFinite(Date.parse(s.publishedAt))?s.publishedAt:null;
- mapped.set(item.id,{id:item.id,title:typeof s.title==="string"?s.title.slice(0,250):"Untitled video",description:typeof s.description==="string"?s.description.slice(0,5000):"",thumbnail:safeThumbnail(t?.high?.url)||safeThumbnail(t?.medium?.url)||safeThumbnail(t?.default?.url),date,duration:typeof item.contentDetails?.duration==="string"?item.contentDetails.duration:null,visibility:["private","unlisted","public"].includes(st?.privacyStatus)?st.privacyStatus:null,uploadStatus:["deleted","failed","processed","rejected","uploaded"].includes(st?.uploadStatus)?st.uploadStatus:null,views:countValue(stats?.viewCount),likes:countValue(stats?.likeCount),comments:countValue(stats?.commentCount)});
+ mapped.set(item.id,{id:item.id,title:typeof s.title==="string"?s.title.slice(0,250):"Untitled video",description:typeof s.description==="string"?s.description.slice(0,5000):"",thumbnail:safeThumbnail(t?.high?.url)||safeThumbnail(t?.medium?.url)||safeThumbnail(t?.default?.url),date,publishAt:typeof st?.publishAt==="string"&&Number.isFinite(Date.parse(st.publishAt))?st.publishAt:null,duration:typeof item.contentDetails?.duration==="string"?item.contentDetails.duration:null,visibility:["private","unlisted","public"].includes(st?.privacyStatus)?st.privacyStatus:null,uploadStatus:["deleted","failed","processed","rejected","uploaded"].includes(st?.uploadStatus)?st.uploadStatus:null,views:countValue(stats?.viewCount),likes:countValue(stats?.likeCount),comments:countValue(stats?.commentCount)});
  }
  // Reject stale reads if the owner disconnected or changed credentials during the requests.
  if(!await col.findOne({_id:"youtube",clientId:cfg.client,encryptedRefresh:r.encryptedRefresh,channelId:r.channelId}))throw Error("connection-changed");
@@ -116,4 +120,26 @@ export async function youtubeLibrary(page?:string):Promise<YouTubeLibrary>{
  const videos=ids.flatMap(id=>{const v=mapped.get(id);return v?[v]:[];});
  return {kind:"ok",channelName:r.name,channelId:r.channelId,videos,previous:pageValue(listing.prevPageToken),next:pageValue(listing.nextPageToken),missing:listing.items.length-videos.length,checkedAt:new Date()};
  }catch{return {kind:"unavailable"};}
+}
+
+/** Replace the thumbnail of a processed video belonging to the connected channel. */
+export async function setYouTubeThumbnail(id:string,mime:string,body:Uint8Array){
+ const {cfg,r}=await uploadContext();
+ if(!videoIdPattern.test(id)||body.length<4||body.length>2*1024*1024)throw Error("invalid-image");
+ const png=mime==="image/png"&&body.length>8&&Buffer.from(body.subarray(0,8)).equals(Buffer.from([137,80,78,71,13,10,26,10]));
+ const jpg=mime==="image/jpeg"&&body[0]===255&&body[1]===216&&body[2]===255;
+ if(!png&&!jpg)throw Error("invalid-image");
+ const d=await token(cfg,{grant_type:"refresh_token",refresh_token:unseal(r.encryptedRefresh,cfg.key)});
+ if(typeof d.scope==="string"&&!d.scope.split(" ").includes(uploadScope))throw Error("upload-not-authorised");
+ const c=await channel(d.access_token);
+ if(c.channelId!==r.channelId)throw Error("different-channel");
+ const video=await youtubeRead(d.access_token,"videos",{part:"snippet,status",id});
+ if(video.items.length!==1||video.items[0].id!==id||video.items[0].snippet?.channelId!==r.channelId)throw Error("video-not-owned");
+ if(video.items[0].status?.uploadStatus!=="processed")throw Error("video-processing");
+ if(!await youtubeOwner()||!await (await connections()).findOne({_id:"youtube",encryptedRefresh:r.encryptedRefresh,channelId:r.channelId,status:"verified"}))throw Error("connection-changed");
+ const url=new URL("https://www.googleapis.com/upload/youtube/v3/thumbnails/set");url.search=new URLSearchParams({videoId:id,uploadType:"media"}).toString();
+ const response=await fetch(url,{method:"POST",headers:{Authorization:"Bearer "+d.access_token,"Content-Type":mime},body:Buffer.from(body),redirect:"error",cache:"no-store",signal:AbortSignal.timeout(25000)});
+ if(!response.ok){if(response.status===403)throw Error("thumbnail-permission");throw Error("thumbnail-rejected");}
+ const data=await response.json();if(!Array.isArray(data.items)||!data.items.length)throw Error("thumbnail-uncertain");
+ return {ok:true};
 }
