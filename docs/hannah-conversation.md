@@ -1,0 +1,3 @@
+# Hannah conversational workspace
+
+Live read-only management queries are displayed in a sequential chat with up to 12 exchanges in memory per mounted page. New chat clears that component after confirmation. No persistent browser storage or database chat records, and no live-record responses are transferred to Groq. Suggested follow-ups are explicit supported queries, not unrestricted contextual reasoning. Source sections preserve availability, counts, timestamps and links; record lists can be expanded. Generative drafting remains separate and requires configured AI and explicit provider-transfer confirmation for each request. Navigation or reload can clear session history. Existing permission and rate-limit checks remain unchanged.
