@@ -1,0 +1,3 @@
+# Hannah SEO management reports
+
+Schedule authenticated POST /api/cron/hannah-seo-reports daily at 08:00 Europe/London with existing NEWSLETTER_CRON_SECRET bearer header. No new key. One stored report per UK date; Monday reports also appear as weekly summaries. Manual refresh after 15 minutes; cron duplicates reuse existing report. Reports use seven-day provider-specific windows, not a unified previous calendar week. In-app attention flags only, no email or push notification. No publishing, AI provider calls or fabricated metrics. Existing reporting staff checks remain for interactive calls; cron calls require existing valid scheduler secret and production. No scheduler configured by this commit. Test manual generation and authenticated cron status separately.

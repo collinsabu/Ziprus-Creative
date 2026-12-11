@@ -1,6 +1,7 @@
 import "server-only";
 import {get as httpsGet} from "node:https";
 import {getDatabase} from "@/lib/mongodb";
+import {validSchedulerAuth} from "@/lib/marketing-campaign-scheduler";
 import {communicationStaff} from "@/lib/creative-communication";
 import {commercialOrigin} from "@/lib/commercial-search-config";
 type Row=Record<string,unknown>;
@@ -14,7 +15,7 @@ type RecordState={_id:string;status:"verified"|"unavailable";checkedAt:Date;last
 export const bingConfigured=()=>!!process.env.BING_WEBMASTER_API_KEY?.trim();
 const id="zipruscreative.co.uk";
 const collection=async()=>(await getDatabase()).collection<RecordState>("creative_bing_reports");
-export async function bingStatus(){if(!await communicationStaff())return null;return (await collection()).findOne({_id:id});}
+export async function bingStatus(cronAuth?:string){if(!(cronAuth&&validSchedulerAuth(cronAuth))&&!await communicationStaff())return null;return (await collection()).findOne({_id:id});}
 const row=(v:unknown):v is Row=>!!v&&typeof v==="object"&&!Array.isArray(v);
 const number=(v:unknown):number|null=>typeof v==="number"&&Number.isFinite(v)&&v>=0?v:null;
 const str=(v:unknown,max=500)=>typeof v==="string"?v.slice(0,max):"";
@@ -41,8 +42,8 @@ function query(r:Row):Query|null{const t=traffic(r),name=str(r.Query,1000);retur
 function crawl(r:Row):Crawl|null{const d=date(r.Date);return d?{date:d,indexed:number(r.InIndex),crawled:number(r.CrawledPages),errors:number(r.CrawlErrors),blocked:number(r.BlockedByRobotsTxt)}:null;}
 function feed(r:Row):Feed|null{const url=str(r.Url,1000);return url?{url,status:str(r.Status,100),count:number(r.UrlCount),lastCrawled:date(r.LastCrawled)}:null;}
 async function report<T>(method:Method,site:string,convert:(r:Row)=>T|null):Promise<T[]|null>{try{const source=await api(method,site);const result=source.map(convert).filter((r):r is NonNullable<T>=>r!==null);return source.length&&!result.length?null:result;}catch{return null;}}
-export async function refreshBing(){
- if(process.env.VERCEL_ENV!=="production"||!await communicationStaff())throw Error("not-authorised");
+export async function refreshBing(cronAuth?:string){
+ if(process.env.VERCEL_ENV!=="production"||(!(cronAuth&&validSchedulerAuth(cronAuth))&&!await communicationStaff()))throw Error("not-authorised");
  const col=await collection(),checkedAt=new Date();let site:string;
  try{const sites=await api("GetUserSites");const found=sites.find(s=>siteMatch(s.Url)&&s.IsVerified===true);if(!found)throw Error("site-not-verified");site=String(found.Url);}
  catch(e){const reason=e instanceof Error?e.message:"unknown";const safe=/^(missing-key|site-not-verified|http-\d{3}|timeout|network|unexpected-response|response-too-large)$/.test(reason)?reason:"unknown";await col.updateOne({_id:id},{$set:{status:"unavailable",checkedAt,reason:safe}},{upsert:true});return {ok:false,reason:safe};}

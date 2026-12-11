@@ -1,5 +1,6 @@
 import "server-only";
 import {headers} from "next/headers";
+import {validSchedulerAuth} from "@/lib/marketing-campaign-scheduler";
 import {communicationStaff} from "@/lib/creative-communication";
 const property="567671127";
 const account="ziprus-analytics@ziprus-creative.iam.gserviceaccount.com";
@@ -51,8 +52,8 @@ async function load(days:7|30){
 }
 export type GoogleAnalyticsReport=Awaited<ReturnType<typeof load>>;
 let cache=new Map<number,{until:number;report:GoogleAnalyticsReport}>();
-export async function googleAnalyticsReport(days:7|30=7):Promise<GoogleAnalyticsReport|{status:"unavailable";reason:Failure}>{
- if(!await communicationStaff())return {status:"unavailable",reason:"report-permission"};
+export async function googleAnalyticsReport(days:7|30=7,cronAuth?:string):Promise<GoogleAnalyticsReport|{status:"unavailable";reason:Failure}>{
+ if(!(cronAuth&&validSchedulerAuth(cronAuth))&&!await communicationStaff())return {status:"unavailable",reason:"report-permission"};
  if(process.env.VERCEL_ENV!=="production")return {status:"unavailable",reason:"not-production"};
  const old=cache.get(days);if(old&&old.until>Date.now())return old.report;
  try{const report=await load(days);cache.set(days,{until:Date.now()+60000,report});return report;}catch(e){const reason=e instanceof ReportingError?e.code:"report-unavailable";console.warn("GA4 reporting unavailable:",reason);return {status:"unavailable",reason};}
@@ -87,8 +88,8 @@ async function loadSearch(days:7|28|90){
 }
 export type SearchConsoleReport=Awaited<ReturnType<typeof loadSearch>>;
 const searchCache=new Map<number,{until:number;report:SearchConsoleReport}>();
-export async function searchConsoleReport(days:7|28|90=28):Promise<SearchConsoleReport|{status:"unavailable";reason:Failure}>{
- if(!await communicationStaff())return {status:"unavailable",reason:"report-permission"};
+export async function searchConsoleReport(days:7|28|90=28,cronAuth?:string):Promise<SearchConsoleReport|{status:"unavailable";reason:Failure}>{
+ if(!(cronAuth&&validSchedulerAuth(cronAuth))&&!await communicationStaff())return {status:"unavailable",reason:"report-permission"};
  if(process.env.VERCEL_ENV!=="production")return {status:"unavailable",reason:"not-production"};
  const old=searchCache.get(days);if(old&&old.until>Date.now())return old.report;
  try{const report=await loadSearch(days);searchCache.set(days,{until:Date.now()+300000,report});return report;}catch(e){const reason=e instanceof ReportingError?e.code:"report-unavailable";console.warn("Search Console reporting unavailable:",reason);return {status:"unavailable",reason};}
