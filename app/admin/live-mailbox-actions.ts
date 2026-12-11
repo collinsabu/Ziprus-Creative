@@ -1,5 +1,6 @@
 "use server";
 import {communicationStaff} from "@/lib/creative-communication";
+import {recordMailboxCheck} from "@/lib/creative-mail-connection-evidence";
 import {throttle} from "@/lib/cms-auth";
 import {mailboxConfigured,mailboxFolder,readMailboxHeaders,readMailboxMessage,setMailboxSeen,moveMailboxMessage,moveDestination,readRelatedMail,type ThreadResult,type MoveResult,type SeenResult,type MailboxResult,type DetailResult} from "@/lib/creative-mailbox";
 import {parseMailboxKey,type MailboxKey} from "@/lib/creative-mailbox-config";
@@ -12,7 +13,7 @@ export async function loadLiveMailbox(_previous:MailboxResult,form:FormData):Pro
    if(!await permitted(actor._id,account))return {status:"limited"};
    const folder=mailboxFolder(form.get("folder"))||"inbox";
    const raw=String(form.get("page")||"1"),page=/^\d{1,6}$/.test(raw)?Math.max(1,Number(raw)):1;
-   return {status:"ok",snapshot:await readMailboxHeaders(folder,page,account)};
+   const snapshot=await readMailboxHeaders(folder,page,account);await recordMailboxCheck(account,"imap",true,new Date(snapshot.checkedAt)).catch(()=>{});return {status:"ok",snapshot};
  }catch{console.warn("Live mailbox read unavailable");return {status:"unavailable"};}
 }
 export async function openLiveMessage(_previous:DetailResult,form:FormData):Promise<DetailResult>{

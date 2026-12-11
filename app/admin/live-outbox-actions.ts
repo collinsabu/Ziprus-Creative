@@ -1,5 +1,6 @@
 "use server";
 import {communicationStaff} from "@/lib/creative-communication";
+import {recordMailboxCheck} from "@/lib/creative-mail-connection-evidence";
 import {throttle} from "@/lib/cms-auth";
 import {prepareDraft,sendPreparedDraft,type DraftResult,type SendHistoryResult,readSendHistory,smtpEnabled,type ReplyThread,verifyOutgoingMailbox,type SmtpDiagnosticResult} from "@/lib/creative-outbox";
 import {mailboxFolder,readMailboxMessage} from "@/lib/creative-mailbox";
@@ -33,7 +34,7 @@ export async function sendLiveEmail(_state:DraftResult,form:FormData):Promise<Dr
  if(form.get("confirmed")!=="on")return {status:"invalid"};
  try{
  if(!await throttle("creative-send-user:"+actor._id)||!await throttle("creative-send-"+account))return {status:"limited"};
- return await sendPreparedDraft(actor._id,String(form.get("id")||""),account);
+ const result=await sendPreparedDraft(actor._id,String(form.get("id")||""),account);if(result.status==="accepted"||result.status==="partial")await recordMailboxCheck(account,"smtp",true).catch(()=>{});return result;
  }catch{return {status:"uncertain"};}
 }
 
@@ -49,5 +50,5 @@ export async function loadLiveSendHistory(_state:SendHistoryResult,form:FormData
 export async function checkOutgoingMailbox(_state:SmtpDiagnosticResult,form:FormData):Promise<SmtpDiagnosticResult>{
  const actor=await communicationStaff();if(!actor)return {status:"forbidden"};
  const account=parseMailboxKey(form.get("account"));if(!account||!smtpEnabled(account))return {status:"disabled"};
- try{if(!await throttle("creative-smtp-check-user:"+actor._id)||!await throttle("creative-smtp-check-"+account))return {status:"limited"};return await verifyOutgoingMailbox(account);}catch{return {status:"failed",diagnostic:{code:"UNKNOWN",stage:"verify"}};}
+ try{if(!await throttle("creative-smtp-check-user:"+actor._id)||!await throttle("creative-smtp-check-"+account))return {status:"limited"};const result=await verifyOutgoingMailbox(account);if(result.status==="ok"||result.status==="failed")await recordMailboxCheck(account,"smtp",result.status==="ok").catch(()=>{});return result;}catch{return {status:"failed",diagnostic:{code:"UNKNOWN",stage:"verify"}};}
 }

@@ -65,6 +65,13 @@ export async function readMailboxHeaders(folder:MailboxFolder="inbox",requestedP
  }
 }
 
+export async function verifyIncomingMailbox(account:MailboxKey):Promise<boolean>{
+ if(!imapConfigured(account))return false;
+ const client=new ImapFlow({host,port:993,secure:true,auth:{user:mailboxAddress(account),pass:mailboxPassword(account)!},tls:{rejectUnauthorized:true,minVersion:"TLSv1.2"},logger:false,logRaw:false,disableAutoIdle:true,connectionTimeout:4000,greetingTimeout:4000,socketTimeout:5000,maxResponseSize:4*1024*1024});
+ client.on("error",()=>{});let expired=false;const deadline=setTimeout(()=>{expired=true;client.close();},12000);
+ try{await client.connect();if(expired)return false;const lock=await client.getMailboxLock("INBOX",{readOnly:true});try{return !!client.mailbox&&!expired;}finally{lock.release();}}catch{return false;}finally{clearTimeout(deadline);client.close();}
+}
+
 export type MessageDetail={uid:number;receivedAt:string|null;subject:string;sender:string;senderAddress?:string;replyAddress:string;recipient:string;messageId?:string;references?:string[];inReplyTo?:string;body:string;bodyLimited:boolean;html?:MailHtml;attachments:{name:string;size:number}[];attachmentCount:number};
 export type DetailResult={status:"idle"|"ok"|"forbidden"|"unconfigured"|"limited"|"unavailable"|"stale"|"too-large";message?:MessageDetail};
 const maxSource=MAX_EMAIL_SOURCE_BYTES;
