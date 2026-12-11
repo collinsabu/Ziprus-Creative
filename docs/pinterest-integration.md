@@ -1,0 +1,7 @@
+# Pinterest approval-stage integration
+
+Keep PINTEREST_OAUTH_ENABLED=false until Trial approval. Configure the exact callback and expected Pinterest profile username (not display name). Generate an independent 32-byte hexadecimal key. App credentials belong in Vercel production only. Read scopes: user_accounts:read, boards:read. Access tokens encrypted using AES-256-GCM; refresh tokens deliberately not stored in this phase. Reconnect after expiry. Verify account identity and first board-list response; no board data persisted or displayed yet. No write scopes, automatic publishing, scheduling, analytics or Pinterest data sent to Hannah. Manual image Pin drafts support title, description, board name and official-domain destination URL. Planned dates are reminders. Trial-created API Pins are visible only to their creator; Standard access is required before public API publication.
+
+Manual verification after build: sign in as owner and manager, confirm disabled gate, create and reopen draft, reject invalid title/description/domain/video, confirm no publish or schedule buttons, record manual publication, confirm other channels unchanged. After approval: configure credentials and expected username, test consent rejection, wrong user, replay/expired state, connection verification, disconnect and expiration. Revoke provider permission separately. No live test until approval.
+
+Official docs: https://developers.pinterest.com/docs/getting-started/set-up-authentication-and-authorization/
