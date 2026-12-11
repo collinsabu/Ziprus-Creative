@@ -1,0 +1,3 @@
+# IndexNow setup
+
+Production-only verification and authorised manual submission of currently published canonical sitemap URLs. The ownership key is public by design, not a private Webmaster API credential. Check the key file after deployment, then submit one changed public URL or initial setup test. HTTP 200 accepted; 202 validation pending. Neither proves indexing. Rate-limited; no automatic retries or bulk sends. Automatic publication-change hooks and removed-URL handling are deferred until live verification. Bing reporting requires separate credentials. See https://www.indexnow.org/documentation.
