@@ -12,7 +12,12 @@ export const managementQuestions=[
  {id:"resend",label:"Is our Resend integration working?"},
  {id:"campaign-focus",label:"What should our next marketing campaign focus on?"},
  {id:"marketing-attention",label:"What marketing activities require my attention?"},
- {id:"campaign-performance",label:"How are our email campaigns performing?"}
+ {id:"campaign-performance",label:"How are our email campaigns performing?"},
+ {id:"seo-performance",label:"How is our website performing on Google and Bing?"},
+ {id:"seo-keywords",label:"Which search keywords should we review?"},
+ {id:"seo-pages",label:"Which website pages need SEO review?"},
+ {id:"seo-indexing",label:"What is our indexing and IndexNow status?"},
+ {id:"seo-priorities",label:"What SEO improvements should we prioritise?"}
 ] as const;
 export type ManagementQuestion=typeof managementQuestions[number]["id"];
 export type ManagementItem={title:string;detail:string;href:string};
@@ -30,11 +35,24 @@ export function londonDate(date:Date){
 export const marketingQuestionIds=["subscribers","eligible","groups","schedules","resend","campaign-focus","marketing-attention","campaign-performance"] as const;
 export type MarketingQuestion=typeof marketingQuestionIds[number];
 export function isMarketingQuestion(q:ManagementQuestion|undefined):q is MarketingQuestion{return marketingQuestionIds.some(x=>x===q);}
+export const seoQuestionIds=["seo-performance","seo-keywords","seo-pages","seo-indexing","seo-priorities"] as const;
+export type SeoQuestion=typeof seoQuestionIds[number];
+export function isSeoQuestion(q:ManagementQuestion|undefined):q is SeoQuestion{return seoQuestionIds.some(id=>id===q);}
 export function classifyManagementQuestion(raw:string):ManagementQuestion|null{
  const q=raw.trim().toLowerCase();
  // Exact supported labels and bounded read-only paraphrases; never send or mutate records.
  if(!q||q.length>240)return null;
  const exact=managementQuestions.find(x=>x.label.toLowerCase().replace(/\?$/,"")===q.replace(/\?$/,""));if(exact)return exact.id;
+ // Narrow SEO paraphrases; only supported default report periods, never commands.
+ if(!/\b(yesterday|tomorrow|last|week|month|year|between|since|before|after|send|delete|publish|create|change|update|remove|automatically)\b/.test(q)){
+  const matches:SeoQuestion[]=[];
+  if(/\b(indexnow|indexing|indexed)\b/.test(q)&&/\b(status|working|connected|how many|pages|check)\b/.test(q))matches.push("seo-indexing");
+  if(/\b(keywords?|search terms?|search queries)\b/.test(q)&&/\b(review|target|opportunities|recommend|which|prioriti[sz]e)\b/.test(q))matches.push("seo-keywords");
+  if(/\b(pages?|products?|services?)\b/.test(q)&&/\b(seo|search)\b/.test(q)&&/\b(review|underperforming|improve|attention|which)\b/.test(q))matches.push("seo-pages");
+  if(/\b(seo|search)\b/.test(q)&&/\b(priorities|prioriti[sz]e|improvements?|recommendations?)\b/.test(q)&&!matches.length)matches.push("seo-priorities");
+  if(/\b(google|bing|seo|search)\b/.test(q)&&/\b(performance|performing|clicks|impressions|traffic|visibility)\b/.test(q)&&!matches.length)matches.push("seo-performance");
+  if(matches.length)return matches.length===1?matches[0]:null;
+ }
  const marketingMatches:ManagementQuestion[]=[];
  if(!/\b(yesterday|last|tomorrow|week|month|year|between|since|before|after|send|delete|move|publish|create|change|update|automatically|remove|unsubscribe|subscribe)\b/.test(q)){
  if(/\b(how many|count|number of)\b/.test(q)&&/\bsubscribers?\b/.test(q)&&!/\b(eligible|groups?|audiences?|pending|unsubscribed|suppressed)\b/.test(q))marketingMatches.push("subscribers");
