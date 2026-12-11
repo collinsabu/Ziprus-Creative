@@ -212,3 +212,16 @@
 
 /* Separate the platform picker from the selected publishing editor. */
 @media(max-width:760px){.editor{margin-block-start:24px}}
+
+/* TikTok manual video preparation */
+.tiktokWorkspace{align-items:start}
+.tiktokNotice{display:grid;gap:5px;border:1px solid #e3e8ef;background:#f7f8fa;padding:12px;border-radius:10px;color:#17263c}
+.tiktokNotice small,.tiktokManual small{color:#526173;line-height:1.5;font-size:.8rem}
+.tiktokManual{display:grid;gap:10px;border:1px solid #e0e6ee;border-radius:12px;padding:13px}
+.tiktokSave{display:block;width:100%;min-height:48px;border:0;border-radius:11px;background:#15202b;color:#fff;font:inherit;font-weight:700;cursor:pointer;padding:12px 18px}
+.tiktokSave:hover:not(:disabled){background:#283849}.tiktokSave:disabled{opacity:.55;cursor:not-allowed}.tiktokSave:focus-visible{outline:2px solid #1769ae;outline-offset:3px}
+.tiktokPreview{background:#fff!important;max-width:360px;width:100%;box-sizing:border-box;justify-self:center;overflow-wrap:anywhere}
+.tiktokPreview>video,.tiktokEmpty{width:100%;aspect-ratio:9/16;max-height:540px!important;object-fit:contain;border-radius:13px;background:#15202b}
+.tiktokEmpty{min-height:0!important;display:grid!important;align-content:center;justify-items:center;gap:8px;color:#fff!important}
+.tiktokEmpty small{color:#d6dce5!important}
+@media(max-width:600px){.tiktokPreview{max-width:300px;margin-inline:auto}.tiktokWorkspace{gap:14px}}
