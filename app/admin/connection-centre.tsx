@@ -16,6 +16,8 @@ import {googleConnectionChecks} from "@/lib/creative-connection-health";
 import {googleAnalyticsHelp} from "@/lib/google-reporting";
 import {saveConnectionProgress} from "./marketing-actions";
 import {checkGoogleIntegration,checkMailIntegration} from "./connection-health-actions";
+import {bingConfigured,bingStatus,bingReason} from "@/lib/creative-bing";
+import {BingCheckForm} from "./bing-check-form";
 import {IndexNowConnection} from "./indexnow-connection";
 import {ConnectionCheckButton} from "./connection-check-button";
 import {mailboxConnectionChecks} from "@/lib/creative-mail-connection-evidence";
@@ -43,16 +45,17 @@ function socialSummary(s:SocialState,readOnly=false):Summary{
  return {tone:"verified",label:readOnly?"Connected · read-only":"Connected · last verified",detail:readOnly?"Read access only; publishing is not enabled.":"Provider access was verified at the recorded time.",date:s.record.checkedAt};
 }
 const destinations:Record<string,{href:string;label:string}>={
+ bing:{href:root+"&view=seo&kind=bing",label:"Bing search dashboard"},
  facebook:{href:root+"&view=social&kind=compose-facebook#post-editor",label:"Create Facebook post"},instagram:{href:root+"&view=social&kind=compose-instagram#post-editor",label:"Create Instagram post"},youtube:{href:root+"&view=social&kind=youtube-library",label:"Video library"},linkedin:{href:root+"&view=social&kind=compose-linkedin#post-editor",label:"Prepare post"},pinterest:{href:root+"&view=social&kind=compose-pinterest#post-editor",label:"Prepare Pin"},tiktok:{href:root+"&view=social&kind=compose-tiktok#post-editor",label:"Prepare video"},"google-business":{href:root+"&view=social&kind=compose-google-business#post-editor",label:"Prepare local update"},"search-console":{href:root+"&view=seo&kind=search-console",label:"Search performance"},ga4:{href:root+"&view=seo&kind=google-analytics",label:"Analytics dashboard"},"sales-email":{href:root+"&view=inbox&kind=mailbox",label:"Open email inbox"},newsletter:{href:root+"&view=campaigns",label:"Open email campaigns"},sms:{href:root+"&view=campaigns&kind=sms",label:"Open SMS planner"}
 };
 export async function ConnectionManager(){
  if(!await communicationStaff())redirect("/admin?error=forbidden");
- const [ig,fb,yt,li,pin,legacy,google,delivery,mailChecks]=await Promise.all([
+ const [ig,fb,yt,li,pin,legacy,google,delivery,mailChecks,bing]=await Promise.all([
  metaStatus(),facebookStatus(),youtubeStatus(),linkedinStatus(),pinterestStatus(),
  (await connectionRegister()).find({}).toArray().catch(()=>null),
  googleConnectionChecks().catch(()=>null),
  campaignTests().then(c=>c.findOne({"events.delivered":{$type:"date"}},{projection:{_id:0,"events.delivered":1},sort:{"events.delivered":-1}})).catch(()=>undefined),
- mailboxConnectionChecks().catch(()=>null)
+ mailboxConnectionChecks().catch(()=>null),bingStatus().catch(()=>undefined)
  ]);
  const map=new Map((legacy||[]).map(r=>[r._id,r]));
  const mail=mailboxAccounts(),readyMail=mail.filter(m=>m.configured).length,sendMail=mail.filter(m=>m.sending).length;
@@ -65,7 +68,7 @@ export async function ConnectionManager(){
  "google-business":{tone:"manual",label:"Manual publishing · API pending",detail:"Business profile set up (reported). Prepare updates here; provider eligibility has not been rechecked."},
  "sales-email":{tone:mailIssue?"attention":verifiedMail?"verified":enabledMail.length?"configured":"setup",label:mailIssue?"Mailbox check needs attention":verifiedMail?(verifiedMail===enabledMail.length?"Connected · enabled services verified":"Partially verified") :enabledMail.length?"Configured · check access":"Mailbox configuration required",detail:readyMail+" of "+mail.length+" incoming configured · "+sendMail+" of "+mail.length+" outgoing enabled · "+verifiedMail+" of "+enabledMail.length+" enabled connections last verified."},
  newsletter:{tone:campaignReady?(delivered&&webhook?"verified":"configured"):"attention",label:campaignReady?(delivered&&webhook?"Signed test delivery recorded":"Delivery configured"):"Delivery checks / configuration required",detail:"Subscription verification "+(n.verificationReady?"configured":"not ready")+" · Campaign sending "+(campaignReady?"enabled":"disabled")+" · Webhook "+(webhook?"configured":"not configured")+".",lastSuccess:delivered},
- bing:{tone:"configured",label:"Website registered · reporting setup pending",detail:"Website import and sitemap submission confirmed by owner on 11 December 2026. IndexNow verification and Webmaster reporting access are separate."},
+ bing:!bingConfigured()?{tone:"setup",label:"API configuration required",detail:"Website registered and sitemap submitted. Add the secure Webmaster API key."}:bing===undefined?{tone:"attention",label:"Status unavailable",detail:"Verification record could not be loaded."}:bing?.status==="verified"?{tone:"verified",label:"Connected · last verified",detail:"Bing returned the verified official website property. Report availability is shown separately.",date:bing.checkedAt,lastSuccess:bing.lastSuccessAt}:bing?.status==="unavailable"?{tone:"attention",label:"Connection needs attention",detail:bingReason(bing.reason),date:bing.checkedAt,lastSuccess:bing.lastSuccessAt}:{tone:"configured",label:"API configured · check access",detail:"Verify access to the official website and retrieve the initial reports."},
  whatsapp:{tone:"setup",label:"Setup required",detail:"No live WhatsApp connection in this workspace. A separate business number and Meta authorisation are required."},
  sms:{tone:"setup",label:"Planning only",detail:"No SMS delivery provider is connected. Consent and opt-out handling are required before enabling sending."}
  };
@@ -80,7 +83,7 @@ export async function ConnectionManager(){
  {groups.map(g=><section key={g} className={styles.group}><h3>{g}</h3><div className={styles.cards}>{connectionDefinitions.filter(c=>c.group===g).map(c=>{const s=summaries[c.id]||{tone:"setup" as const,label:"Setup required",detail:c.setup},r=map.get(c.id),dest=destinations[c.id],social=["facebook","instagram","youtube","linkedin","pinterest","tiktok","google-business"].includes(c.id),legacyOnly=["whatsapp","sms","google-business"].includes(c.id);
  return <article key={c.id} id={"connection-"+c.id} className={styles.card}><div className={styles.cardHead}><span className={styles.mark}>{social?<SocialBrandIcon platform={c.id} size={29}/>:<AdminIcon kind={g==="Search & analytics"?"chart":"mail"}/>}</span><div><h4>{c.name==="Sales email"?"Business email":c.name==="Newsletter delivery"?"Newsletter · Resend":c.name}</h4><span className={styles.status} data-tone={s.tone}><i/>{s.label}</span></div></div><p>{s.detail}</p>{s.date&&<small>Last checked: {format(s.date)} UK</small>}{s.lastSuccess&&<small>Last successful {c.id==="newsletter"?"signed delivery test":"report"}: {format(s.lastSuccess)} UK</small>}
  {c.id==="sales-email"&&<div className={styles.mail}>{mail.map(m=><div key={m.key}><strong>{m.address}</strong>{(["imap","smtp"] as const).map(protocol=>{const state=mailState(m.key,protocol,protocol==="imap"?m.configured:m.sending);return <section key={protocol}><span className={styles.status} data-tone={state.tone}><i/>{protocol==="imap"?"Incoming":"Outgoing"}: {state.label}</span>{state.record&&<small>Last checked: {format(state.record.checkedAt)} UK{state.record.status!=="verified"&&state.record.lastSuccessAt?" · Last successful: "+format(state.record.lastSuccessAt)+" UK":""}</small>}</section>})}{(m.configured||m.sending)&&<form action={checkMailIntegration}><input type="hidden" name="account" value={m.key}/><ConnectionCheckButton label="Check mailbox connection"/></form>}</div>)}</div>}
- {c.id==="bing"&&<IndexNowConnection/>}
+ {c.id==="bing"&&<>{bingConfigured()&&<BingCheckForm/>}<IndexNowConnection/></>}
  {c.id==="newsletter"&&<small>{campaignManualLiveEnabled()?"Manual live campaign delivery enabled.":"Manual live campaign delivery not enabled."}{delivery===undefined?" Test history unavailable.":!delivered?" No signed delivered test found.":""}</small>}
  <div className={styles.actions}>{dest&&<Link prefetch={false} className="action secondary" href={dest.href}>{dest.label} →</Link>}{(c.id==="ga4"||c.id==="search-console")&&<form action={checkGoogleIntegration}><input type="hidden" name="id" value={c.id}/><ConnectionCheckButton label="Check access"/></form>}{c.url&&<a className="sales-open-link" href={c.id==="tiktok"?"https://www.tiktok.com/@zipruscreative":c.url} target="_blank" rel="noopener noreferrer">Open platform ↗</a>}</div>
  {["facebook","instagram","youtube","linkedin","pinterest"].includes(c.id)&&<details className={styles.details}><summary>Connection settings &amp; verification</summary>{c.id==="facebook"&&<FacebookConnection/>}{c.id==="instagram"&&<InstagramConnection/>}{c.id==="youtube"&&<YouTubeConnection/>}{c.id==="linkedin"&&<LinkedInConnection/>}{c.id==="pinterest"&&<PinterestConnection/>}</details>}
