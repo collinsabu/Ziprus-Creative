@@ -37,7 +37,7 @@ export async function saveContentDraft(f:FormData){
  const pinterestBoard=val(f,"pinterestBoard"),pinterestLink=val(f,"pinterestLink");
  const validPinLink=(()=>{try{const u=new URL(pinterestLink);return pinterestLink.length<=1000&&u.origin==="https://zipruscreative.co.uk"&&!u.username&&!u.password;}catch{return false;}})();
  const googleFields=(c:string)=>c==="google-business"?{googleAction,googleActionUrl}:c==="pinterest"?{pinterestBoard,pinterestLink}:{};
- const validPinterestRow=(r:ContentDraft)=>r.channel!=="pinterest"||r.title.length<=100&&r.caption.length<=500&&!!pinterestBoard&&pinterestBoard.length<=100&&validPinLink&&!r.videoUrl;
+ const validPinterestRow=(r:ContentDraft)=>r.channel!=="pinterest"||!!val(f,"title")&&r.title.length<=100&&r.caption.length<=500&&!!pinterestBoard&&pinterestBoard.length<=100&&validPinLink&&!r.videoUrl;
  const validGoogleRow=(r:ContentDraft)=>r.channel!=="google-business"||validGoogleAction&&r.caption.length<=1500&&!r.videoUrl;
  const validLinkedInRow=(r:ContentDraft)=>r.channel!=="linkedin"||r.caption.length<=3000;
  const videoUrl=val(f,"videoUrl"),artworkUrl=val(f,"artworkUrl"),artworkAlt=val(f,"artworkAlt"),plannedTime=val(f,"plannedTime");const validArtwork=(!videoUrl||!artworkUrl&&await verifySocialVideo(videoUrl))&&safeSocialArtwork(artworkUrl)&&artworkAlt.length<=180&&(!artworkUrl||!!artworkAlt);const validDate=validDueDate(plannedDate)&&(!plannedDate||plannedDate>="2000-01-01"&&plannedDate<="2099-12-31");const validTime=!plannedTime||!!plannedDate&&/^([01][0-9]|2[0-3]):[0-5][0-9]$/.test(plannedTime);

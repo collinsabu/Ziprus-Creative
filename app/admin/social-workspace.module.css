@@ -190,3 +190,22 @@
 .insightsHeader{display:flex;gap:10px;align-items:center}.insightsHeader h3{font-size:1.02rem;color:#352653;margin:0}.insightsHeader p{font-size:.78rem;color:#6c6084;margin:3px 0 0}
 .insightsList{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:9px}.insightsList article{display:flex;gap:9px;align-items:flex-start;background:#fff;border:1px solid #e8e1f2;border-radius:10px;padding:11px;min-width:0}.insightsList article>div{flex:1;min-width:0}.insightsList strong{font-size:.88rem;color:#352653;line-height:1.4}.insightsList p{font-size:.81rem;color:#59657a;line-height:1.5;margin:5px 0 8px}.insightsList a{font-size:.8rem;color:#6944a5;font-weight:600;text-decoration:none}
 @media(max-width:600px){.hannahInsights{padding:11px}.insightsList{grid-template-columns:minmax(0,1fr)}}
+
+/* Pinterest-only composer */
+.pinWorkspace{align-items:start}
+.pinNotice{margin:0;padding:11px 13px;border-radius:10px;background:#f5f6f8;color:#49566a;font-size:.87rem;line-height:1.5}
+.pinDetails{display:grid;gap:12px;min-width:0}
+.pinDetails>small{color:#637083;font-size:.8rem;line-height:1.4}
+.pinManual{border-top:1px solid #e5e7eb;padding-top:10px;color:#455369}
+.pinManual summary{cursor:pointer;font-size:.86rem;font-weight:600}
+.pinManual>div{margin-top:9px}
+.pinSave{display:block;width:100%;min-height:48px;border:0;border-radius:24px;background:#e60023;color:#fff;font:inherit;font-weight:700;padding:12px 20px;cursor:pointer}
+.pinSave:hover:not(:disabled){background:#bf0020}
+.pinSave:disabled{background:#e4e7ec;color:#667085;cursor:not-allowed}
+.pinSave:focus-visible{outline:2px solid #1769ae;outline-offset:3px}
+.pinPreview{background:#fff!important;border-radius:18px!important;max-width:420px;width:100%;justify-self:center;box-sizing:border-box;overflow-wrap:anywhere}
+.pinPreview>img{width:100%;height:auto;aspect-ratio:2/3;object-fit:contain!important;background:#f4f5f6;border-radius:16px!important;max-height:none!important}
+.pinEmpty{aspect-ratio:2/3;min-height:0!important;display:grid!important;align-content:center;justify-items:center;gap:8px;border-radius:16px!important;background:#f2f3f5}
+.pinPreviewTitle{font-size:1.15rem;line-height:1.3;margin:12px 0 4px;color:#17263c}
+.pinDomain{display:block;color:#637083;font-size:.8rem}
+@media(max-width:600px){.pinPreview{max-width:340px;margin-inline:auto}.pinWorkspace{gap:14px}}
