@@ -1,0 +1,3 @@
+# Hannah Marketing Intelligence Centre
+
+Read-only consolidation using existing internal workload, campaign analytics, saved SEO reports, stored Bing metrics, publishing records and campaign attribution. Optional live read checks reuse GA4, Search Console, Meta and owner-only YouTube reporting. Internal period is 7 or 30 UK calendar days; provider dates and all-time counts are explicitly labelled. No automatic outbound actions, no new credentials, no new cron job, no fabricated ROAS or unique lead metrics. Source failures are represented independently. Existing daily SEO report cron still needs configuration and live verification if not already completed. Live checks may take longer than stored-report mode.
