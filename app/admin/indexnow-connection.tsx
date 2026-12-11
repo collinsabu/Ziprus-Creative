@@ -1,6 +1,7 @@
 import {indexNowStatus} from "@/lib/creative-indexnow";
 import {commercialOrigin} from "@/lib/commercial-search-config";
 import {indexNowPath} from "@/lib/indexnow-config";
+import {IndexNowAutomation} from "./indexnow-automation";
 import {IndexNowForm} from "./indexnow-form";
 const fmt=(d:Date)=>d.toLocaleString("en-GB",{timeZone:"Europe/London"});
 export async function IndexNowConnection(){
@@ -13,5 +14,5 @@ export async function IndexNowConnection(){
  <IndexNowForm mode="verify" origin={commercialOrigin}/>
  <details><summary>Submit a new or changed public URL</summary><IndexNowForm mode="submit" origin={commercialOrigin}/></details>
  {r?.submissionAt&&<><small>Last submission: {fmt(r.submissionAt)} UK time</small><small style={{overflowWrap:"anywhere"}}>{r.submissionUrl}</small><small>{r.submissionStatus==="accepted"?"Accepted (HTTP 200)":r.submissionStatus==="pending"?"Received · key validation pending (HTTP 202)":"Submission unsuccessful"+(r.submissionCode?" (HTTP "+r.submissionCode+")":" (network error)")}</small></>}
- <p className="overview-note">Only canonical pages in the published sitemap can be submitted. Acceptance does not guarantee indexing. Automatic change notifications and Bing Webmaster reporting are not yet enabled.</p></section>;
+ <p className="overview-note">Only canonical pages in the published sitemap can be submitted. Acceptance does not guarantee indexing. Manual submissions are separate from automatic change notifications. Bing Webmaster reporting is available in SEO & Analytics.</p><IndexNowAutomation/></section>;
 }
