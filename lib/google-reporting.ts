@@ -58,6 +58,18 @@ export async function googleAnalyticsReport(days:7|30=7,cronAuth?:string):Promis
  const old=cache.get(days);if(old&&old.until>Date.now())return old.report;
  try{const report=await load(days);cache.set(days,{until:Date.now()+60000,report});return report;}catch(e){const reason=e instanceof ReportingError?e.code:"report-unavailable";console.warn("GA4 reporting unavailable:",reason);return {status:"unavailable",reason};}
 }
+// A dedicated single-day report. Never substitute a rolling seven-day total.
+export async function googleAnalyticsDay(day:"today"|"yesterday"){
+ if(!await communicationStaff())return {status:"unavailable" as const,reason:"report-permission" as Failure};
+ try{
+ const token=await googleToken(),asOf=new Date().toISOString();
+ const report=await requestJson(endpoint+":runReport",{dateRanges:[{startDate:day,endDate:day}],dimensions:dimension("date"),metrics:metrics("screenPageViews","sessions","activeUsers"),limit:1},token) as Report;
+ const row=report.rows?.[0],date=row?.dimensionValues?.[0]?.value||null;
+ const read=(i:number)=>{const v=row?.metricValues?.[i]?.value;return typeof v==="string"&&/^\d+$/.test(v)&&Number.isSafeInteger(Number(v))?Number(v):null;};
+ const timezone=report.metadata?.timeZone||null;
+ return {status:"connected" as const,day,asOf,timezone,date:date&&/^\d{8}$/.test(date)?date.slice(0,4)+"-"+date.slice(4,6)+"-"+date.slice(6):null,views:read(0),sessions:read(1),users:read(2),limited:!!(report.metadata?.subjectToThresholding||report.metadata?.dataLossFromOtherRow||report.metadata?.samplingMetadatas?.length)};
+ }catch(e){return {status:"unavailable" as const,reason:e instanceof ReportingError?e.code:"report-unavailable" as Failure};}
+}
 export const googleAnalyticsHelp:Record<Failure,string>={"not-production":"Reporting is restricted to Vercel production.","missing-oidc":"Vercel did not supply a runtime OIDC token. Check project OIDC configuration.","identity-mismatch":"The runtime issuer, audience or production subject does not match the configured identity.","token-exchange":"Google rejected the federated token. Check provider ID, issuer, audience, mapping and production condition.","service-account":"Check IAM Service Account Credentials API and the exact Workload Identity User binding on the service account.","report-permission":"Check Analytics Data API is enabled and the service account has Viewer access to property 567671127.","quota":"Google reporting quota reached. Try again later.","report-unavailable":"Google reporting could not be retrieved. Try again or inspect server logs."};
 
 const searchProperty="sc-domain:zipruscreative.co.uk";

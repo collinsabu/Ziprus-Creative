@@ -7,6 +7,7 @@ import {emailConversations,channelFilter,type EmailConversation} from "@/lib/cre
 import {quotations,gbp} from "@/lib/customer-projects";
 import {reviewEmail} from "@/lib/hannah-email-review";
 import {ukToday} from "@/lib/creative-finance";
+import {googleAnalyticsDay,googleAnalyticsHelp} from "@/lib/google-reporting";
 import {seoManagementSources} from "@/lib/hannah-seo-intelligence";
 import {parseManagementQuestion,classifyManagementQuestion,isMarketingQuestion,isSeoQuestion,type ManagementAnswer,type ManagementQuestion,type ManagementSource} from "@/lib/hannah-management-questions";
 import {liveMarketingSources} from "@/lib/hannah-live-marketing";
@@ -48,6 +49,12 @@ async function quoteSources():Promise<ManagementSource[]>{
   }catch{return unavailable(item.label);}
  }));
 }
+async function websiteDay(day:"today"|"yesterday"):Promise<ManagementSource[]>{
+ const href="/admin?section=communication&view=seo&kind=google-analytics",r=await googleAnalyticsDay(day);
+ if(r.status==="unavailable")return [{label:"Google Analytics · "+day,status:"unavailable",detail:googleAnalyticsHelp[r.reason]+" No figure assumed.",items:[]}];
+ const timing=(r.date||"No dated row returned")+" · "+(r.timezone||"GA4 property timezone unavailable")+" · retrieved "+new Date(r.asOf).toLocaleString("en-GB",{timeZone:"Europe/London"})+" UK. "+(day==="today"?"Today is incomplete and GA4 data may be delayed. ":"Recent GA4 data may still change. ")+(r.limited?"Provider indicates reporting limitations. ":"");
+ return [{label:"Website page views · "+day,status:r.views===null?"unavailable":r.limited?"partial":"ok",...(r.views!==null&&!r.limited?{count:r.views}:{}),detail:timing+(r.views===null?"No usable page-view value returned; not assumed zero.":(r.limited?"Reported views: "+r.views.toLocaleString("en-GB")+". ":"")+"Page views include repeat views and are not unique people."),items:[{title:"Sessions",detail:r.sessions===null?"Unavailable":r.sessions.toLocaleString("en-GB"),href},{title:"Active users",detail:r.users===null?"Unavailable":r.users.toLocaleString("en-GB"),href}]}];
+}
 export async function askManagementQuestion(_previous:ManagementAnswer,form:FormData):Promise<ManagementAnswer>{
  const staff=await communicationStaff();if(!staff)return {status:"forbidden"};
  const raw=form.get("customQuestion");
@@ -57,6 +64,7 @@ export async function askManagementQuestion(_previous:ManagementAnswer,form:Form
  try{
   if(!await throttle("hannah-management:"+staff._id))return {status:"limited"};
   const today=ukToday();
+  if(question==="website-today"||question==="website-yesterday")return {status:"ok",question,ukDate:today,asOf:new Date().toISOString(),sources:await websiteDay(question==="website-today"?"today":"yesterday")};
   if(isSeoQuestion(question))return {status:"ok",question,ukDate:today,asOf:new Date().toISOString(),sources:await seoManagementSources(question)};
   if(isMarketingQuestion(question))return {status:"ok",question,ukDate:today,asOf:new Date().toISOString(),sources:await liveMarketingSources(question)};
   const results=await Promise.all([

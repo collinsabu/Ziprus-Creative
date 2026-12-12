@@ -6,13 +6,14 @@ import {askManagementQuestion} from "./hannah-management-question-actions";
 import {AdminIcon} from "./admin-icon";
 import {HannahAnswerText} from "./hannah-answer-text";
 import styles from "./hannah-dashboard.module.css";
-const starters=[["priorities","Today's priorities"],["urgent","Important emails"],["followups","Customer follow-ups"],["seo-performance","Search performance"],["campaign-focus","Next campaign"]] as const;
+const starters=[["priorities","Today's priorities"],["urgent","Important emails"],["followups","Customer follow-ups"],["seo-performance","Search performance"],["campaign-focus","Next campaign"],["website-today","Website views today"]] as const;
 const seoStarters=[["seo-priorities","SEO priorities"],["seo-performance","Search performance"],["seo-keywords","Keywords"],["seo-pages","Page opportunities"],["seo-indexing","Indexing status"]] as const;
 const badges={ok:"Available",partial:"Partial evidence",unavailable:"Unavailable","not-configured":"Not configured",limited:"Limited"};
 const label=(id:ManagementQuestion|undefined)=>managementQuestions.find(q=>q.id===id)?.label||"";
 const related:Partial<Record<ManagementQuestion,ManagementQuestion[]>>={
  priorities:["urgent","followups","quotations"],today:["urgent","opportunities"],urgent:["today","opportunities"],opportunities:["followups","quotations"],followups:["quotations","priorities"],quotations:["followups","priorities"],
  subscribers:["eligible","groups"],eligible:["groups","campaign-focus"],groups:["campaign-focus","schedules"],schedules:["campaign-performance","marketing-attention"],resend:["schedules","campaign-performance"],"campaign-focus":["groups","marketing-attention"],"marketing-attention":["schedules","seo-priorities"],"campaign-performance":["resend","eligible"],
+ "website-today":["website-yesterday","seo-performance"],"website-yesterday":["website-today","seo-performance"],
  "seo-performance":["seo-keywords","seo-pages","seo-indexing"],"seo-keywords":["seo-pages","seo-priorities"],"seo-pages":["seo-priorities","seo-indexing"],"seo-indexing":["seo-performance","seo-priorities"],"seo-priorities":["seo-keywords","seo-pages","seo-indexing"]
 };
 type LiveTurn={id:number;question:string;answer:ManagementAnswer;mode?:"live"};
@@ -36,7 +37,7 @@ function LiveAnswer({turn,latest,onAsk}:{turn:LiveTurn;latest:boolean;onAsk:(q:s
  {s.count!==undefined&&<strong className={styles.sourceValue}>{s.status==="partial"?"≥ ":""}{s.count.toLocaleString("en-GB")}</strong>}
  <p className={styles.sourceDetail}>{s.detail}</p>
  {!!s.items.length&&<details className={styles.evidence} open={s.items.length<=2||undefined}><summary>View {s.items.length} returned {s.items.length===1?"record":"records"}</summary>{s.items.map((item,i)=><div key={i} className={styles.item}><strong>{item.title}</strong><p>{item.detail}</p><Link href={item.href}>Open source →</Link></div>)}</details>}</section>)}</div>
- <details className={styles.answerNotes}><summary>How this answer was prepared</summary><p>{isSeoQuestion(a.question)?"Rules-based SEO review signals, not predicted rankings or sales. Search reports have different coverage and dates.":isMarketingQuestion(a.question)?"Recorded marketing data; test delivery is separate from live performance.":"Read status does not establish reply status. Subject signals are not confirmed leads. Inbox searches exclude messages moved to other folders."} No external AI request and no records changed.</p></details>
+ <details className={styles.answerNotes}><summary>How this answer was prepared</summary><p>{a.question==="website-today"||a.question==="website-yesterday"?"GA4 property-day report, not a real-time counter. Page views include repeat visits. Recent data may be incomplete.":isSeoQuestion(a.question)?"Rules-based SEO review signals, not predicted rankings or sales. Search reports have different coverage and dates.":isMarketingQuestion(a.question)?"Recorded marketing data; test delivery is separate from live performance.":"Read status does not establish reply status. Subject signals are not confirmed leads. Inbox searches exclude messages moved to other folders."} No external AI request and no records changed.</p></details>
  {latest&&a.question&&<div className={styles.nextQuestions}><small>Continue the conversation</small><div className={styles.suggestions}>{(related[a.question]||[]).map(id=><button key={id} type="button" onClick={()=>onAsk(label(id))}>{label(id)}</button>)}</div><button type="button" className={styles.textButton} onClick={()=>onAsk(label(a.question))}><AdminIcon kind="refresh"/> Ask again with current records</button></div>}
  </>}
  </div></div></article>;

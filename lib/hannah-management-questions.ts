@@ -13,6 +13,8 @@ export const managementQuestions=[
  {id:"campaign-focus",label:"What should our next marketing campaign focus on?"},
  {id:"marketing-attention",label:"What marketing activities require my attention?"},
  {id:"campaign-performance",label:"How are our email campaigns performing?"},
+ {id:"website-today",label:"How many website views did we get today?"},
+ {id:"website-yesterday",label:"How many website views did we get yesterday?"},
  {id:"seo-performance",label:"How is our website performing on Google and Bing?"},
  {id:"seo-keywords",label:"Which search keywords should we review?"},
  {id:"seo-pages",label:"Which website pages need SEO review?"},
@@ -43,6 +45,11 @@ export function classifyManagementQuestion(raw:string):ManagementQuestion|null{
  // Exact supported labels and bounded read-only paraphrases; never send or mutate records.
  if(!q||q.length>240)return null;
  const exact=managementQuestions.find(x=>x.label.toLowerCase().replace(/\?$/,"")===q.replace(/\?$/,""));if(exact)return exact.id;
+ // GA4 property-day questions, not search impressions or realtime visitors.
+ if(!/\b(send|delete|publish|create|change|update|remove|last|week|month|year|tomorrow|between|since|before|after|realtime|real.time|right now|google search|bing|impressions|clicks)\b/.test(q)&&/\b(website|site|pageviews?|page views?|ga4|analytics)\b/.test(q)&&/\b(views?|pageviews?|visits?|visitors?|users?|sessions?|traffic)\b/.test(q)){
+  const today=/\btoday\b/.test(q),yesterday=/\byesterday\b/.test(q);
+  if(today!==yesterday)return today?"website-today":"website-yesterday";
+ }
  // Narrow SEO paraphrases; only supported default report periods, never commands.
  if(!/\b(yesterday|tomorrow|last|week|month|year|between|since|before|after|send|delete|publish|create|change|update|remove|automatically)\b/.test(q)){
   const matches:SeoQuestion[]=[];
