@@ -12,7 +12,27 @@ const collection=async()=>(await getDatabase()).collection<CheckoutTest>("creati
 function configuration(){const key=(process.env.STRIPE_SECRET_KEY||"").trim();return {key,ready:process.env.CREATIVE_STRIPE_TEST_ENABLED==="true"&&/^(sk|rk)_test_[A-Za-z0-9_]+$/.test(key),scope:createHash("sha256").update(key).digest("hex")};}
 const ok=(message:string)=>({ok:true,message});
 const fail=(message:string)=>({ok:false,message});
-function testUrl(value:unknown){if(typeof value!=="string")return "";try{const u=new URL(value);return u.protocol==="https:"&&u.hostname==="checkout.stripe.com"&&!u.port&&!u.username&&!u.password&&u.pathname.startsWith("/c/pay/cs_test_")?value:"";}catch{return "";}}
+// Use the authenticated provider's returned hosted URL, not a guessed path format.
+function testUrl(value:unknown){if(typeof value!=="string"||value!==value.trim())return "";try{const u=new URL(value);return u.origin==="https://checkout.stripe.com"&&!u.username&&!u.password&&u.pathname!=="/"?value:"";}catch{return "";}}
+function testSessionId(value:unknown):value is string{return typeof value==="string"&&/^cs_test_[A-Za-z0-9_]{1,200}$/.test(value);}
+function sessionMismatch(data:Record<string,unknown>,reference:string,amount:number){
+ const fields:string[]=[];
+ if(data.object!=="checkout.session")fields.push("object");
+ if(data.livemode!==false)fields.push("livemode");
+ if(data.mode!=="payment")fields.push("mode");
+ if(data.currency!=="gbp")fields.push("currency");
+ if(data.amount_total!==amount)fields.push("amount_total");
+ if(data.client_reference_id!==reference)fields.push("client_reference_id");
+ if(!testSessionId(data.id))fields.push("id");
+ return fields;
+}
+function sessionState(data:Record<string,unknown>){
+ if(data.status==="complete"&&data.payment_status==="paid")return "paid-test" as const;
+ if(data.status==="expired")return "expired" as const;
+ if(data.status==="open"&&data.payment_status==="unpaid")return "open" as const;
+ if(data.status==="complete"&&data.payment_status==="unpaid")return "pending" as const;
+ return null;
+}
 class ProviderError extends Error{}
 async function stripe(path:string,body?:URLSearchParams,idempotency?:string){
  const c=configuration();if(!c.ready)throw Error("Test configuration only");
@@ -24,7 +44,7 @@ export async function paymentTestData(jobId=""){
  const staff=await financeStaff();if(!staff)throw Error("Forbidden");
  const c=configuration();
  const rows=c.ready?await (await collection()).find({jobId,providerScope:c.scope}).sort({createdAt:-1}).limit(5).toArray():[];
- return {ready:c.ready,owner:staff.role==="owner",rows:rows.map(r=>({id:r._id,mode:r.mode,amountPence:r.amountPence,status:r.status,updatedAt:r.updatedAt,url:r.status==="open"&&r.expiresAt&&r.expiresAt.getTime()>Date.now()?testUrl(r.url):"",diagnostic:r.diagnostic||"",refreshable:!!r.sessionId}))};
+ return {ready:c.ready,owner:staff.role==="owner",rows:rows.map(r=>({id:r._id,mode:r.mode,amountPence:r.amountPence,status:r.status,updatedAt:r.updatedAt,url:r.status==="open"&&r.expiresAt&&r.expiresAt.getTime()>Date.now()?testUrl(r.url):"",diagnostic:r.diagnostic||"",refreshable:!!r.sessionId||r.status==="uncertain"}))};
 }
 export async function createCheckoutTest(jobId:string,mode:Mode,revision:number,confirmed:boolean){
  const staff=await owner(),c=configuration();
@@ -60,7 +80,14 @@ export async function createCheckoutTest(jobId:string,mode:Mode,revision:number,
    }
   }
   if(!data)data=await stripe("checkout/sessions",bodyFor(paymentMethodMode),"zc-test-"+id+(keyVersion===2?"-v2":""));
-  if(data.livemode!==false||data.mode!=="payment"||data.currency!=="gbp"||data.amount_total!==amount||data.client_reference_id!==id||typeof data.id!=="string"||!/^cs_test_[A-Za-z0-9]+$/.test(data.id)||!testUrl(data.url)||!Number.isFinite(data.expires_at))throw new ProviderError("Stripe returned a response that did not match the expected test session. Check the sandbox logs.");
+  const mismatch=sessionMismatch(data,id,amount);
+  if(mismatch.length)throw new ProviderError("Stripe test response mismatch: "+mismatch.join(", "));
+  // Keep the verified identity even when the hosted link is not usable.
+  await col.updateOne({_id:id,status:"creating"},{$set:{sessionId:data.id}});
+  const status=sessionState(data);
+  if(status!=="open")throw new ProviderError("Checkout is not open and unpaid. Verify the existing test status.");
+  if(!testUrl(data.url))throw new ProviderError("Stripe hosted checkout URL missing or not on the allowed Stripe origin.");
+  if(!Number.isSafeInteger(data.expires_at)||data.expires_at*1000<=Date.now())throw new ProviderError("Checkout expiry is invalid or already passed.");
   await col.updateOne({_id:id,status:"creating"},{$set:{status:"open",sessionId:data.id,url:testUrl(data.url),expiresAt:new Date(data.expires_at*1000),updatedAt:new Date()},$unset:{diagnostic:""}});
   return ok("Test checkout created. Open the link below and use a Stripe test card, not a real card.");
  }catch(e){const diagnostic=e instanceof ProviderError?e.message:"Connection or storage check incomplete.";await col.updateOne({_id:id,status:"creating"},{$set:{status:"uncertain",diagnostic,updatedAt:new Date()}});return fail(diagnostic+" — no payment verified. Review the diagnostic. Identical retries reuse their saved key; an unresolved outcome is not treated as a payment.");}
@@ -69,10 +96,38 @@ export async function refreshCheckoutTest(id:string){
  const staff=await owner(),c=configuration();if(!staff||!c.ready||!/^[a-f0-9]{64}$/.test(id))return fail("Invalid test request.");
  if(!await throttle("stripe-refresh:"+staff._id))return fail("Status check limit reached.");
  const col=await collection(),row=await col.findOne({_id:id,providerScope:c.scope});
- if(!row?.sessionId||!/^cs_test_[A-Za-z0-9]+$/.test(row.sessionId))return fail("No saved test session. Check Stripe test-mode dashboard.");
- const data=await stripe("checkout/sessions/"+row.sessionId);
- if(data.id!==row.sessionId||data.livemode!==false||data.mode!=="payment"||data.client_reference_id!==id||data.currency!=="gbp"||data.amount_total!==row.amountPence)return fail("Stripe details did not match. No status changed.");
- const status=data.status==="complete"&&data.payment_status==="paid"?"paid-test":data.status==="expired"?"expired":data.status==="open"?"open":"pending";
- await col.updateOne({_id:id,updatedAt:row.updatedAt},{$set:{status,updatedAt:new Date()},...(status!=="open"?{$unset:{url:""}}:{})});
- return ok(status==="paid-test"?"Stripe confirmed a simulated payment. No real money received and no finance entry created.":"Stripe test status: "+status+".");
+ if(!row||row.status==="creating")return fail("No recoverable test record, or another request is in progress.");
+ let sessionId=row.sessionId;
+ if(!sessionId){
+  // Read-only lookup for a session already created by Stripe. Never POST during recovery.
+  if(row.status!=="uncertain")return fail("No saved test session.");
+  const q=new URLSearchParams({limit:"100","created[gte]":String(Math.floor(row.createdAt.getTime()/1000)-60),"created[lte]":String(Math.floor(row.updatedAt.getTime()/1000)+60)});
+  const matches=new Set<string>();
+  let complete=false;
+  for(let page=0;page<3;page++){
+   const list=await stripe("checkout/sessions?"+q.toString());
+   if(list.object!=="list"||!Array.isArray(list.data)||typeof list.has_more!=="boolean")return fail("Stripe session list unavailable.");
+   for(const v of list.data)if(v?.client_reference_id===id&&testSessionId(v.id))matches.add(v.id);
+   if(!list.has_more){complete=true;break;}
+   const last=list.data.at(-1);
+   if(!testSessionId(last?.id))return fail("Stripe session list could not be fully verified.");
+   q.set("starting_after",last.id);
+  }
+  if(!complete||matches.size!==1)return fail(matches.size>1?"Multiple matching test sessions. Review Stripe logs; no new link created.":"A unique existing session could not be verified. No new link created.");
+  sessionId=Array.from(matches)[0];
+ }
+ if(!testSessionId(sessionId))return fail("Saved test session ID is invalid.");
+ const data=await stripe("checkout/sessions/"+encodeURIComponent(sessionId));
+ const mismatch=sessionMismatch(data,id,row.amountPence);
+ if(data.id!==sessionId)mismatch.push("saved session ID");
+ if(mismatch.length)return fail("Stripe test response mismatch: "+mismatch.join(", ")+". No payment recorded.");
+ const status=sessionState(data);
+ if(!status)return fail("Stripe returned an unrecognised session status. No payment recorded.");
+ const url=status==="open"?testUrl(data.url):"";
+ const expiry=Number.isSafeInteger(data.expires_at)?new Date(data.expires_at*1000):null;
+ const diagnostic=status==="open"&&!url?"Stripe hosted checkout URL missing or not on the allowed Stripe origin.":status==="open"&&(!expiry||expiry.getTime()<=Date.now())?"Checkout expiry invalid or already passed.":"";
+ const saved=await col.updateOne({_id:id,updatedAt:row.updatedAt,status:row.status},{$set:{sessionId,status:diagnostic?"uncertain":status,updatedAt:new Date(),...(expiry?{expiresAt:expiry}:{}),...(url&&!diagnostic?{url}:{}),...(diagnostic?{diagnostic}:{})},$unset:{...(!url||diagnostic?{url:""}:{}),...(!diagnostic?{diagnostic:""}:{})}});
+ if(!saved.modifiedCount)return fail("Record changed. Refresh the page before continuing.");
+ if(diagnostic)return fail(diagnostic+" No new session created.");
+ return ok(status==="paid-test"?"Stripe confirmed a simulated payment. No real money received and no finance entry created.":status==="open"?"Existing test checkout recovered. Open the Stripe test checkout below.":"Stripe test status: "+status+".");
 }
