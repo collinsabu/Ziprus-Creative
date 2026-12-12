@@ -6,7 +6,7 @@ import {memoryCollection} from "@/lib/hannah-business-memory";
 import {taskRoot,taskStatusLabels,taskAreas,type TaskQuestion,type TaskStatus,type TaskArea,type TaskPriority} from "@/lib/hannah-task-types";
 import type {Filter} from "mongodb";
 import type {ManagementSource} from "@/lib/hannah-management-questions";
-export type ManagementTask={_id:string;title:string;description:string;area:TaskArea;priority:TaskPriority;status:TaskStatus;dueDate:string;objectiveId:string;sourceQuestion:string;progressNote:string;revision:number;createdAt:Date;updatedAt:Date;updatedBy:string;completedAt?:Date;completedDay?:string};
+export type ManagementTask={hannahProposalId?:string;_id:string;title:string;description:string;area:TaskArea;priority:TaskPriority;status:TaskStatus;dueDate:string;objectiveId:string;sourceQuestion:string;progressNote:string;revision:number;createdAt:Date;updatedAt:Date;updatedBy:string;completedAt?:Date;completedDay?:string};
 export const tasks=async()=>(await getDatabase()).collection<ManagementTask>("creative_hannah_management_tasks");
 export const taskDay=(date:string,days:number)=>new Date(Date.parse(date+"T12:00:00Z")+days*86400000).toISOString().slice(0,10);
 const active:Filter<ManagementTask>={status:{$in:["open","in-progress","blocked"]}};

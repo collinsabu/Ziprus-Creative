@@ -12,6 +12,8 @@ import {seoManagementSources} from "@/lib/hannah-seo-intelligence";
 import {parseManagementQuestion,classifyManagementQuestion,isMarketingQuestion,isSeoQuestion,type ManagementAnswer,type ManagementQuestion,type ManagementSource} from "@/lib/hannah-management-questions";
 import {extendedManagementSources} from "@/lib/hannah-extended-questions";
 import {isExtendedQuestion} from "@/lib/hannah-management-questions";
+import {actionAnswer} from "@/lib/hannah-action-proposals";
+import {isActionQuestion} from "@/lib/hannah-action-types";
 import {smartAlertAnswer} from "@/lib/hannah-smart-alerts";
 import {isAlertQuestion} from "@/lib/hannah-alert-types";
 import {reportAnswer} from "@/lib/hannah-business-reports";
@@ -77,6 +79,7 @@ export async function askManagementQuestion(_previous:ManagementAnswer,form:Form
   if(!await throttle("hannah-management:"+staff._id))return {status:"limited"};
   const today=ukToday();
   if(question==="website-today"||question==="website-yesterday")return {status:"ok",question,ukDate:today,asOf:new Date().toISOString(),sources:await websiteDay(question==="website-today"?"today":"yesterday")};
+  if(isActionQuestion(question))return {status:"ok",question,ukDate:today,asOf:new Date().toISOString(),sources:await actionAnswer(question)};
   if(isAlertQuestion(question))return {status:"ok",question,ukDate:today,asOf:new Date().toISOString(),sources:await smartAlertAnswer(question)};
   if(isReportQuestion(question))return {status:"ok",question,ukDate:today,asOf:new Date().toISOString(),sources:await reportAnswer(question)};
   if(isCalendarQuestion(question))return {status:"ok",question,ukDate:today,asOf:new Date().toISOString(),sources:await calendarAnswer(question)};
