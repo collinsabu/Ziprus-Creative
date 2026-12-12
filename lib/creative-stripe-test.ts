@@ -1,15 +1,17 @@
 import "server-only";
 import {createHash} from "node:crypto";
+import {validStripeSignature} from "@/lib/stripe-webhook-signature";
 import {getDatabase} from "@/lib/mongodb";
 import {financeStaff,jobFinances,financeTotals,ukToday} from "@/lib/creative-finance";
 import {jobs} from "@/lib/creative-jobs";
 import {validProjectId} from "@/lib/customer-projects";
 import {throttle} from "@/lib/cms-auth";
-type Mode="demo"|"deposit"|"balance";
-type CheckoutTest={_id:string;jobId:string;mode:Mode;amountPence:number;financeRevision:number;providerScope:string;status:"creating"|"open"|"paid-test"|"expired"|"pending"|"uncertain";createdAt:Date;updatedAt:Date;createdBy:string;sessionId?:string;url?:string;expiresAt?:Date;diagnostic?:string;paymentMethodMode?:"card"|"dashboard";keyVersion?:2};
+type Mode="demo"|"webhook-demo"|"deposit"|"balance";
+type CheckoutTest={_id:string;jobId:string;mode:Mode;amountPence:number;financeRevision:number;providerScope:string;status:"creating"|"open"|"paid-test"|"expired"|"pending"|"failed-test"|"uncertain";createdAt:Date;updatedAt:Date;createdBy:string;sessionId?:string;url?:string;expiresAt?:Date;diagnostic?:string;paymentMethodMode?:"card"|"dashboard";keyVersion?:2;webhookEvents?:string[];webhookAt?:Date;webhookPaidAt?:Date;webhookType?:string};
 const root="https://zipruscreative.co.uk/admin?section=finance";
 const collection=async()=>(await getDatabase()).collection<CheckoutTest>("creative_stripe_checkout_tests");
 function configuration(){const key=(process.env.STRIPE_SECRET_KEY||"").trim();return {key,ready:process.env.CREATIVE_STRIPE_TEST_ENABLED==="true"&&/^(sk|rk)_test_[A-Za-z0-9_]+$/.test(key),scope:createHash("sha256").update(key).digest("hex")};}
+function webhookSecret(){return (process.env.STRIPE_WEBHOOK_SECRET||"").trim();}
 const ok=(message:string)=>({ok:true,message});
 const fail=(message:string)=>({ok:false,message});
 // Use the authenticated provider's returned hosted URL, not a guessed path format.
@@ -44,14 +46,14 @@ export async function paymentTestData(jobId=""){
  const staff=await financeStaff();if(!staff)throw Error("Forbidden");
  const c=configuration();
  const rows=c.ready?await (await collection()).find({jobId,providerScope:c.scope}).sort({createdAt:-1}).limit(5).toArray():[];
- return {ready:c.ready,owner:staff.role==="owner",rows:rows.map(r=>({id:r._id,mode:r.mode,amountPence:r.amountPence,status:r.status,updatedAt:r.updatedAt,url:r.status==="open"&&r.expiresAt&&r.expiresAt.getTime()>Date.now()?testUrl(r.url):"",diagnostic:r.diagnostic||"",refreshable:!!r.sessionId||r.status==="uncertain"}))};
+ return {ready:c.ready,webhookConfigured:c.ready&&webhookSecret().startsWith("whsec_"),owner:staff.role==="owner",rows:rows.map(r=>({id:r._id,mode:r.mode,amountPence:r.amountPence,status:r.status,updatedAt:r.updatedAt,url:r.status==="open"&&r.expiresAt&&r.expiresAt.getTime()>Date.now()?testUrl(r.url):"",diagnostic:r.diagnostic||"",webhookAt:r.webhookAt,webhookPaidAt:r.webhookPaidAt,webhookType:r.webhookType,refreshable:!!r.sessionId||r.status==="uncertain"}))};
 }
 export async function createCheckoutTest(jobId:string,mode:Mode,revision:number,confirmed:boolean){
  const staff=await owner(),c=configuration();
  if(!staff||!confirmed||!c.ready)return fail("Owner confirmation and Stripe test configuration required.");
  if(!await throttle("stripe-test:"+staff._id)||!await throttle("stripe-test-global"))return fail("Test request limit reached.");
  let amount=100;
- if(mode==="demo"){if(jobId||revision!==0)return fail("Invalid demo request.");}
+ if(mode==="demo"||mode==="webhook-demo"){if(jobId||revision!==0)return fail("Invalid demo request.");if(mode==="webhook-demo"&&!webhookSecret().startsWith("whsec_"))return fail("Configure the sandbox webhook signing secret first.");}
  else{
   if(!validProjectId(jobId)||!["deposit","balance"].includes(mode)||!Number.isSafeInteger(revision)||revision<1)return fail("Invalid billing request.");
   const [f,j]=await Promise.all([(await jobFinances()).findOne({_id:jobId,revision}),(await jobs()).findOne({_id:jobId,status:{$ne:"cancelled"}})]);
@@ -67,7 +69,7 @@ export async function createCheckoutTest(jobId:string,mode:Mode,revision:number,
  legacyRecovery=!keyVersion&&mode==="demo"&&(/^Stripe HTTP 400(?: · [a-z0-9_]+)? · parameter payment_method_types(?:\[\d+\])?$/.test(prior.diagnostic||"")||(paymentMethodMode==="dashboard"&&prior.diagnostic==="Stripe HTTP 400"));
  const claim=await col.updateOne({_id:id,status:"uncertain",updatedAt:prior.updatedAt},{$set:{status:"creating",updatedAt:new Date()}});if(!claim.modifiedCount)return fail("Recovery already in progress. Review the existing test.");}
  try{
-  const bodyFor=(method:"card"|"dashboard")=>new URLSearchParams({mode:"payment",...(method==="card"?{"payment_method_types[0]":"card"}:{}),"line_items[0][price_data][currency]":"gbp","line_items[0][price_data][unit_amount]":String(amount),"line_items[0][price_data][product_data][name]":"Ziprus Creative — TEST "+(mode==="demo"?"checkout":mode==="deposit"?"deposit":"balance"),"line_items[0][quantity]":"1",client_reference_id:id,success_url:root+(jobId?"&job="+encodeURIComponent(jobId):"")+"#stripe-test",cancel_url:root+(jobId?"&job="+encodeURIComponent(jobId):"")+"#stripe-test","adaptive_pricing[enabled]":"false","automatic_tax[enabled]":"false"});
+  const bodyFor=(method:"card"|"dashboard")=>new URLSearchParams({mode:"payment",...(method==="card"?{"payment_method_types[0]":"card"}:{}),"line_items[0][price_data][currency]":"gbp","line_items[0][price_data][unit_amount]":String(amount),"line_items[0][price_data][product_data][name]":"Ziprus Creative — TEST "+(mode==="demo"?"checkout":mode==="webhook-demo"?"automatic confirmation":mode==="deposit"?"deposit":"balance"),"line_items[0][quantity]":"1",client_reference_id:id,success_url:root+(jobId?"&job="+encodeURIComponent(jobId):"")+"#stripe-test",cancel_url:root+(jobId?"&job="+encodeURIComponent(jobId):"")+"#stripe-test","adaptive_pricing[enabled]":"false","automatic_tax[enabled]":"false"});
   let data;
   if(legacyRecovery){
    try{data=await stripe("checkout/sessions",bodyFor("card"),"zc-test-"+id);}
@@ -121,8 +123,10 @@ export async function refreshCheckoutTest(id:string){
  const mismatch=sessionMismatch(data,id,row.amountPence);
  if(data.id!==sessionId)mismatch.push("saved session ID");
  if(mismatch.length)return fail("Stripe test response mismatch: "+mismatch.join(", ")+". No payment recorded.");
- const status=sessionState(data);
+ let status:CheckoutTest["status"]|null=sessionState(data);
  if(!status)return fail("Stripe returned an unrecognised session status. No payment recorded.");
+ if(row.status==="paid-test"&&status!=="paid-test")return fail("Previously verified payment retained; review Stripe dashboard.");
+ if(row.status==="failed-test"&&status==="pending")status="failed-test";
  const url=status==="open"?testUrl(data.url):"";
  const expiry=Number.isSafeInteger(data.expires_at)?new Date(data.expires_at*1000):null;
  const diagnostic=status==="open"&&!url?"Stripe hosted checkout URL missing or not on the allowed Stripe origin.":status==="open"&&(!expiry||expiry.getTime()<=Date.now())?"Checkout expiry invalid or already passed.":"";
@@ -130,4 +134,38 @@ export async function refreshCheckoutTest(id:string){
  if(!saved.modifiedCount)return fail("Record changed. Refresh the page before continuing.");
  if(diagnostic)return fail(diagnostic+" No new session created.");
  return ok(status==="paid-test"?"Stripe confirmed a simulated payment. No real money received and no finance entry created.":status==="open"?"Existing test checkout recovered. Open the Stripe test checkout below.":"Stripe test status: "+status+".");
+}
+
+const webhookTypes=new Set(["checkout.session.completed","checkout.session.async_payment_succeeded","checkout.session.async_payment_failed","checkout.session.expired"]);
+export async function receiveStripeTestWebhook(raw:Uint8Array,signature:string):Promise<{http:number;status:string}>{
+ const c=configuration(),secret=webhookSecret();
+ if(process.env.VERCEL_ENV!=="production"||!c.ready||!secret.startsWith("whsec_"))return {http:503,status:"not-configured"};
+ if(!validStripeSignature(raw,signature,secret))return {http:400,status:"invalid-signature"};
+ let event;
+ try{event=JSON.parse(Buffer.from(raw).toString("utf8"));}catch{return {http:400,status:"invalid-json"};}
+ if(!event||event.object!=="event"||event.livemode!==false||typeof event.id!=="string"||!/^evt_[A-Za-z0-9_]{1,200}$/.test(event.id))return {http:400,status:"invalid-test-event"};
+ if(!webhookTypes.has(event.type))return {http:200,status:"ignored"};
+ const session=event.data?.object;
+ if(session?.object!=="checkout.session"||session.livemode!==false||!testSessionId(session.id)||typeof session.client_reference_id!=="string"||!(/^[a-f0-9]{64}$/).test(session.client_reference_id))return {http:200,status:"unrelated"};
+ const col=await collection(),row=await col.findOne({_id:session.client_reference_id,providerScope:c.scope});
+ if(!row)return {http:200,status:"unrelated"};
+ if(row.webhookEvents?.includes(event.id))return {http:200,status:"duplicate"};
+ // Do not attach an unknown session automatically; the existing recovery flow checks uniqueness.
+ if(!row.sessionId||row.status==="creating")return {http:503,status:"awaiting-session-recovery"};
+ if(row.sessionId!==session.id||sessionMismatch(session,row._id,row.amountPence).length)return {http:400,status:"session-mismatch"};
+ // A signed event is a notification, not a ledger instruction. Retrieve current status from Stripe.
+ const data=await stripe("checkout/sessions/"+encodeURIComponent(row.sessionId));
+ if(data.id!==row.sessionId||sessionMismatch(data,row._id,row.amountPence).length)return {http:503,status:"verification-mismatch"};
+ let status:CheckoutTest["status"]|null=sessionState(data);
+ if(!status)return {http:503,status:"unknown-session-status"};
+ if(row.status==="paid-test"&&status!=="paid-test")return {http:503,status:"paid-status-review"};
+ if(status==="pending"&&(event.type==="checkout.session.async_payment_failed"||row.status==="failed-test"))status="failed-test";
+ if(event.type==="checkout.session.async_payment_succeeded"&&status!=="paid-test")return {http:503,status:"awaiting-payment-verification"};
+ if(event.type==="checkout.session.completed"&&status==="open")return {http:503,status:"awaiting-completion"};
+ if(event.type==="checkout.session.expired"&&status==="open")return {http:503,status:"awaiting-expiry"};
+ const now=new Date(),paidAt=status==="paid-test"?(row.webhookPaidAt||now):undefined;
+ // One atomic write records both the event receipt and the state; concurrent updates retry.
+ const result=await col.updateOne({_id:row._id,providerScope:c.scope,sessionId:row.sessionId,updatedAt:row.updatedAt,status:row.status,webhookEvents:{$ne:event.id}},{$set:{status,updatedAt:now,webhookAt:now,webhookType:event.type,...(paidAt?{webhookPaidAt:paidAt}:{})},$addToSet:{webhookEvents:event.id},$unset:{diagnostic:"",...(status!=="open"?{url:""}:{})}});
+ if(!result.modifiedCount){const latest=await col.findOne({_id:row._id,providerScope:c.scope});return latest?.webhookEvents?.includes(event.id)?{http:200,status:"duplicate"}:{http:503,status:"retry"};}
+ return {http:200,status:"verified-test"};
 }

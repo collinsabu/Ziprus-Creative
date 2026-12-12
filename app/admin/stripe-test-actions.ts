@@ -2,5 +2,5 @@
 import {revalidatePath} from "next/cache";
 import {createCheckoutTest,refreshCheckoutTest} from "@/lib/creative-stripe-test";
 export async function stripeTestAction(_state:{ok:boolean;message:string},f:FormData){
- try{const mode=f.get("mode"),r=mode==="refresh"?await refreshCheckoutTest(String(f.get("id")||"")):mode==="demo"||mode==="deposit"||mode==="balance"?await createCheckoutTest(String(f.get("jobId")||""),mode,Number(f.get("revision")),f.get("confirmed")==="on"):{ok:false,message:"Invalid request."};revalidatePath("/admin");return r;}catch{return {ok:false,message:"Test could not be verified. Check the Stripe test dashboard; no finance entry was recorded."};}
+ try{const mode=f.get("mode"),r=mode==="refresh"?await refreshCheckoutTest(String(f.get("id")||"")):mode==="demo"||mode==="webhook-demo"||mode==="deposit"||mode==="balance"?await createCheckoutTest(String(f.get("jobId")||""),mode,Number(f.get("revision")),f.get("confirmed")==="on"):{ok:false,message:"Invalid request."};revalidatePath("/admin");return r;}catch{return {ok:false,message:"Test could not be verified. Check the Stripe test dashboard; no finance entry was recorded."};}
 }

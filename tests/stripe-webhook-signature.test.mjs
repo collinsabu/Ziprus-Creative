@@ -1,0 +1,12 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {createHmac} from "node:crypto";
+import {validStripeSignature} from "../lib/stripe-webhook-signature.ts";
+const secret="whsec_unit_test_only",ts=1800000000,raw=Buffer.from('{"object":"event","livemode":false}');
+const mac=createHmac("sha256",secret).update(ts+".").update(raw).digest("hex"),header="t="+ts+",v1="+mac;
+test("valid raw signed payload",()=>assert.equal(validStripeSignature(raw,header,secret,ts),true));
+test("tampered payload",()=>assert.equal(validStripeSignature(Buffer.from("{}"),header,secret,ts),false));
+test("stale or future timestamp",()=>{for(const offset of [-301,301])assert.equal(validStripeSignature(raw,header,secret,ts+offset),false)});
+test("incorrect signing secret",()=>assert.equal(validStripeSignature(raw,header,"whsec_other",ts),false));
+test("multiple signatures during rotation",()=>assert.equal(validStripeSignature(raw,"t="+ts+",v1="+"0".repeat(64)+",v1="+mac,secret,ts),true));
+test("ambiguous timestamp rejected",()=>assert.equal(validStripeSignature(raw,header+",t="+ts,secret,ts),false));
