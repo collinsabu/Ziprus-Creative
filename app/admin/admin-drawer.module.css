@@ -1,0 +1,43 @@
+/* Only the administration shell uses this drawer. The public website is unchanged. */
+.backdrop,.drawerHeader{display:none}
+.shell :global(.admin-chevron),.shell :global(.hub-chevron){transition:transform 180ms ease}
+.shell :global(.cms-side) :is(a,summary){transition:background-color 150ms ease,color 150ms ease}
+@media (max-width:1023px){
+ .shell:global(.admin-app.cms-shell){display:grid;grid-template-columns:minmax(0,1fr);gap:0;min-width:0;padding:0}
+ .shell:global(.admin-app) .workspace,.shell:global(.admin-app.admin-menu-open) .workspace{display:block;grid-row:1;grid-column:1;width:100%;min-width:0;order:0}
+ .shell:global(.admin-app) .drawer,.shell:global(.admin-app.admin-menu-open) .drawer{
+  display:flex;position:fixed;top:0;left:0;bottom:0;right:auto;z-index:101;
+  width:min(324px,calc(100vw - 42px));max-width:100%;height:100vh;height:100dvh;max-height:none;box-sizing:border-box;
+  padding:0 14px max(16px,env(safe-area-inset-bottom));gap:12px;
+  border-radius:0 16px 16px 0;align-self:auto;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;touch-action:pan-y;
+  transform:translateX(-105%);visibility:hidden;pointer-events:none;box-shadow:none;
+  transition:transform 280ms cubic-bezier(.22,.8,.25,1),visibility 0s linear 280ms,box-shadow 280ms ease;
+  will-change:transform;
+ }
+ .shell:global(.admin-app.admin-menu-open) .drawer{transform:translateX(0);visibility:visible;pointer-events:auto;box-shadow:12px 0 36px #071b403d;transition:transform 280ms cubic-bezier(.22,.8,.25,1),visibility 0s,box-shadow 280ms ease}
+ .backdrop{display:block;position:fixed;inset:0;z-index:100;background:rgba(5,19,38,.54);opacity:0;visibility:hidden;pointer-events:none;touch-action:none;transition:opacity 250ms ease,visibility 0s linear 280ms}
+ .shell:global(.admin-menu-open) .backdrop{opacity:1;visibility:visible;pointer-events:auto;transition:opacity 250ms ease,visibility 0s}
+ .drawerHeader{position:sticky;top:0;z-index:2;display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:60px;margin:0 -14px;padding:max(11px,env(safe-area-inset-top)) 14px 11px;background:#0a2349;border-bottom:1px solid #ffffff20;flex:none}
+ .drawerHeader strong{display:block;color:white;font-size:15px;font-weight:700;line-height:1.4}
+ .drawerHeader small{display:block!important;margin:2px 0 0!important;color:#c0d0e7!important;font-size:11px}
+ .shell .drawer .close{width:42px;height:42px;display:grid;place-items:center;flex:none;border:1px solid #ffffff30;border-radius:10px;background:#ffffff0d;color:#fff;text-decoration:none;cursor:pointer;padding:0}
+ .close svg{width:22px;height:22px}.shell .drawer .close:active{background:#ffffff25;transform:scale(.96)}
+ .shell .drawer .close:focus-visible{outline:2px solid #bcecf8;outline-offset:2px}
+ .shell .drawer :global(.admin-sidebar-logo){padding:3px 12px 0}
+ .shell .drawer :global(.admin-sidebar-logo .official-logo){max-width:194px}
+ .shell .drawer :global(.admin-sidebar-label){padding-bottom:10px;font-size:12px}
+ .shell .drawer :global(nav)>a,.shell .drawer :global(.admin-nav-group)>summary{min-height:44px;box-sizing:border-box;padding:10px 11px}
+ .shell .drawer :global(.admin-nav-group) a,.shell .drawer :global(.hub-sidebar-sub)>summary{min-height:40px;box-sizing:border-box;line-height:1.45}
+ .shell .drawer :global(.admin-sidebar-bottom){padding-bottom:8px}
+ .shell .toggle{display:grid;place-items:center;flex:none;width:44px;height:44px;padding:0;border:1px solid #dfe8f2;border-radius:10px;background:#f7faff;color:#173a64;cursor:pointer;transition:background-color 160ms ease,transform 160ms ease}
+ .shell .toggle svg{width:23px;height:23px}.shell .toggle:active{transform:scale(.94);background:#e6f0fc}
+ .shell :global(.admin-topbar){position:sticky;top:0;z-index:6;gap:10px;padding:10px 13px;min-height:64px}
+ .shell :global(.admin-topbar-brand){gap:9px}.shell :global(.admin-topbar-brand strong){font-size:15px;line-height:1.25}.shell :global(.admin-topbar-brand small){font-size:11px}
+ .shell :global(.admin-overview-link){display:none}.shell :global(.admin-topbar-actions){gap:7px}
+ .shell :global(.admin-profile){padding-left:8px}
+ .shell:global(.admin-app) :global(.cms-content){min-width:0;padding:18px 13px 32px}
+ @media (max-width:480px){.shell :global(.admin-profile)>span:last-child{display:none}.shell :global(.admin-profile){padding-left:0;border-left:0}.shell :global(.admin-topbar-brand strong){font-size:14px}}
+ @media (prefers-reduced-motion:reduce){
+  .shell:global(.admin-app) .drawer,.shell:global(.admin-app.admin-menu-open) .drawer,.shell .backdrop,.shell:global(.admin-menu-open) .backdrop,.shell .toggle,.shell :global(.admin-chevron),.shell :global(.hub-chevron){transition:none!important}
+ }
+}
