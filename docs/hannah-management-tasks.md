@@ -1,0 +1,3 @@
+# Hannah management tasks
+
+Owner-controlled task creation and edits, manager read access. Explicit confirmation and revision checks; no underlying business actions. Task deadlines use UK dates. Status and progress note, optional active saved objective, originating live-question ID. AI answer links open a blank task editor; copy desired action manually and review. No private answer content in query URLs. Objective progress is recorded task completion, not measured objective success. Dashboard counts and overdue alerts are read on page load, not scheduled notifications. Seven additional supported questions. No new environment variables or cron. Authenticated testing required.

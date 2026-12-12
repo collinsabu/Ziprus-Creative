@@ -12,6 +12,8 @@ import {seoManagementSources} from "@/lib/hannah-seo-intelligence";
 import {parseManagementQuestion,classifyManagementQuestion,isMarketingQuestion,isSeoQuestion,type ManagementAnswer,type ManagementQuestion,type ManagementSource} from "@/lib/hannah-management-questions";
 import {extendedManagementSources} from "@/lib/hannah-extended-questions";
 import {isExtendedQuestion} from "@/lib/hannah-management-questions";
+import {taskAnswer} from "@/lib/hannah-tasks";
+import {isTaskQuestion} from "@/lib/hannah-task-types";
 import {memoryAnswer} from "@/lib/hannah-business-memory";
 import {type MemoryKind} from "@/lib/hannah-memory-types";
 import {liveMarketingSources} from "@/lib/hannah-live-marketing";
@@ -69,6 +71,7 @@ export async function askManagementQuestion(_previous:ManagementAnswer,form:Form
   if(!await throttle("hannah-management:"+staff._id))return {status:"limited"};
   const today=ukToday();
   if(question==="website-today"||question==="website-yesterday")return {status:"ok",question,ukDate:today,asOf:new Date().toISOString(),sources:await websiteDay(question==="website-today"?"today":"yesterday")};
+  if(isTaskQuestion(question))return {status:"ok",question,ukDate:today,asOf:new Date().toISOString(),sources:await taskAnswer(question)};
   if(question.startsWith("memory-")){
    const kinds:Partial<Record<ManagementQuestion,MemoryKind>>={"memory-objectives":"objective","memory-decisions":"decision","memory-priorities":"priority","memory-policies":"policy","memory-brand":"brand","memory-strategy":"strategy"};
    return {status:"ok",question,ukDate:today,asOf:new Date().toISOString(),sources:await memoryAnswer(kinds[question])};

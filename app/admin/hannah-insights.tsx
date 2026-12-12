@@ -6,6 +6,7 @@ import {ideaRequests} from "@/lib/idea-requests";
 import {quotations,proofs} from "@/lib/customer-projects";
 import {jobs} from "@/lib/creative-jobs";
 import {ukToday} from "@/lib/creative-finance";
+import {taskCounts} from "@/lib/hannah-tasks";
 import {aiConfigured} from "@/lib/creative-assistant";
 import {AdminIcon} from "./admin-icon";
 
@@ -15,6 +16,7 @@ async function readInsights(){
  const today=ukToday(),now=new Date();
  // Deliberately use bounded count queries, not the full analytics/AI snapshot.
  const results=await Promise.allSettled([
+ (async():Promise<Insight>=>({count:(await taskCounts()).overdue,label:"management tasks overdue",singular:"management task overdue",href:"/admin?section=assistant&view=tasks&category=overdue",urgent:true}))(),
  (async():Promise<Insight>=>({count:await (await jobs()).countDocuments({status:{$nin:["completed","cancelled"]},dueDate:{$gte:"2000-01-01",$lt:today}}),label:"overdue jobs need attention",singular:"overdue job needs attention",href:"/admin?section=jobs&status=overdue",urgent:true}))(),
  (async():Promise<Insight>=>({count:await (await emailConversations()).countDocuments({status:{$in:["open","waiting"]},followUpDate:{$gte:"2000-01-01",$lte:today}}),label:"customer follow-ups due",singular:"customer follow-up due",href:root+"&view=inbox&kind=conversations&status=due",urgent:true}))(),
  (async():Promise<Insight>=>{const [orders,ideas]=await Promise.all([(await orderRequests()).countDocuments({status:"new"}),(await ideaRequests()).countDocuments({status:"new"})]);return {count:orders+ideas,label:"new website requests to review",singular:"new website request to review",href:root+"&view=inbox&status=new"};})(),
