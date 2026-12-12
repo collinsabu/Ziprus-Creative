@@ -16,7 +16,7 @@ const comm="/admin?section=communication";
 const ukFormat=new Intl.DateTimeFormat("en-GB",{timeZone:"Europe/London",year:"numeric",month:"2-digit",day:"2-digit"});
 export function ukDate(d:Date){const p=ukFormat.formatToParts(d),g=(k:string)=>p.find(v=>v.type===k)?.value||"";return g("year")+"-"+g("month")+"-"+g("day");}
 // Find the UTC start of a UK civil day, including BST changes.
-function midnight(day:string){const utc=Date.parse(day+"T00:00:00Z");for(let h=-2;h<=2;h++){const at=new Date(utc+h*3600000);if(ukDate(at)===day&&ukDate(new Date(at.getTime()-1))!==day)return at;}throw Error("Invalid UK date");}
+export function ukDayStart(day:string){const utc=Date.parse(day+"T00:00:00Z");for(let h=-2;h<=2;h++){const at=new Date(utc+h*3600000);if(ukDate(at)===day&&ukDate(new Date(at.getTime()-1))!==day)return at;}throw Error("Invalid UK date");}
 type Event={id:string;title:string;day:string;time:string;detail:string;href:string};
 type Group={id:string;label:string;href:string;state:"ok"|"unavailable";count:number|null;events:Event[]};
 type Window={start:string;end:string;overdue:boolean};
@@ -24,7 +24,7 @@ type SourceRow={_id:string};
 const event=(id:string,title:string,day:string,detail:string,href:string,time=""):Event=>({id,title,day,time,detail,href});
 const time=(v:Date)=>v.toLocaleTimeString("en-GB",{timeZone:"Europe/London",hour:"2-digit",minute:"2-digit"});
 function dateRange(w:Window){return w.overdue?{$gte:"2000-01-01",$lt:w.start}:{$gte:w.start,$lte:w.end};}
-function instantRange(w:Window,iso=false){const start=midnight(w.overdue?"2000-01-01":w.start),end=midnight(w.overdue?w.start:taskDay(w.end,1));return {$gte:iso?start.toISOString():start,$lt:iso?end.toISOString():end};}
+function instantRange(w:Window,iso=false){const start=ukDayStart(w.overdue?"2000-01-01":w.start),end=ukDayStart(w.overdue?w.start:taskDay(w.end,1));return {$gte:iso?start.toISOString():start,$lt:iso?end.toISOString():end};}
 async function group<T extends Document & SourceRow>(id:string,label:string,href:string,col:()=>Promise<Collection<T>>,filter:Record<string,unknown>,sortField:string,map:(r:T)=>Event,includeEvents:boolean,fields:string[]):Promise<Group>{
  try{const c=await col(),q=filter as Filter<T>,projection=Object.fromEntries(fields.map(v=>[v,1])),[count,rows]=await Promise.all([c.countDocuments(q),includeEvents?c.find(q,{projection}).sort({[sortField]:1,_id:1}).limit(50).toArray():Promise.resolve([])]);return {id,label,href,state:"ok",count,events:rows.map(r=>map(r as T))};}catch{return {id,label,href,state:"unavailable",count:null,events:[]};}
 }
