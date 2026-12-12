@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import {useActionState,useState,useEffect,useRef} from "react";
-import {managementQuestions,isMarketingQuestion,isSeoQuestion,type ManagementAnswer,type ManagementQuestion} from "@/lib/hannah-management-questions";
+import {managementQuestions,questionGroups,creativeQuestionGroups,isExtendedQuestion,isMarketingQuestion,isSeoQuestion,type ManagementAnswer,type ManagementQuestion} from "@/lib/hannah-management-questions";
 import {askManagementQuestion} from "./hannah-management-question-actions";
 import {AdminIcon} from "./admin-icon";
 import {HannahAnswerText} from "./hannah-answer-text";
@@ -37,7 +37,7 @@ function LiveAnswer({turn,latest,onAsk}:{turn:LiveTurn;latest:boolean;onAsk:(q:s
  {s.count!==undefined&&<strong className={styles.sourceValue}>{s.status==="partial"?"≥ ":""}{s.count.toLocaleString("en-GB")}</strong>}
  <p className={styles.sourceDetail}>{s.detail}</p>
  {!!s.items.length&&<details className={styles.evidence} open={s.items.length<=2||undefined}><summary>View {s.items.length} returned {s.items.length===1?"record":"records"}</summary>{s.items.map((item,i)=><div key={i} className={styles.item}><strong>{item.title}</strong><p>{item.detail}</p><Link href={item.href}>Open source →</Link></div>)}</details>}</section>)}</div>
- <details className={styles.answerNotes}><summary>How this answer was prepared</summary><p>{a.question==="website-today"||a.question==="website-yesterday"?"GA4 property-day report, not a real-time counter. Page views include repeat visits. Recent data may be incomplete.":isSeoQuestion(a.question)?"Rules-based SEO review signals, not predicted rankings or sales. Search reports have different coverage and dates.":isMarketingQuestion(a.question)?"Recorded marketing data; test delivery is separate from live performance.":"Read status does not establish reply status. Subject signals are not confirmed leads. Inbox searches exclude messages moved to other folders."} No external AI request and no records changed.</p></details>
+ <details className={styles.answerNotes}><summary>How this answer was prepared</summary><p>{a.question==="website-today"||a.question==="website-yesterday"?"GA4 property-day report, not a real-time counter. Page views include repeat visits. Recent data may be incomplete.":a.question&&isExtendedQuestion(a.question)?"Read-only records or provider reports. Dates, scope and limitations are shown above.":isSeoQuestion(a.question)?"Rules-based SEO review signals, not predicted rankings or sales. Search reports have different coverage and dates.":isMarketingQuestion(a.question)?"Recorded marketing data; test delivery is separate from live performance.":"Read status does not establish reply status. Subject signals are not confirmed leads. Inbox searches exclude messages moved to other folders."} No external AI request and no records changed.</p></details>
  {latest&&a.question&&<div className={styles.nextQuestions}><small>Continue the conversation</small><div className={styles.suggestions}>{(related[a.question]||[]).map(id=><button key={id} type="button" onClick={()=>onAsk(label(id))}>{label(id)}</button>)}</div><button type="button" className={styles.textButton} onClick={()=>onAsk(label(a.question))}><AdminIcon kind="refresh"/> Ask again with current records</button></div>}
  </>}
  </div></div></article>;
@@ -51,6 +51,7 @@ function AiAnswer({turn,latest,onContinue}:{turn:AiTurn;latest:boolean;onContinu
 }
 function HannahConversation({seo=false,aiEnabled=false}:{seo?:boolean;aiEnabled?:boolean}={}){
  const [question,setQuestion]=useState(""),[sending,setSending]=useState("");
+ const [librarySearch,setLibrarySearch]=useState(""),[libraryTab,setLibraryTab]=useState<"live"|"ai">("live");
  const [mode,setMode]=useState<"live"|"ai">("live"),[approved,setApproved]=useState(false),[includePrevious,setIncludePrevious]=useState(false),[sendingMode,setSendingMode]=useState<"live"|"ai">("live");
  const available=aiEnabled&&!seo;
  const [state,dispatch,pending]=useActionState(async(previous:ChatState,form:FormData):Promise<ChatState>=>{
@@ -87,6 +88,7 @@ function HannahConversation({seo=false,aiEnabled=false}:{seo?:boolean;aiEnabled?
  const last=state.turns[state.turns.length-1],canFollow=last?.mode==="ai"&&!last.error;
  const choose=(q:string)=>{if(pending)return;setMode("live");setApproved(false);setIncludePrevious(false);setQuestion(q);input.current?.focus();input.current?.scrollIntoView({block:"nearest"});};
  const continueAi=()=>{if(pending||!available)return;setMode("ai");setIncludePrevious(true);setApproved(false);input.current?.focus();input.current?.scrollIntoView({block:"nearest"});};
+ const chooseCreative=(q:string)=>{if(pending||!available)return;setMode("ai");setApproved(false);setIncludePrevious(false);setQuestion(q);input.current?.focus();input.current?.scrollIntoView({block:"nearest"});};
  const changeMode=(next:"live"|"ai")=>{setMode(next);setApproved(false);setIncludePrevious(false);};
  const limit=mode==="ai"?(includePrevious&&canFollow?1000:2000):240;
  const ready=!!question.trim()&&question.length<=limit&&!pending&&(mode==="live"||approved);
@@ -108,7 +110,13 @@ function HannahConversation({seo=false,aiEnabled=false}:{seo?:boolean;aiEnabled?
 
  <label htmlFor={seo?"hannah-seo-input":"hannah-question-input"} className={styles.srOnly}>Message Hannah</label>
  <div className={styles.composerBox}><textarea ref={input} id={seo?"hannah-seo-input":"hannah-question-input"} name="customQuestion" value={question} onChange={e=>{setQuestion(e.target.value);setApproved(false);}} rows={2} maxLength={limit} placeholder={mode==="ai"?"Ask for advice or a draft…":seo?"Ask about search performance…":"Message Hannah…"} disabled={pending} onKeyDown={e=>{if(e.key==="Enter"&&!e.shiftKey&&!e.nativeEvent.isComposing&&ready){e.preventDefault();form.current?.requestSubmit();}}}/><button type="submit" className={styles.send} disabled={!ready} aria-label="Send message"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 19V5m-6 6 6-6 6 6"/></svg></button></div>
- <details className={styles.questionMenu}><summary>Browse all supported questions</summary><div className={styles.questionList}>{managementQuestions.filter(q=>!seo||isSeoQuestion(q.id)).map(q=><button key={q.id} type="button" disabled={pending} onClick={()=>choose(q.label)}>{q.label}</button>)}</div></details>
+ <details className={styles.questionMenu}><summary>Browse all supported questions <span className={styles.libraryCount}>{managementQuestions.filter(q=>!seo||isSeoQuestion(q.id)||q.id.startsWith("seo-")).length} live</span></summary>
+ <div className={styles.library}>
+ {available&&<div className={styles.chatModes} role="group" aria-label="Question library type"><button type="button" aria-pressed={libraryTab==="live"} onClick={()=>setLibraryTab("live")}>Live questions</button><button type="button" aria-pressed={libraryTab==="ai"} onClick={()=>setLibraryTab("ai")}>Creative AI prompts</button></div>}
+ <input type="search" aria-label="Search questions" placeholder="Search questions or topics…" value={librarySearch} onChange={e=>setLibrarySearch(e.target.value)} className={styles.librarySearch}/>
+ <p className={styles.chatFootnote}>{libraryTab==="ai"?"Suggested prompts for AI advice and writing. You can also type your own.":"All currently implemented live queries. Choose any question to fill the message box."}</p>
+ {libraryTab==="live"?questionGroups.map(g=>{const rows=managementQuestions.filter(q=>g.ids.some(id=>id===q.id)&&(!seo||q.id.startsWith("seo-"))&&(g.name+" "+q.label).toLowerCase().includes(librarySearch.trim().toLowerCase()));return rows.length?<details key={g.name+librarySearch} className={styles.libraryGroup} open={librarySearch.trim()?true:undefined}><summary>{g.name} <span>{rows.length}</span></summary><div className={styles.questionList}>{rows.map(q=><button key={q.id} type="button" disabled={pending} onClick={()=>choose(q.label)}>{q.label}</button>)}</div></details>:null;}):creativeQuestionGroups.map(g=>{const rows=g.prompts.filter(p=>(g.name+" "+p).toLowerCase().includes(librarySearch.trim().toLowerCase()));return rows.length?<details key={g.name+librarySearch} className={styles.libraryGroup} open={librarySearch.trim()?true:undefined}><summary>{g.name} <span>{rows.length}</span></summary><div className={styles.questionList}>{rows.map(p=><button key={p} type="button" disabled={pending} onClick={()=>chooseCreative(p)}>{p}</button>)}</div></details>:null;})}
+ </div></details>
  <p className={styles.chatFootnote}>{mode==="ai"?"AI messages require approval. Live-record answers are never included automatically.":"Live queries stay within the business application."} Last 12 exchanges in this open page; not saved in browser storage.</p>
  </form>
  {seo&&<Link className="sales-open-link" href="/admin?section=communication&view=seo&kind=hannah-actions">SEO Action Centre →</Link>}

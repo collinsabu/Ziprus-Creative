@@ -19,8 +19,65 @@ export const managementQuestions=[
  {id:"seo-keywords",label:"Which search keywords should we review?"},
  {id:"seo-pages",label:"Which website pages need SEO review?"},
  {id:"seo-indexing",label:"What is our indexing and IndexNow status?"},
- {id:"seo-priorities",label:"What SEO improvements should we prioritise?"}
+ {id:"seo-priorities",label:"What SEO improvements should we prioritise?"},
+ {"id":"business-workload","label":"What is our current business workload?"},
+ {"id":"website-requests","label":"How many new website requests are awaiting review?"},
+ {"id":"sales-today","label":"How many order requests and project enquiries did we receive today?"},
+ {"id":"sales-week","label":"How many enquiries and order requests did we receive in the last seven days?"},
+ {"id":"sales-month","label":"How many enquiries and order requests did we receive in the last 30 days?"},
+ {"id":"accepted-week","label":"How many quotations were accepted in the last seven days?"},
+ {"id":"accepted-month","label":"How many quotations were accepted in the last 30 days?"},
+ {"id":"conversations","label":"How many customer conversations are open or waiting?"},
+ {"id":"followups-all","label":"Which conversations across all channels require follow-ups?"},
+ {"id":"quotes-awaiting","label":"How many quotations are awaiting customer response?"},
+ {"id":"quotes-expired","label":"How many quotations have expired while awaiting response?"},
+ {"id":"quotes-draft","label":"How many draft quotations need review?"},
+ {"id":"website-week","label":"How is our website performing over the last seven days?"},
+ {"id":"website-month","label":"How is our website performing over the last 30 days?"},
+ {"id":"website-realtime","label":"How many active users are on our website in the GA4 realtime report?"},
+ {"id":"website-pages","label":"Which website pages received the most views in the last seven days?"},
+ {"id":"website-channels","label":"Which acquisition channels generated website sessions in the last seven days?"},
+ {"id":"website-events","label":"How many enquiry and order-request events did GA4 record in the last seven days?"},
+ {"id":"seo-health","label":"Which published pages have metadata issues?"},
+ {"id":"seo-proposals","label":"How many SEO proposals are awaiting approval or verification?"},
+ {"id":"seo-daily","label":"What does our latest saved daily SEO report say?"},
+ {"id":"seo-weekly","label":"What does our latest saved Monday SEO summary say?"},
+ {"id":"social-drafts","label":"How many social media drafts do we have?"},
+ {"id":"social-due","label":"Which social posts are due for manual publishing?"},
+ {"id":"social-scheduled","label":"How many social media posts are scheduled?"},
+ {"id":"social-published","label":"How many social posts have been recorded as published?"},
+ {"id":"social-review","label":"Which social publishing attempts need review?"},
+ {"id":"social-performance","label":"How are Facebook and Instagram performing?"},
+ {"id":"facebook-performance","label":"How is our Facebook page performing?"},
+ {"id":"instagram-performance","label":"How is our Instagram account performing?"},
+ {"id":"youtube-performance","label":"How is our YouTube channel performing over its latest seven-day report?"},
+ {"id":"campaign-held","label":"How many email campaigns are held for review?"},
+ {"id":"campaign-plans","label":"Which Hannah campaign plans are awaiting approval?"},
+ {"id":"campaign-approved","label":"Which Hannah campaign plans are approved?"},
+ {"id":"campaign-links","label":"How are our tracked campaign links performing over seven days?"},
+ {"id":"sms-plans","label":"How many SMS plans are in draft or planned status?"},
+ {"id":"catalogue-overview","label":"What products and services do we offer?"},
+ {"id":"catalogue-products","label":"Which individual products are published on our website?"},
+ {"id":"catalogue-packages","label":"Which product packages are published on our website?"},
+ {"id":"catalogue-services","label":"Which business services are published on our website?"},
+ {"id":"catalogue-solutions","label":"Which business solution packages are published on our website?"},
+ {"id":"jobs-active","label":"How many active jobs do we have?"},
+ {"id":"jobs-overdue","label":"Which jobs are overdue?"},
+ {"id":"jobs-ready","label":"Which jobs are ready for delivery?"},
+ {"id":"jobs-completed","label":"How many jobs have been completed?"},
+ {"id":"artwork-awaiting","label":"How many artwork proofs await approval?"},
+ {"id":"suppliers-open","label":"How many supplier records are open?"},
+ {"id":"suppliers-overdue","label":"Which supplier records are overdue?"},
+ {"id":"finance-billing","label":"What is the total recorded internal billing value?"},
+ {"id":"finance-receipts","label":"How much has been recorded as received payments?"},
+ {"id":"finance-outstanding","label":"What are our outstanding internal billing balances?"},
+ {"id":"finance-overdue","label":"How many internal billing records are overdue?"}
 ] as const;
+export const questionGroups=[{"name":"Business overview","ids":["priorities","business-workload","website-requests","sales-today","sales-week","sales-month","accepted-week","accepted-month"]},{"name":"Email & customers","ids":["today","urgent","opportunities","followups","quotations","conversations","followups-all","quotes-awaiting","quotes-expired","quotes-draft"]},{"name":"Website & analytics","ids":["website-today","website-yesterday","website-week","website-month","website-realtime","website-pages","website-channels","website-events"]},{"name":"SEO & search","ids":["seo-performance","seo-keywords","seo-pages","seo-indexing","seo-priorities","seo-health","seo-proposals","seo-daily","seo-weekly"]},{"name":"Social media & content","ids":["social-drafts","social-due","social-scheduled","social-published","social-review","social-performance","facebook-performance","instagram-performance","youtube-performance"]},{"name":"Email marketing & campaigns","ids":["subscribers","eligible","groups","schedules","resend","campaign-focus","marketing-attention","campaign-performance","campaign-held","campaign-plans","campaign-approved","campaign-links","sms-plans"]},{"name":"Products & services","ids":["catalogue-overview","catalogue-products","catalogue-packages","catalogue-services","catalogue-solutions"]},{"name":"Jobs & fulfilment","ids":["jobs-active","jobs-overdue","jobs-ready","jobs-completed","artwork-awaiting","suppliers-open","suppliers-overdue"]},{"name":"Finance","ids":["finance-billing","finance-receipts","finance-outstanding","finance-overdue"]}] as const;
+export const creativeQuestionGroups=[{"name":"Business strategy","prompts":["How can we attract our first 100 customers?","Prepare a practical 30-day business growth plan for Ziprus Creative.","Suggest ways to differentiate our printing and digital services.","How can we generate more repeat business?","Suggest a customer retention strategy.","Prepare a weekly management action plan."]},{"name":"Marketing & sales","prompts":["Prepare a seven-day marketing campaign for Cardiff small businesses.","Suggest a B2B outreach strategy for corporate clients.","Develop a marketing plan for sports clubs.","Suggest ways to reach churches and charities.","Draft a professional sales introduction for UK businesses.","Write a polite quotation follow-up message.","Suggest cross-selling ideas using our business divisions.","Prepare a promotional campaign for an upcoming event."]},{"name":"Social media & creative","prompts":["Write a Facebook post introducing Ziprus Creative.","Write an Instagram caption promoting personalised merchandise.","Draft a professional LinkedIn post about our business solutions.","Suggest Pinterest content ideas for branded gifts.","Prepare a TikTok product demonstration script.","Prepare a YouTube tutorial outline.","Draft a Google Business Profile update.","Suggest a week of social media content.","Create an artwork brief for a branded merchandise campaign."]},{"name":"Email & website content","prompts":["Draft an introductory marketing email for small businesses.","Prepare a newsletter subject, preheader and body.","Draft a friendly customer enquiry acknowledgement.","Write a product description template without inventing specifications.","Draft website service copy for a small-business website design service.","Suggest SEO article topics for UK printing customers.","Prepare an SEO landing page outline.","Draft a short consent-aware promotional SMS."]},{"name":"Operations & planning","prompts":["Suggest an efficient process for handling customer enquiries.","Prepare a quality-control checklist for print orders.","Draft a customer onboarding checklist.","Suggest a process for managing supplier delays.","Prepare a weekly business performance review template."]}] as const;
+export const extendedQuestionIds=["business-workload","website-requests","sales-today","sales-week","sales-month","accepted-week","accepted-month","conversations","followups-all","quotes-awaiting","quotes-expired","quotes-draft","website-week","website-month","website-realtime","website-pages","website-channels","website-events","seo-health","seo-proposals","seo-daily","seo-weekly","social-drafts","social-due","social-scheduled","social-published","social-review","social-performance","facebook-performance","instagram-performance","youtube-performance","campaign-held","campaign-plans","campaign-approved","campaign-links","sms-plans","catalogue-overview","catalogue-products","catalogue-packages","catalogue-services","catalogue-solutions","jobs-active","jobs-overdue","jobs-ready","jobs-completed","artwork-awaiting","suppliers-open","suppliers-overdue","finance-billing","finance-receipts","finance-outstanding","finance-overdue"] as const;
+export type ExtendedQuestion=typeof extendedQuestionIds[number];
+export function isExtendedQuestion(q:ManagementQuestion):q is ExtendedQuestion{return extendedQuestionIds.some(id=>id===q);}
 export type ManagementQuestion=typeof managementQuestions[number]["id"];
 export type ManagementItem={title:string;detail:string;href:string};
 export type ManagementSource={label:string;status:"ok"|"partial"|"unavailable"|"not-configured"|"limited";detail:string;items:ManagementItem[];count?:number};
@@ -45,6 +102,8 @@ export function classifyManagementQuestion(raw:string):ManagementQuestion|null{
  // Exact supported labels and bounded read-only paraphrases; never send or mutate records.
  if(!q||q.length>240)return null;
  const exact=managementQuestions.find(x=>x.label.toLowerCase().replace(/\?$/,"")===q.replace(/\?$/,""));if(exact)return exact.id;
+ const aliases:Record<string,ManagementQuestion>={"website traffic today":"website-today","website traffic yesterday":"website-yesterday","how many active jobs do we have":"jobs-active","what are our overdue jobs":"jobs-overdue","how many scheduled social posts do we have":"social-scheduled","how is facebook performing":"facebook-performance","how is instagram performing":"instagram-performance","how is youtube performing":"youtube-performance","how many new enquiries do we have":"website-requests","what services do we offer":"catalogue-services","what products do we sell":"catalogue-products"};
+ const alias=aliases[q.replace(/\?$/,"")];if(alias)return alias;
  // GA4 property-day questions, not search impressions or realtime visitors.
  if(!/\b(send|delete|publish|create|change|update|remove|last|week|month|year|tomorrow|between|since|before|after|realtime|real.time|right now|google search|bing|impressions|clicks)\b/.test(q)&&/\b(website|site|pageviews?|page views?|ga4|analytics)\b/.test(q)&&/\b(views?|pageviews?|visits?|visitors?|users?|sessions?|traffic)\b/.test(q)){
   const today=/\btoday\b/.test(q),yesterday=/\byesterday\b/.test(q);

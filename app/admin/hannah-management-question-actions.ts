@@ -10,6 +10,8 @@ import {ukToday} from "@/lib/creative-finance";
 import {googleAnalyticsDay,googleAnalyticsHelp} from "@/lib/google-reporting";
 import {seoManagementSources} from "@/lib/hannah-seo-intelligence";
 import {parseManagementQuestion,classifyManagementQuestion,isMarketingQuestion,isSeoQuestion,type ManagementAnswer,type ManagementQuestion,type ManagementSource} from "@/lib/hannah-management-questions";
+import {extendedManagementSources} from "@/lib/hannah-extended-questions";
+import {isExtendedQuestion} from "@/lib/hannah-management-questions";
 import {liveMarketingSources} from "@/lib/hannah-live-marketing";
 const root="/admin?section=communication&view=inbox";
 const unavailable=(label:string):ManagementSource=>({label,status:"unavailable",detail:"Source unavailable. No count assumed.",items:[]});
@@ -65,6 +67,7 @@ export async function askManagementQuestion(_previous:ManagementAnswer,form:Form
   if(!await throttle("hannah-management:"+staff._id))return {status:"limited"};
   const today=ukToday();
   if(question==="website-today"||question==="website-yesterday")return {status:"ok",question,ukDate:today,asOf:new Date().toISOString(),sources:await websiteDay(question==="website-today"?"today":"yesterday")};
+  if(isExtendedQuestion(question))return {status:"ok",question,ukDate:today,asOf:new Date().toISOString(),sources:await extendedManagementSources(question)};
   if(isSeoQuestion(question))return {status:"ok",question,ukDate:today,asOf:new Date().toISOString(),sources:await seoManagementSources(question)};
   if(isMarketingQuestion(question))return {status:"ok",question,ukDate:today,asOf:new Date().toISOString(),sources:await liveMarketingSources(question)};
   const results=await Promise.all([
