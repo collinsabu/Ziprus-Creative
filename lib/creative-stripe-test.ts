@@ -4,11 +4,14 @@ import {validStripeSignature} from "@/lib/stripe-webhook-signature";
 import {getDatabase} from "@/lib/mongodb";
 import {financeStaff,jobFinances,financeTotals,ukToday} from "@/lib/creative-finance";
 import {jobs} from "@/lib/creative-jobs";
-import {validProjectId} from "@/lib/customer-projects";
+import {validProjectId,quotations} from "@/lib/customer-projects";
 import {throttle} from "@/lib/cms-auth";
-type Mode="demo"|"webhook-demo"|"deposit"|"balance";
+type Mode="demo"|"webhook-demo"|"quote-deposit-demo"|"quote-balance-demo"|"deposit"|"balance";
 type CheckoutTest={_id:string;jobId:string;mode:Mode;amountPence:number;financeRevision:number;providerScope:string;status:"creating"|"open"|"paid-test"|"expired"|"pending"|"failed-test"|"uncertain";createdAt:Date;updatedAt:Date;createdBy:string;sessionId?:string;url?:string;expiresAt?:Date;diagnostic?:string;paymentMethodMode?:"card"|"dashboard";keyVersion?:2;webhookEvents?:string[];webhookAt?:Date;webhookPaidAt?:Date;webhookType?:string};
 const root="https://zipruscreative.co.uk/admin?section=finance";
+const demoQuoteTotal=1000,demoQuoteDeposit=400;
+const testId=(scope:string,jobId:string,mode:Mode,revision:number,day:string)=>createHash("sha256").update(JSON.stringify([scope,jobId,mode,revision,day])).digest("hex");
+const webhookPaid=(r:CheckoutTest|null|undefined,amount:number)=>!!r&&r.amountPence===amount&&r.status==="paid-test"&&!!r.webhookPaidAt&&testSessionId(r.sessionId);
 const collection=async()=>(await getDatabase()).collection<CheckoutTest>("creative_stripe_checkout_tests");
 function configuration(){const key=(process.env.STRIPE_SECRET_KEY||"").trim();return {key,ready:process.env.CREATIVE_STRIPE_TEST_ENABLED==="true"&&/^(sk|rk)_test_[A-Za-z0-9_]+$/.test(key),scope:createHash("sha256").update(key).digest("hex")};}
 function webhookSecret(){return (process.env.STRIPE_WEBHOOK_SECRET||"").trim();}
@@ -45,23 +48,35 @@ async function owner(){const s=await financeStaff();return s?.active&&s.role==="
 export async function paymentTestData(jobId=""){
  const staff=await financeStaff();if(!staff)throw Error("Forbidden");
  const c=configuration();
- const rows=c.ready?await (await collection()).find({jobId,providerScope:c.scope}).sort({createdAt:-1}).limit(5).toArray():[];
- return {ready:c.ready,webhookConfigured:c.ready&&webhookSecret().startsWith("whsec_"),owner:staff.role==="owner",rows:rows.map(r=>({id:r._id,mode:r.mode,amountPence:r.amountPence,status:r.status,updatedAt:r.updatedAt,url:r.status==="open"&&r.expiresAt&&r.expiresAt.getTime()>Date.now()?testUrl(r.url):"",diagnostic:r.diagnostic||"",webhookAt:r.webhookAt,webhookPaidAt:r.webhookPaidAt,webhookType:r.webhookType,refreshable:!!r.sessionId||r.status==="uncertain"}))};
+ const day=ukToday(),depositId=testId(c.scope,"","quote-deposit-demo",0,day),balanceId=testId(c.scope,"","quote-balance-demo",0,day);
+ const rows=c.ready?await (await collection()).find({jobId,providerScope:c.scope,mode:{$nin:["quote-deposit-demo","quote-balance-demo"]}}).sort({createdAt:-1}).limit(5).toArray():[];
+ const scenario=c.ready&&!jobId?await (await collection()).find({_id:{$in:[depositId,balanceId]},providerScope:c.scope}).toArray():[];
+ const deposit=scenario.find(r=>r._id===depositId),balance=scenario.find(r=>r._id===balanceId),depositPaid=webhookPaid(deposit,demoQuoteDeposit),balancePaid=depositPaid&&webhookPaid(balance,demoQuoteTotal-demoQuoteDeposit);
+ return {ready:c.ready,webhookConfigured:c.ready&&webhookSecret().startsWith("whsec_"),owner:staff.role==="owner",quoteDemo:{day,total:demoQuoteTotal,deposit:demoQuoteDeposit,paid:(depositPaid?demoQuoteDeposit:0)+(balancePaid?demoQuoteTotal-demoQuoteDeposit:0),depositStarted:!!deposit,balanceStarted:!!balance,depositPaid,balancePaid},rows:[...scenario,...rows].map(r=>({id:r._id,mode:r.mode,amountPence:r.amountPence,status:r.status,updatedAt:r.updatedAt,url:r.status==="open"&&r.expiresAt&&r.expiresAt.getTime()>Date.now()?testUrl(r.url):"",diagnostic:r.diagnostic||"",webhookAt:r.webhookAt,webhookPaidAt:r.webhookPaidAt,webhookType:r.webhookType,refreshable:!!r.sessionId||r.status==="uncertain"}))};
 }
 export async function createCheckoutTest(jobId:string,mode:Mode,revision:number,confirmed:boolean){
  const staff=await owner(),c=configuration();
  if(!staff||!confirmed||!c.ready)return fail("Owner confirmation and Stripe test configuration required.");
  if(!await throttle("stripe-test:"+staff._id)||!await throttle("stripe-test-global"))return fail("Test request limit reached.");
- let amount=100;
- if(mode==="demo"||mode==="webhook-demo"){if(jobId||revision!==0)return fail("Invalid demo request.");if(mode==="webhook-demo"&&!webhookSecret().startsWith("whsec_"))return fail("Configure the sandbox webhook signing secret first.");}
+ const day=ukToday();let amount=100;
+ if(mode==="quote-deposit-demo"||mode==="quote-balance-demo"){
+  if(jobId||revision!==0||!webhookSecret().startsWith("whsec_"))return fail("Sandbox quotation test requires configured automatic confirmation.");
+  if(mode==="quote-deposit-demo")amount=demoQuoteDeposit;
+  else{
+   const deposit=await (await collection()).findOne({_id:testId(c.scope,"","quote-deposit-demo",0,day),providerScope:c.scope,mode:"quote-deposit-demo"});
+   if(!webhookPaid(deposit,demoQuoteDeposit))return fail("Wait for the verified deposit notification before testing the remaining balance.");
+   amount=demoQuoteTotal-demoQuoteDeposit;
+  }
+ }
+ else if(mode==="demo"||mode==="webhook-demo"){if(jobId||revision!==0)return fail("Invalid demo request.");if(mode==="webhook-demo"&&!webhookSecret().startsWith("whsec_"))return fail("Configure the sandbox webhook signing secret first.");}
  else{
   if(!validProjectId(jobId)||!["deposit","balance"].includes(mode)||!Number.isSafeInteger(revision)||revision<1)return fail("Invalid billing request.");
-  const [f,j]=await Promise.all([(await jobFinances()).findOne({_id:jobId,revision}),(await jobs()).findOne({_id:jobId,status:{$ne:"cancelled"}})]);
-  if(!f||!j||f.totalPence!==j.totalPence)return fail("Billing record changed. Review current details.");
+  const [f,j,q]=await Promise.all([(await jobFinances()).findOne({_id:jobId,revision}),(await jobs()).findOne({_id:jobId,status:{$ne:"cancelled"}}),(await quotations()).findOne({_id:jobId,status:"accepted"})]);
+  if(!f||!j||!q||f.totalPence!==j.totalPence||j.totalPence!==q.totalPence||j.customerId!==q.customerId||j.sourceKey!==q.sourceKey||j.quoteReference!==q.reference||f.quoteReference!==q.reference)return fail("Accepted quotation, job or billing record changed. Review current details.");
   const t=financeTotals(f);amount=mode==="deposit"?Math.min(t.depositRemaining,t.balance):t.balance;
  }
  if(!Number.isSafeInteger(amount)||amount<30||amount>99999999)return fail("Test amount must be between £0.30 and £999,999.99.");
- const col=await collection(),id=createHash("sha256").update(JSON.stringify([c.scope,jobId,mode,revision,ukToday()])).digest("hex"),now=new Date();
+ const col=await collection(),id=testId(c.scope,jobId,mode,revision,day),now=new Date();
  let paymentMethodMode:"card"|"dashboard"="dashboard",keyVersion:2|undefined=2,legacyRecovery=false;
  const row:CheckoutTest={keyVersion,paymentMethodMode,_id:id,jobId,mode,amountPence:amount,financeRevision:revision,providerScope:c.scope,status:"creating",createdAt:now,updatedAt:now,createdBy:staff._id};
  try{await col.insertOne(row);}catch(e){if((e as {code?:number}).code!==11000)throw e;const prior=await col.findOne({_id:id,providerScope:c.scope});if(!prior||prior.status!=="uncertain"||prior.sessionId||prior.amountPence!==amount||Date.now()-prior.createdAt.getTime()>=23*3600000)return fail("A test for this billing version and purpose is already recorded today. Review its status below.");paymentMethodMode=prior.paymentMethodMode||"card";keyVersion=prior.keyVersion;
@@ -69,7 +84,7 @@ export async function createCheckoutTest(jobId:string,mode:Mode,revision:number,
  legacyRecovery=!keyVersion&&mode==="demo"&&(/^Stripe HTTP 400(?: · [a-z0-9_]+)? · parameter payment_method_types(?:\[\d+\])?$/.test(prior.diagnostic||"")||(paymentMethodMode==="dashboard"&&prior.diagnostic==="Stripe HTTP 400"));
  const claim=await col.updateOne({_id:id,status:"uncertain",updatedAt:prior.updatedAt},{$set:{status:"creating",updatedAt:new Date()}});if(!claim.modifiedCount)return fail("Recovery already in progress. Review the existing test.");}
  try{
-  const bodyFor=(method:"card"|"dashboard")=>new URLSearchParams({mode:"payment",...(method==="card"?{"payment_method_types[0]":"card"}:{}),"line_items[0][price_data][currency]":"gbp","line_items[0][price_data][unit_amount]":String(amount),"line_items[0][price_data][product_data][name]":"Ziprus Creative — TEST "+(mode==="demo"?"checkout":mode==="webhook-demo"?"automatic confirmation":mode==="deposit"?"deposit":"balance"),"line_items[0][quantity]":"1",client_reference_id:id,success_url:root+(jobId?"&job="+encodeURIComponent(jobId):"")+"#stripe-test",cancel_url:root+(jobId?"&job="+encodeURIComponent(jobId):"")+"#stripe-test","adaptive_pricing[enabled]":"false","automatic_tax[enabled]":"false"});
+  const bodyFor=(method:"card"|"dashboard")=>new URLSearchParams({mode:"payment",...(method==="card"?{"payment_method_types[0]":"card"}:{}),"line_items[0][price_data][currency]":"gbp","line_items[0][price_data][unit_amount]":String(amount),"line_items[0][price_data][product_data][name]":"Ziprus Creative — TEST "+(mode==="demo"?"checkout":mode==="webhook-demo"?"automatic confirmation":mode==="deposit"?"deposit":mode==="quote-deposit-demo"?"quotation deposit":mode==="quote-balance-demo"?"quotation remaining balance":"balance"),"line_items[0][quantity]":"1",client_reference_id:id,success_url:root+(jobId?"&job="+encodeURIComponent(jobId):"")+"#stripe-test",cancel_url:root+(jobId?"&job="+encodeURIComponent(jobId):"")+"#stripe-test","adaptive_pricing[enabled]":"false","automatic_tax[enabled]":"false"});
   let data;
   if(legacyRecovery){
    try{data=await stripe("checkout/sessions",bodyFor("card"),"zc-test-"+id);}
