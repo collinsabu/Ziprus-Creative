@@ -10,6 +10,7 @@ export const connectionDefinitions=[
  {id:"whatsapp",name:"WhatsApp Business",group:"Customer communications",purpose:"Customer conversations",setup:"Separate business number, Meta business account and webhook authorisation.",url:"https://business.facebook.com/"},
  {id:"sales-email",name:"Sales email",group:"Customer communications",purpose:"Two-way business email",setup:"Official domain and mailbox; select secure mailbox integration.",url:""},
  {id:"newsletter",name:"Newsletter delivery",group:"Customer communications",purpose:"Consent-based email marketing",setup:"Verified sender, confirmed opt-ins, suppression and unsubscribe controls.",url:"https://resend.com/"},
+ {id:"groq",name:"Hannah AI · Groq",group:"AI & automation",purpose:"Generative writing and business assistance",setup:"Set CREATIVE_AI_ENABLED, CREATIVE_GROQ_MODEL and the sensitive API key in Vercel Production, then redeploy.",url:"https://console.groq.com/"} ,
  {id:"sms",name:"SMS",group:"Customer communications",purpose:"Service notifications and permitted campaigns",setup:"UK-compatible sender, provider, consent and opt-out processing.",url:""}
 ];
 export const setupStates=["not-started","account-created","ready-to-configure"] as const;

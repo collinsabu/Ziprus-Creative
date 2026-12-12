@@ -17,6 +17,8 @@ import {googleAnalyticsHelp} from "@/lib/google-reporting";
 import {saveConnectionProgress} from "./marketing-actions";
 import {checkGoogleIntegration,checkMailIntegration} from "./connection-health-actions";
 import {bingConfigured,bingStatus,bingReason} from "@/lib/creative-bing";
+import {groqConnection,groqReason} from "@/lib/creative-groq-connection";
+import {GroqCheckForm} from "./groq-check-form";
 import {BingCheckForm} from "./bing-check-form";
 import {IndexNowConnection} from "./indexnow-connection";
 import {ConnectionCheckButton} from "./connection-check-button";
@@ -45,17 +47,18 @@ function socialSummary(s:SocialState,readOnly=false):Summary{
  return {tone:"verified",label:readOnly?"Connected · read-only":"Connected · last verified",detail:readOnly?"Read access only; publishing is not enabled.":"Provider access was verified at the recorded time.",date:s.record.checkedAt};
 }
 const destinations:Record<string,{href:string;label:string}>={
+ groq:{href:"/admin?section=assistant#hannah-ai-draft",label:"Open Hannah AI"},
  bing:{href:root+"&view=seo&kind=bing",label:"Bing search dashboard"},
  facebook:{href:root+"&view=social&kind=compose-facebook#post-editor",label:"Create Facebook post"},instagram:{href:root+"&view=social&kind=compose-instagram#post-editor",label:"Create Instagram post"},youtube:{href:root+"&view=social&kind=youtube-library",label:"Video library"},linkedin:{href:root+"&view=social&kind=compose-linkedin#post-editor",label:"Prepare post"},pinterest:{href:root+"&view=social&kind=compose-pinterest#post-editor",label:"Prepare Pin"},tiktok:{href:root+"&view=social&kind=compose-tiktok#post-editor",label:"Prepare video"},"google-business":{href:root+"&view=social&kind=compose-google-business#post-editor",label:"Prepare local update"},"search-console":{href:root+"&view=seo&kind=search-console",label:"Search performance"},ga4:{href:root+"&view=seo&kind=google-analytics",label:"Analytics dashboard"},"sales-email":{href:root+"&view=inbox&kind=mailbox",label:"Open email inbox"},newsletter:{href:root+"&view=campaigns",label:"Open email campaigns"},sms:{href:root+"&view=campaigns&kind=sms",label:"Open SMS planner"}
 };
 export async function ConnectionManager(){
  if(!await communicationStaff())redirect("/admin?error=forbidden");
- const [ig,fb,yt,li,pin,legacy,google,delivery,mailChecks,bing]=await Promise.all([
+ const [ig,fb,yt,li,pin,legacy,google,delivery,mailChecks,bing,groq]=await Promise.all([
  metaStatus(),facebookStatus(),youtubeStatus(),linkedinStatus(),pinterestStatus(),
  (await connectionRegister()).find({}).toArray().catch(()=>null),
  googleConnectionChecks().catch(()=>null),
  campaignTests().then(c=>c.findOne({"events.delivered":{$type:"date"}},{projection:{_id:0,"events.delivered":1},sort:{"events.delivered":-1}})).catch(()=>undefined),
- mailboxConnectionChecks().catch(()=>null),bingStatus().catch(()=>undefined)
+ mailboxConnectionChecks().catch(()=>null),bingStatus().catch(()=>undefined),groqConnection().catch(()=>null)
  ]);
  const map=new Map((legacy||[]).map(r=>[r._id,r]));
  const mail=mailboxAccounts(),readyMail=mail.filter(m=>m.configured).length,sendMail=mail.filter(m=>m.sending).length;
@@ -63,6 +66,7 @@ export async function ConnectionManager(){
  const enabledMail=mail.flatMap(m=>[mailState(m.key,"imap",m.configured),mailState(m.key,"smtp",m.sending)]).filter(s=>s.tone!=="setup"),verifiedMail=enabledMail.filter(s=>s.tone==="verified").length,mailIssue=enabledMail.some(s=>s.tone==="attention");
  const n=newsletterReadiness(),campaignReady=campaignDeliveryEnabled(),webhook=marketingWebhookConfigured(),delivered=delivery?.events?.delivered;
  const summaries:Record<string,Summary>={
+ groq:!groq?{tone:"attention",label:"Status unavailable",detail:"Connection evidence could not be loaded."}:!groq.configured?{tone:"setup",label:"Configuration required",detail:"Set the three secure production variables and redeploy."}:groq.unavailable?{tone:"attention",label:"Status unavailable",detail:"Configuration present; verification evidence unavailable."}:groq.record?.status==="verified"?{tone:"verified",label:"Connected · last verified",detail:"Model "+groq.model+" returned usable text on this deployment.",date:groq.record.checkedAt,lastSuccess:groq.record.lastSuccessAt}:groq.record?.status==="failed"?{tone:"attention",label:"Verification unsuccessful",detail:groqReason(groq.record.reason),date:groq.record.checkedAt,lastSuccess:groq.record.lastSuccessAt}:{tone:"configured",label:"Configured · test connection",detail:"Model "+groq.model+" is configured. A successful provider response is not yet recorded for this deployment."},
  facebook:socialSummary(fb),instagram:socialSummary(ig),youtube:socialSummary(yt),linkedin:socialSummary(li,true),pinterest:socialSummary(pin,true),
  tiktok:{tone:"manual",label:"Manual publishing",detail:"@zipruscreative · Prepare videos and record the published link. No API connection."},
  "google-business":{tone:"manual",label:"Manual publishing · API pending",detail:"Business profile set up (reported). Prepare updates here; provider eligibility has not been rechecked."},
@@ -81,8 +85,9 @@ export async function ConnectionManager(){
  <div className={styles.totals}>{totals.map(t=><div key={t.tone} className={styles.total}><span className={styles.dot} data-tone={t.tone}/><strong>{connectionDefinitions.filter(c=>summaries[c.id]?.tone===t.tone).length}</strong><small>{t.label}</small></div>)}</div>
  <p className={styles.note}>Statuses distinguish stored verification results, configuration, and manual workflows. They are not continuous monitoring. Successful inbox loads, outgoing checks and accepted sends update mailbox evidence automatically. Google reporting visits record access results. Checks do not send test emails. No credentials are displayed or changed here.</p>
  {groups.map(g=><section key={g} className={styles.group}><h3>{g}</h3><div className={styles.cards}>{connectionDefinitions.filter(c=>c.group===g).map(c=>{const s=summaries[c.id]||{tone:"setup" as const,label:"Setup required",detail:c.setup},r=map.get(c.id),dest=destinations[c.id],social=["facebook","instagram","youtube","linkedin","pinterest","tiktok","google-business"].includes(c.id),legacyOnly=["whatsapp","sms","google-business"].includes(c.id);
- return <article key={c.id} id={"connection-"+c.id} className={styles.card}><div className={styles.cardHead}><span className={styles.mark}>{social?<SocialBrandIcon platform={c.id} size={29}/>:<AdminIcon kind={g==="Search & analytics"?"chart":"mail"}/>}</span><div><h4>{c.name==="Sales email"?"Business email":c.name==="Newsletter delivery"?"Newsletter · Resend":c.name}</h4><span className={styles.status} data-tone={s.tone}><i/>{s.label}</span></div></div><p>{s.detail}</p>{s.date&&<small>Last checked: {format(s.date)} UK</small>}{s.lastSuccess&&<small>Last successful {c.id==="newsletter"?"signed delivery test":"report"}: {format(s.lastSuccess)} UK</small>}
+ return <article key={c.id} id={"connection-"+c.id} className={styles.card}><div className={styles.cardHead}><span className={styles.mark}>{social?<SocialBrandIcon platform={c.id} size={29}/>:<AdminIcon kind={g==="AI & automation"?"sparkles":g==="Search & analytics"?"chart":"mail"}/>}</span><div><h4>{c.name==="Sales email"?"Business email":c.name==="Newsletter delivery"?"Newsletter · Resend":c.name}</h4><span className={styles.status} data-tone={s.tone}><i/>{s.label}</span></div></div><p>{s.detail}</p>{s.date&&<small>Last checked: {format(s.date)} UK</small>}{s.lastSuccess&&<small>Last successful {c.id==="newsletter"?"signed delivery test":c.id==="groq"?"AI response":"report"}: {format(s.lastSuccess)} UK</small>}
  {c.id==="sales-email"&&<div className={styles.mail}>{mail.map(m=><div key={m.key}><strong>{m.address}</strong>{(["imap","smtp"] as const).map(protocol=>{const state=mailState(m.key,protocol,protocol==="imap"?m.configured:m.sending);return <section key={protocol}><span className={styles.status} data-tone={state.tone}><i/>{protocol==="imap"?"Incoming":"Outgoing"}: {state.label}</span>{state.record&&<small>Last checked: {format(state.record.checkedAt)} UK{state.record.status!=="verified"&&state.record.lastSuccessAt?" · Last successful: "+format(state.record.lastSuccessAt)+" UK":""}</small>}</section>})}{(m.configured||m.sending)&&<form action={checkMailIntegration}><input type="hidden" name="account" value={m.key}/><ConnectionCheckButton label="Check mailbox connection"/></form>}</div>)}</div>}
+ {c.id==="groq"&&groq?.configured&&<GroqCheckForm/>}
  {c.id==="bing"&&<>{bingConfigured()&&<BingCheckForm/>}<IndexNowConnection/></>}
  {c.id==="newsletter"&&<small>{campaignManualLiveEnabled()?"Manual live campaign delivery enabled.":"Manual live campaign delivery not enabled."}{delivery===undefined?" Test history unavailable.":!delivered?" No signed delivered test found.":""}</small>}
  <div className={styles.actions}>{dest&&<Link prefetch={false} className="action secondary" href={dest.href}>{dest.label} →</Link>}{(c.id==="ga4"||c.id==="search-console")&&<form action={checkGoogleIntegration}><input type="hidden" name="id" value={c.id}/><ConnectionCheckButton label="Check access"/></form>}{c.url&&<a className="sales-open-link" href={c.id==="tiktok"?"https://www.tiktok.com/@zipruscreative":c.url} target="_blank" rel="noopener noreferrer">Open platform ↗</a>}</div>
