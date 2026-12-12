@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import {useActionState,useState,useEffect,useRef} from "react";
-import {managementQuestions,questionGroups,creativeQuestionGroups,isExtendedQuestion,isMarketingQuestion,isSeoQuestion,type ManagementAnswer,type ManagementQuestion} from "@/lib/hannah-management-questions";
+import {routeManagementMessage,managementQuestions,questionGroups,creativeQuestionGroups,isExtendedQuestion,isMarketingQuestion,isSeoQuestion,type ManagementAnswer,type ManagementQuestion} from "@/lib/hannah-management-questions";
 import {askManagementQuestion} from "./hannah-management-question-actions";
 import {AdminIcon} from "./admin-icon";
 import {HannahAnswerText} from "./hannah-answer-text";
@@ -20,6 +20,7 @@ type LiveTurn={id:number;question:string;answer:ManagementAnswer;mode?:"live"};
 type AiTurn={id:number;question:string;mode:"ai";text:string;error?:string;contextUsed:boolean};
 type Turn=LiveTurn|AiTurn;
 type ChatState={turns:Turn[];sequence:number};
+type ChatMode="auto"|"live"|"ai";
 const initial:ChatState={turns:[],sequence:0};
 const fallback=(s:ManagementAnswer["status"])=>s==="unsupported"?"I couldn't match that message to a supported live query. Try a suggested question or choose a question from the full list. For broader writing or general questions, select Creative AI in the message composer.":s==="limited"?"The request limit has been reached. Try again later.":s==="forbidden"?"Your session or access permissions need attention. Sign in again before continuing.":s==="invalid"?"Choose a supported question or enter a message.":"I couldn't check the requested records. No figures have been assumed.";
 function LiveAnswer({turn,latest,onAsk}:{turn:LiveTurn;latest:boolean;onAsk:(q:string)=>void}){
@@ -52,14 +53,19 @@ function AiAnswer({turn,latest,onContinue}:{turn:AiTurn;latest:boolean;onContinu
 function HannahConversation({seo=false,aiEnabled=false}:{seo?:boolean;aiEnabled?:boolean}={}){
  const [question,setQuestion]=useState(""),[sending,setSending]=useState("");
  const [librarySearch,setLibrarySearch]=useState(""),[libraryTab,setLibraryTab]=useState<"live"|"ai">("live");
- const [mode,setMode]=useState<"live"|"ai">("live"),[approved,setApproved]=useState(false),[includePrevious,setIncludePrevious]=useState(false),[sendingMode,setSendingMode]=useState<"live"|"ai">("live");
+ const [mode,setMode]=useState<ChatMode>(aiEnabled&&!seo?"auto":"live"),[approved,setApproved]=useState(false),[includePrevious,setIncludePrevious]=useState(false),[sendingMode,setSendingMode]=useState<"live"|"ai">("live");
  const available=aiEnabled&&!seo;
  const [state,dispatch,pending]=useActionState(async(previous:ChatState,form:FormData):Promise<ChatState>=>{
   const raw=String(form.get("customQuestion")||"").trim(),selected=String(form.get("question")||"");
   const selectedLabel=managementQuestions.find(q=>q.id===selected)?.label||"";
   const asked=raw||selectedLabel;
   if(!asked)return previous;
-  const id=previous.sequence+1,ai=available&&form.get("mode")==="ai";
+  const previousTurn=previous.turns[previous.turns.length-1];
+  const lastLive=previousTurn?.mode!=="ai"&&previousTurn?.answer.status==="ok"?previousTurn.answer.question:undefined;
+  const requestedMode=form.get("mode"),route=requestedMode==="auto"?routeManagementMessage(asked,lastLive):null;
+  if(route?.kind==="choose")return previous;
+  const id=previous.sequence+1,ai=available&&(requestedMode==="ai"||route?.kind==="ai");
+  if(route?.kind==="live"){form.set("question",route.id);form.delete("customQuestion");}
   setSendingMode(ai?"ai":"live");setSending(asked);setQuestion("");setApproved(false);setIncludePrevious(false);
   let turn:Turn;
   if(ai){
@@ -89,9 +95,12 @@ function HannahConversation({seo=false,aiEnabled=false}:{seo?:boolean;aiEnabled?
  const choose=(q:string)=>{if(pending)return;setMode("live");setApproved(false);setIncludePrevious(false);setQuestion(q);input.current?.focus();input.current?.scrollIntoView({block:"nearest"});};
  const continueAi=()=>{if(pending||!available)return;setMode("ai");setIncludePrevious(true);setApproved(false);input.current?.focus();input.current?.scrollIntoView({block:"nearest"});};
  const chooseCreative=(q:string)=>{if(pending||!available)return;setMode("ai");setApproved(false);setIncludePrevious(false);setQuestion(q);input.current?.focus();input.current?.scrollIntoView({block:"nearest"});};
- const changeMode=(next:"live"|"ai")=>{setMode(next);setApproved(false);setIncludePrevious(false);};
- const limit=mode==="ai"?(includePrevious&&canFollow?1000:2000):240;
- const ready=!!question.trim()&&question.length<=limit&&!pending&&(mode==="live"||approved);
+ const changeMode=(next:ChatMode)=>{setMode(next);setApproved(false);setIncludePrevious(false);};
+ const previousLive=last?.mode!=="ai"&&last?.answer.status==="ok"?last.answer.question:undefined;
+ const route=mode==="auto"?routeManagementMessage(question,previousLive):null;
+ const effectiveAi=mode==="ai"||route?.kind==="ai";
+ const limit=effectiveAi?(includePrevious&&canFollow?1000:2000):mode==="auto"?2000:240;
+ const ready=!!question.trim()&&question.length<=limit&&!pending&&(mode!=="auto"||route?.kind!=="choose")&&(!effectiveAi||approved);
  return <section className={"cms-media-card "+styles.chatCard} id={seo?"hannah-seo-questions":"hannah-ask"}>
  <div className={styles.chatHeader}><span className={styles.chatAvatar}><AdminIcon kind="sparkles"/></span><div><h2>{seo?"Hannah · SEO chat":"Chat with Hannah"}</h2><small>{available?"Business records & creative intelligence":"Live business records · read-only"}</small></div><span className={styles.chatLive}><i/> {available?"Live + AI configured":"Live tools"}</span></div>
  <div className={styles.chatArea} aria-label="Conversation">
@@ -102,14 +111,17 @@ function HannahConversation({seo=false,aiEnabled=false}:{seo?:boolean;aiEnabled?
  </div>
  <form ref={form} action={dispatch} className={styles.chatComposer}>
  <input type="hidden" name="mode" value={mode}/>
- {available&&<div className={styles.chatModes} role="group" aria-label="Response mode"><button type="button" aria-pressed={mode==="live"} disabled={pending} onClick={()=>changeMode("live")}><AdminIcon kind="document"/> Live records</button><button type="button" aria-pressed={mode==="ai"} disabled={pending} onClick={()=>changeMode("ai")}><AdminIcon kind="sparkles"/> Creative AI</button></div>}
- {mode==="ai"&&<div className={styles.aiConsent}><p>Your reviewed message and the business profile are shared with Groq. Do not include private customer details, emails or secrets. For optional catalogue or aggregate metrics, use Advanced drafting below.</p>
+ {available&&<div className={styles.chatModes} role="group" aria-label="Response mode"><button type="button" aria-pressed={mode==="auto"} disabled={pending} onClick={()=>changeMode("auto")}><AdminIcon kind="sparkles"/> Auto</button><button type="button" aria-pressed={mode==="live"} disabled={pending} onClick={()=>changeMode("live")}><AdminIcon kind="document"/> Live records</button><button type="button" aria-pressed={mode==="ai"} disabled={pending} onClick={()=>changeMode("ai")}><AdminIcon kind="sparkles"/> Creative AI</button></div>}
+ {mode==="auto"&&!!question.trim()&&route&&<div className={styles.routeHint} aria-live="polite">
+ {route.kind==="live"?<><strong>Live records · {route.contextual?"Follow-up recognised":"Matched question"}</strong><span>{label(route.id)}</span><small>Checked within Ziprus Creative. No prompt sent to Groq.</small></>:route.kind==="ai"?<><strong>Creative AI · suggested</strong><span>Review and approve the provider request below.</span></>:<><strong>Choose how to continue</strong><span>{route.reason}</span>{route.suggestions.length>0&&<div className={styles.suggestions}>{route.suggestions.map(id=><button key={id} type="button" onClick={()=>choose(label(id))}>{label(id)}</button>)}</div>}</>}
+ </div>}
+ {effectiveAi&&<div className={styles.aiConsent}><p>Your reviewed message and the business profile are shared with Groq. Do not include private customer details, emails or secrets. For optional catalogue or aggregate metrics, use Advanced drafting below.</p>
  {canFollow&&<label><input type="checkbox" name="includePrevious" checked={includePrevious} onChange={e=>{setIncludePrevious(e.target.checked);setApproved(false);}} disabled={pending}/> Include an excerpt from the previous AI exchange</label>}
  {includePrevious&&canFollow&&last.mode==="ai"&&<details><summary>Review previous context to be shared</summary><p>{last.question.slice(0,200)}</p><p>{last.text.slice(0,650)}</p></details>}
  <label><input type="checkbox" name="approved" checked={approved} onChange={e=>setApproved(e.target.checked)} disabled={pending}/> I reviewed this prompt and approve sending it to Groq.</label></div>}
 
  <label htmlFor={seo?"hannah-seo-input":"hannah-question-input"} className={styles.srOnly}>Message Hannah</label>
- <div className={styles.composerBox}><textarea ref={input} id={seo?"hannah-seo-input":"hannah-question-input"} name="customQuestion" value={question} onChange={e=>{setQuestion(e.target.value);setApproved(false);}} rows={2} maxLength={limit} placeholder={mode==="ai"?"Ask for advice or a draft…":seo?"Ask about search performance…":"Message Hannah…"} disabled={pending} onKeyDown={e=>{if(e.key==="Enter"&&!e.shiftKey&&!e.nativeEvent.isComposing&&ready){e.preventDefault();form.current?.requestSubmit();}}}/><button type="submit" className={styles.send} disabled={!ready} aria-label="Send message"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 19V5m-6 6 6-6 6 6"/></svg></button></div>
+ <div className={styles.composerBox}><textarea ref={input} id={seo?"hannah-seo-input":"hannah-question-input"} name="customQuestion" value={question} onChange={e=>{setQuestion(e.target.value);setApproved(false);}} rows={2} maxLength={limit} placeholder={effectiveAi?"Ask for advice or a draft…":seo?"Ask about search performance…":"Message Hannah…"} disabled={pending} onKeyDown={e=>{if(e.key==="Enter"&&!e.shiftKey&&!e.nativeEvent.isComposing&&ready){e.preventDefault();form.current?.requestSubmit();}}}/><button type="submit" className={styles.send} disabled={!ready} aria-label="Send message"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 19V5m-6 6 6-6 6 6"/></svg></button></div>
  <details className={styles.questionMenu}><summary>Browse all supported questions <span className={styles.libraryCount}>{managementQuestions.filter(q=>!seo||isSeoQuestion(q.id)||q.id.startsWith("seo-")).length} live</span></summary>
  <div className={styles.library}>
  {available&&<div className={styles.chatModes} role="group" aria-label="Question library type"><button type="button" aria-pressed={libraryTab==="live"} onClick={()=>setLibraryTab("live")}>Live questions</button><button type="button" aria-pressed={libraryTab==="ai"} onClick={()=>setLibraryTab("ai")}>Creative AI prompts</button></div>}
@@ -117,7 +129,7 @@ function HannahConversation({seo=false,aiEnabled=false}:{seo?:boolean;aiEnabled?
  <p className={styles.chatFootnote}>{libraryTab==="ai"?"Suggested prompts for AI advice and writing. You can also type your own.":"All currently implemented live queries. Choose any question to fill the message box."}</p>
  {libraryTab==="live"?questionGroups.map(g=>{const rows=managementQuestions.filter(q=>g.ids.some(id=>id===q.id)&&(!seo||q.id.startsWith("seo-"))&&(g.name+" "+q.label).toLowerCase().includes(librarySearch.trim().toLowerCase()));return rows.length?<details key={g.name+librarySearch} className={styles.libraryGroup} open={librarySearch.trim()?true:undefined}><summary>{g.name} <span>{rows.length}</span></summary><div className={styles.questionList}>{rows.map(q=><button key={q.id} type="button" disabled={pending} onClick={()=>choose(q.label)}>{q.label}</button>)}</div></details>:null;}):creativeQuestionGroups.map(g=>{const rows=g.prompts.filter(p=>(g.name+" "+p).toLowerCase().includes(librarySearch.trim().toLowerCase()));return rows.length?<details key={g.name+librarySearch} className={styles.libraryGroup} open={librarySearch.trim()?true:undefined}><summary>{g.name} <span>{rows.length}</span></summary><div className={styles.questionList}>{rows.map(p=><button key={p} type="button" disabled={pending} onClick={()=>chooseCreative(p)}>{p}</button>)}</div></details>:null;})}
  </div></details>
- <p className={styles.chatFootnote}>{mode==="ai"?"AI messages require approval. Live-record answers are never included automatically.":"Live queries stay within the business application."} Last 12 exchanges in this open page; not saved in browser storage.</p>
+ <p className={styles.chatFootnote}>{effectiveAi?"AI messages require approval. Live-record answers are never included automatically.":mode==="auto"?"Auto matches supported questions locally; uncertain requests need your selection.":"Live queries stay within the business application."} Last 12 exchanges in this open page; not saved in browser storage.</p>
  </form>
  {seo&&<Link className="sales-open-link" href="/admin?section=communication&view=seo&kind=hannah-actions">SEO Action Centre →</Link>}
  </section>;

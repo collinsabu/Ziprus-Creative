@@ -141,3 +141,76 @@ export function classifyManagementQuestion(raw:string):ManagementQuestion|null{
  if(!matches.length&&/\b(emails?|inbox|messages?|mail)\b/.test(q)&&/\b(today|received|arrived|new)\b/.test(q))matches.push("today");
  return matches.length===1?matches[0]:null;
 }
+
+
+export type QuestionRoute={kind:"live";id:ManagementQuestion;contextual?:boolean}|{kind:"ai"}|{kind:"choose";suggestions:ManagementQuestion[];reason:string};
+const normalRoute=(s:string)=>s.toLowerCase().replace(/[’‘]/g,"'").replace(/[?!.,;]+$/g,"").replace(/\s+/g," ").trim();
+const routeRules:readonly [RegExp,ManagementQuestion][]=[
+ [/^(?:how many |show (?:me )?|what are (?:our )?|what is (?:our )?)?(?:our )?(?:active|open|ongoing) jobs(?: do we have)?$/,"jobs-active"],
+ [/^(?:which |show (?:me )?|what are (?:our )?|how many )?(?:our )?overdue jobs(?: do we have| are there)?$/,"jobs-overdue"],
+ [/^(?:which |show (?:me )?|how many )?(?:our )?jobs (?:are )?ready (?:for delivery|to deliver)(?: do we have)?$/,"jobs-ready"],
+ [/^(?:how many |show (?:me )?)?(?:our )?completed jobs(?: do we have)?$/,"jobs-completed"],
+ [/^(?:how many |show (?:me )?|which )?(?:our )?(?:draft (?:quotes|quotations)|(?:quotes|quotations) in draft)(?: do we have| need review)?$/,"quotes-draft"],
+ [/^(?:how many |show (?:me )?|which )?(?:our )?(?:quotes|quotations) (?:are )?(?:awaiting (?:a )?(?:customer )?(?:response|reply)|pending customer response)(?: do we have)?$/,"quotes-awaiting"],
+ [/^(?:how many |show (?:me )?|which )?(?:our )?expired (?:quotes|quotations)(?: awaiting response)?(?: do we have)?$/,"quotes-expired"],
+ [/^(?:how many |show (?:me )?)?(?:our )?(?:confirmed )?(?:newsletter )?subscribers(?: do we have)?$/,"subscribers"],
+ [/^(?:how many |show (?:me )?)?(?:our )?eligible (?:marketing )?(?:contacts|recipients|subscribers)(?: do we have)?$/,"eligible"],
+ [/^(?:how many |show (?:me )?|which )?(?:our )?scheduled (?:social(?: media)? )?posts(?: do we have| are there)?$/,"social-scheduled"],
+ [/^(?:how many |show (?:me )?|which )?(?:our )?(?:social(?: media)? )?(?:post )?drafts(?: do we have)?$/,"social-drafts"],
+ [/^(?:which |show (?:me )?|what )?(?:our )?(?:social(?: media)? )?posts (?:are )?due(?: for (?:manual )?posting| for manual publishing)?$/,"social-due"],
+ [/^(?:how is |show (?:me )?)?(?:our )?facebook(?: page)? (?:performance|performing)$/,"facebook-performance"],
+ [/^(?:how is |show (?:me )?)?(?:our )?instagram(?: account)? (?:performance|performing)$/,"instagram-performance"],
+ [/^(?:how is |show (?:me )?)?(?:our )?youtube(?: channel)? (?:performance|performing)$/,"youtube-performance"],
+ [/^(?:how are |show (?:me )?)?(?:our )?facebook and instagram (?:performance|performing)$/,"social-performance"],
+ [/^(?:how many |show (?:me )?|what are (?:our )?)?(?:our )?(?:new website requests|new website enquiries and order requests)(?: do we have| awaiting review)?$/,"website-requests"],
+ [/^(?:what |which |show (?:me )?)?(?:our )?(?:products and services|products & services)(?: do we offer| are published)?$/,"catalogue-overview"],
+ [/^(?:what |which |show (?:me )?)?(?:our )?(?:business )?services(?: do we offer| are published)?$/,"catalogue-services"],
+ [/^(?:what |which |show (?:me )?)?(?:our )?products(?: do we (?:offer|sell)| are published)?$/,"catalogue-products"],
+ [/^(?:what |which |show (?:me )?)?(?:our )?product packages(?: do we offer| are published)?$/,"catalogue-packages"],
+ [/^(?:how many |show (?:me )?|which )?(?:our )?overdue supplier records(?: do we have)?$/,"suppliers-overdue"],
+ [/^(?:how many |show (?:me )?)?(?:our )?open supplier records(?: do we have)?$/,"suppliers-open"],
+ [/^(?:what (?:is|are) (?:our )?|show (?:me )?)?(?:our )?(?:outstanding internal billing balances|outstanding billing balance|outstanding billing balances)$/,"finance-outstanding"],
+ [/^(?:what is (?:our )?|show (?:me )?)?(?:our )?(?:total )?recorded receipts$/,"finance-receipts"],
+ [/^(?:what is (?:our )?|show (?:me )?)?(?:our )?(?:total )?internal billing(?: value)?$/,"finance-billing"],
+ [/^(?:how many |show (?:me )?)?(?:our )?overdue (?:internal )?billing records(?: do we have)?$/,"finance-overdue"],
+ [/^(?:what |which |show (?:me )?)?(?:our )?(?:latest )?(?:saved )?(?:daily seo report|seo daily report)(?: say| says| do we have)?$/,"seo-daily"],
+ [/^(?:what |which |show (?:me )?)?(?:our )?(?:latest )?(?:saved )?(?:weekly seo report|monday seo summary)(?: say| says| do we have)?$/,"seo-weekly"],
+ [/^(?:what |show (?:me )?)?(?:our )?(?:seo health|metadata issues|seo metadata issues)$/,"seo-health"],
+ [/^(?:what |show (?:me )?)?(?:our )?indexnow status$/,"seo-indexing"],
+ [/^(?:what |show (?:me )?)?(?:our )?(?:today's priorities|business priorities|management priorities)$/,"priorities"],
+ [/^(?:what |show (?:me )?)?(?:our )?important emails today$/,"urgent"],
+ [/^(?:what |show (?:me )?)?(?:our )?emails received today$/,"today"],
+ [/^(?:show (?:me )?)?(?:our )?customer follow[- ]?ups$/,"followups"],
+ [/^(?:show (?:me )?)?(?:our )?all channel follow[- ]?ups$/,"followups-all"],
+ [/^(?:show (?:me )?)?(?:our )?email campaign performance$/,"campaign-performance"],
+ [/^(?:show (?:me )?)?(?:our )?seo priorities$/,"seo-priorities"]
+];
+function routeSuggestions(q:string):ManagementQuestion[]{
+ const words=q.split(/[^a-z0-9]+/).filter(w=>w.length>2&&!["the","our","how","what","which","many","have","did","does","are","was","were","can","you","today","yesterday","last","show","about","please","with","and","for","this","that","get","got"].includes(w));
+ const rank=managementQuestions.map(v=>({id:v.id,score:words.reduce((n,w)=>n+(normalRoute(v.label).split(/[^a-z0-9]+/).some(t=>t===w||t===w+"s"||t+"s"===w)?1:0),0)})).filter(v=>v.score>0).sort((a,b)=>b.score-a.score);
+ return rank.slice(0,4).map(v=>v.id);
+}
+export function routeManagementMessage(raw:string,previous?:ManagementQuestion):QuestionRoute{
+ const q=normalRoute(raw);
+ if(!q)return {kind:"choose",suggestions:[],reason:"Enter a message to get started."};
+ const exact=managementQuestions.find(v=>normalRoute(v.label)===q);
+ if(exact)return {kind:"live",id:exact.id};
+ if(creativeQuestionGroups.some(g=>g.prompts.some(p=>normalRoute(p)===q)))return {kind:"ai"};
+ const short=q.replace(/^(?:and |what about |how about |and what about )/,"");
+ if(previous&&["website-today","website-yesterday","website-week","website-month"].includes(previous)){
+  const follow:Record<string,ManagementQuestion>={"today":"website-today","yesterday":"website-yesterday","last seven days":"website-week","last 7 days":"website-week","last 30 days":"website-month"};
+  if(follow[short])return {kind:"live",id:follow[short],contextual:true};
+ }
+ // Never route an operational command to a write tool. Drafting is advice only.
+ if(/^(?:please )?(?:send|publish|delete|remove|schedule|approve|reject|update|change|cancel|pay|refund|unsubscribe|post|buy)\b/.test(q))return {kind:"choose",suggestions:[],reason:"This chat cannot carry out that action. Use the relevant workspace. For a draft, ask explicitly for a draft."};
+ // Strategy / drafting requests use the provider only after a separate consent step.
+ if(/^(?:please )?(?:write|draft|brainstorm|suggest|recommend|outline|design|develop|prepare|create)\b/.test(q)&&!/\b(?:actual|latest|existing|recorded|received|current)\b/.test(q)&&!/\b(?:report|figures|metrics|statistics|counts)\b/.test(q))return {kind:"ai"};
+ if(/^(?:as my business assistant,? )?(?:how (?:can|should|could) (?:we|i)|what (?:strategies|ideas|tactics|steps) should (?:we|i)|what (?:is|are) (?:the )?best ways?)\b/.test(q)&&/\b(?:attract|grow|improve|reach|promote|market|increase|generate|customers|strategy|strategies|brand)\b/.test(q))return {kind:"ai"};
+ // A bounded website-period route; never reinterpret search clicks, revenue, custom dates or comparisons.
+ if(/^(?:(?:how many|what were|what are|what is|how is|show (?:me)?|give me) )?(?:our |the )?(?:website|site|ga4) (?:page views|pageviews|views|visits|visitors|sessions|active users|traffic|performance|performing)(?: did we (?:get|receive)| do we have| have we (?:had|received))? (?:today|yesterday|(?:over |in |for )?(?:the )?last (?:7|seven|30|thirty) days)$/.test(q)){
+  const id=q.endsWith("today")?"website-today":q.endsWith("yesterday")?"website-yesterday":/(?:30|thirty) days$/.test(q)?"website-month":"website-week";return {kind:"live",id};
+ }
+ if(/^(?:how many (?:active )?(?:users|visitors|people) (?:are )?(?:on|visiting) (?:our |the )?(?:website|site) (?:right now|now)|(?:our )?(?:website|ga4) realtime (?:users|visitors|traffic))$/.test(q))return {kind:"live",id:"website-realtime"};
+ for(const [pattern,id] of routeRules)if(pattern.test(q))return {kind:"live",id};
+ return {kind:"choose",suggestions:routeSuggestions(q),reason:"I haven’t matched this precisely to a supported live question. Select a matching report below or choose Creative AI for general advice."};
+}

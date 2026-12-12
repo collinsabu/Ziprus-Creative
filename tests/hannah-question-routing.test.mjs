@@ -1,0 +1,8 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {managementQuestions,creativeQuestionGroups,routeManagementMessage as route} from "../lib/hannah-management-questions.ts";
+test("all 73 live library questions route to their exact read-only handler",()=>{for(const q of managementQuestions)assert.deepEqual(route(q.label),{kind:"live",id:q.id});});
+test("all creative library prompts require provider consent",()=>{for(const g of creativeQuestionGroups)for(const p of g.prompts)assert.equal(route(p).kind,"ai");});
+test("natural paraphrases and bounded follow-ups",()=>{for(const [q,id] of [["How many active jobs do we have?","jobs-active"],["Show me overdue jobs","jobs-overdue"],["Website traffic today","website-today"],["Show me our website views in the last 30 days","website-month"],["How many people are on our website right now?","website-realtime"],["How is Instagram performing?","instagram-performance"]])assert.deepEqual(route(q),{kind:"live",id});assert.deepEqual(route("What about yesterday?","website-today"),{kind:"live",id:"website-yesterday",contextual:true});});
+test("unknown periods, sensitive metrics and mutations are not guessed",()=>{for(const q of ["Delete all customer records","Send the customer a quote","How much revenue did we receive today?","What were website views between 1 and 4 December?","Compare Facebook and Google clicks last month","Yesterday","How many customers bought today?"])assert.equal(route(q).kind,"choose",q);});
+test("general customer acquisition strategy",()=>assert.equal(route("As my business assistant, what strategies should we implement to attract our first 100 customers to Ziprus Creative?").kind,"ai"));
