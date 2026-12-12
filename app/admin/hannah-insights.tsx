@@ -6,6 +6,8 @@ import {ideaRequests} from "@/lib/idea-requests";
 import {quotations,proofs} from "@/lib/customer-projects";
 import {jobs} from "@/lib/creative-jobs";
 import {ukToday} from "@/lib/creative-finance";
+import {smartAlertData} from "@/lib/hannah-smart-alerts";
+import {alertsRoot} from "@/lib/hannah-alert-types";
 import {reminderData} from "@/lib/hannah-calendar";
 import {taskCounts} from "@/lib/hannah-tasks";
 import {aiConfigured} from "@/lib/creative-assistant";
@@ -45,12 +47,13 @@ function HannahAvatar(){return <svg className="hannah-insight-avatar" viewBox="0
 
 export async function HannahInsights(){
  if(!await communicationStaff())return null;
- const [{available,unavailable},reminders]=await Promise.all([readInsights(),reminderData().catch(()=>null)]),active=available.filter(r=>r.count>0),shown=active.slice(0,4);
+ const [{available,unavailable},reminders,smart]=await Promise.all([readInsights(),reminderData().catch(()=>null),smartAlertData().catch(()=>null)]),active=available.filter(r=>r.count>0),shown=active.slice(0,4);
  return <section className="hannah-insights-card" aria-labelledby="hannah-insights-title">
  <div className="hannah-insights-heading"><div className="hannah-avatar-wrap"><HannahAvatar/></div><div className="hannah-insights-intro"><span className="hannah-insights-eyebrow">YOUR BUSINESS ASSISTANT</span><h2 id="hannah-insights-title">Hannah Insights</h2><p>Your next priorities, at a glance.</p></div><span className="hannah-insights-mode"><span aria-hidden="true"/>{available.length===0?"Records unavailable":"Live records"}</span></div>
  {shown.length>0?<ul className="hannah-insights-list">{shown.map(r=><li key={r.href}><Link href={r.href}><span className={"hannah-insight-marker"+(r.urgent?" urgent":"")}><AdminIcon kind={r.urgent?"clock":"document"}/></span><span><strong>{r.count.toLocaleString("en-GB")}</strong> {r.count===1?r.singular:r.label}</span><span className="hannah-insight-arrow" aria-hidden="true">›</span></Link></li>)}</ul>:<div className="hannah-insights-empty"><span className="hannah-insight-marker"><AdminIcon kind="sparkles"/></span><p>{available.length===0?"I couldn't read the business records right now. Please open the relevant workspaces to review your priorities.":"No outstanding priorities found in the available records. Review your marketing plan and prepare for new customer enquiries."}</p></div>}
  {unavailable>0&&<p className="hannah-insights-warning" role="status">Some insight sources are unavailable. Missing figures have not been treated as zero.</p>}
  {reminders?.latest&&!reminders.acknowledged&&<p><Link style={{color:"inherit",textDecoration:"underline"}} href="/admin?section=assistant&view=reminders">Review unacknowledged reminder · {reminders.latest.day} →</Link></p>}
+ {smart?.latest&&smart.unread>0&&<p><Link style={{color:"inherit",textDecoration:"underline"}} href={alertsRoot}>{smart.unread} unacknowledged smart alerts · {smart.latest.day} →</Link></p>}
  <div className="hannah-insights-footer"><Link className="hannah-insights-cta" href="/admin?section=assistant#hannah-ask"><AdminIcon kind="sparkles"/><span>Ask Hannah a question</span><span aria-hidden="true">→</span></Link><p>{active.length>4?"Showing the first four priorities. ":""}Based on stored business records · {aiConfigured()?"AI assistance available":"AI connection pending"}</p></div>
  </section>;
 }

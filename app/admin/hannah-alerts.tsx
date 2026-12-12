@@ -1,0 +1,24 @@
+import Link from "next/link";
+import {redirect} from "next/navigation";
+import {communicationStaff} from "@/lib/creative-communication";
+import {smartAlertData} from "@/lib/hannah-smart-alerts";
+import {alertsRoot} from "@/lib/hannah-alert-types";
+import {generateSmartAlerts,acknowledgeAlert} from "./hannah-alert-actions";
+import {AdminIcon} from "./admin-icon";
+import styles from "./hannah-dashboard.module.css";
+import css from "./hannah-calendar.module.css";
+const messages:Record<string,string>={generated:"Smart alert check saved.",partial:"Check saved with unavailable sources.",acknowledged:"Alert acknowledged for your account.",failed:"Unable to complete this request."};
+export async function HannahAlerts({params}:{params:{status?:string;category?:string}}){
+ if(!await communicationStaff())redirect("/admin?error=forbidden");
+ const d=await smartAlertData().catch(()=>null);
+ if(!d)return <section className="cms-media-card"><h2>Smart alerts unavailable</h2></section>;
+ const r=d.latest,category=params.category||"all",rows=d.alerts.filter(a=>category==="all"||category==="unread"&&!a.acknowledged||category===a.category);
+ return <div className={styles.workspace}><header className={styles.hero}><span className={styles.avatar}><AdminIcon kind="clock"/></span><div className={styles.heroCopy}><span className={styles.eyebrow}>HANNAH · PROACTIVE INTELLIGENCE</span><h1>Smart alerts</h1><p>Evidence-based business signals and recommended next actions.</p></div></header>
+ <section className="cms-media-card"><div className={styles.heading}><div><h2>Latest business check</h2><p>{r?"Checked "+r.checkedAt.toLocaleString("en-GB",{timeZone:"Europe/London"})+" UK · "+r.source:"No saved check yet"}</p></div><Link href="/admin?section=assistant&view=reports">Management reports →</Link></div><form action={generateSmartAlerts}><button className="action">Check for alerts now</button></form>{messages[params.status||""]&&<p role="status">{messages[params.status||""]}</p>}<p className={styles.notice}>Rules-based checks run manually or via the existing daily reminders job. Alert snapshots may be out of date. Review source records before acting. No messages, publication or other business actions are triggered.</p>
+ <div className={styles.metrics}>{[["Unacknowledged",d.unread],["Attention",d.alerts.filter(a=>a.severity==="attention").length],["Review",d.alerts.filter(a=>a.severity==="review").length],["Unavailable checks",r?.checks.filter(c=>c.state==="unavailable").length??null]].map(([label,n])=><div key={String(label)} className={styles.metric}><span className={styles.metricLabel}>{label}</span><strong>{r?n??"—":"—"}</strong></div>)}</div></section>
+ <section className="cms-media-card"><h2>Alerts</h2><div className={css.tabs}>{[["all","All"],["unread","Unacknowledged"],["sales","Sales"],["operations","Operations"],["marketing","Marketing"],["management","Management"]].map(([k,v])=><Link key={k} href={alertsRoot+"&category="+k} aria-current={category===k?"page":undefined}>{v}</Link>)}</div>
+ {rows.map(a=><article key={a.key} className={styles.item}><div className={styles.sourceHead}><strong>{a.title}</strong><span className={styles.badge+" "+(a.severity==="attention"?styles.badgeUnavailable:styles.badgePartial)}>{a.severity==="attention"?"Attention":"Review"}{a.acknowledged?" · Acknowledged":""}</span></div><p>{a.evidence}</p><p><strong>Suggested action:</strong> {a.action}</p><Link href={a.href}>Review source →</Link>{!a.acknowledged&&r&&<form action={acknowledgeAlert} style={{marginTop:8}}><input type="hidden" name="day" value={r.day}/><input type="hidden" name="key" value={a.key}/><input type="hidden" name="fingerprint" value={a.fingerprint}/><button className="action secondary">Acknowledge</button></form>}</article>)}
+ {!rows.length&&<p>{!r?"Generate a check to see alerts.":"No matching alerts in this saved check. Review source coverage below."}</p>}</section>
+ <section className="cms-media-card"><h2>Website traffic comparison</h2>{r?.traffic?<><p>{r.traffic.detail}</p><p>Previous: {r.traffic.previousFrom} – {r.traffic.previousTo} · {r.traffic.previous??"Unavailable"} views</p><p>Recent: {r.traffic.from} – {r.traffic.to} · {r.traffic.recent??"Unavailable"} views</p>{r.traffic.change!==null&&<strong>{r.traffic.change.toFixed(1)}% change</strong>}</>:<p>No usable comparison saved.</p>}<p className={styles.notice}>Default review threshold: at least 30 baseline page views and a decline of 30% or more across comparable periods. These are screening rules, not statistical significance or a sales forecast.</p></section>
+ <section className="cms-media-card"><h2>Check evidence & coverage</h2>{r?.checks.map(c=><div className={styles.item} key={c.key}><strong>{c.title} · {c.state}</strong><p>{c.detail}</p></div>)}<p className={styles.notice}>Acknowledgement is per account and per daily snapshot. A changed signal may reappear. No email or push alerts are enabled.</p></section></div>;
+}
