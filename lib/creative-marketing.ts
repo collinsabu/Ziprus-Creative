@@ -11,7 +11,7 @@ export const connectionDefinitions=[
  {id:"sales-email",name:"Sales email",group:"Customer communications",purpose:"Two-way business email",setup:"Official domain and mailbox; select secure mailbox integration.",url:""},
  {id:"newsletter",name:"Newsletter delivery",group:"Customer communications",purpose:"Consent-based email marketing",setup:"Verified sender, confirmed opt-ins, suppression and unsubscribe controls.",url:"https://resend.com/"},
  {id:"groq",name:"Hannah AI · Groq",group:"AI & automation",purpose:"Generative writing and business assistance",setup:"Set CREATIVE_AI_ENABLED, CREATIVE_GROQ_MODEL and the sensitive API key in Vercel Production, then redeploy.",url:"https://console.groq.com/"} ,
- {id:"sms",name:"SMS",group:"Customer communications",purpose:"Service notifications and permitted campaigns",setup:"UK-compatible sender, provider, consent and opt-out processing.",url:""}
+ {id:"sms",name:"SMS · Twilio",group:"Customer communications",purpose:"SMS planning and controlled provider tests",setup:"Configure TWILIO_ACCOUNT_SID, TWILIO_API_KEY_SID, TWILIO_API_KEY_SECRET and TWILIO_SMS_FROM in Vercel Production. Optional owner test: TWILIO_SMS_TEST_TO and TWILIO_SMS_TEST_ENABLED. Customer sending remains disabled.",url:"https://console.twilio.com/"}
 ];
 export const setupStates=["not-started","account-created","ready-to-configure"] as const;
 export type SetupRecord={_id:string;status:typeof setupStates[number];revision:number;updatedAt:Date;updatedBy:string};
