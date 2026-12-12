@@ -12,6 +12,8 @@ import {seoManagementSources} from "@/lib/hannah-seo-intelligence";
 import {parseManagementQuestion,classifyManagementQuestion,isMarketingQuestion,isSeoQuestion,type ManagementAnswer,type ManagementQuestion,type ManagementSource} from "@/lib/hannah-management-questions";
 import {extendedManagementSources} from "@/lib/hannah-extended-questions";
 import {isExtendedQuestion} from "@/lib/hannah-management-questions";
+import {memoryAnswer} from "@/lib/hannah-business-memory";
+import {type MemoryKind} from "@/lib/hannah-memory-types";
 import {liveMarketingSources} from "@/lib/hannah-live-marketing";
 const root="/admin?section=communication&view=inbox";
 const unavailable=(label:string):ManagementSource=>({label,status:"unavailable",detail:"Source unavailable. No count assumed.",items:[]});
@@ -67,6 +69,10 @@ export async function askManagementQuestion(_previous:ManagementAnswer,form:Form
   if(!await throttle("hannah-management:"+staff._id))return {status:"limited"};
   const today=ukToday();
   if(question==="website-today"||question==="website-yesterday")return {status:"ok",question,ukDate:today,asOf:new Date().toISOString(),sources:await websiteDay(question==="website-today"?"today":"yesterday")};
+  if(question.startsWith("memory-")){
+   const kinds:Partial<Record<ManagementQuestion,MemoryKind>>={"memory-objectives":"objective","memory-decisions":"decision","memory-priorities":"priority","memory-policies":"policy","memory-brand":"brand","memory-strategy":"strategy"};
+   return {status:"ok",question,ukDate:today,asOf:new Date().toISOString(),sources:await memoryAnswer(kinds[question])};
+  }
   if(isExtendedQuestion(question))return {status:"ok",question,ukDate:today,asOf:new Date().toISOString(),sources:await extendedManagementSources(question)};
   if(isSeoQuestion(question))return {status:"ok",question,ukDate:today,asOf:new Date().toISOString(),sources:await seoManagementSources(question)};
   if(isMarketingQuestion(question))return {status:"ok",question,ukDate:today,asOf:new Date().toISOString(),sources:await liveMarketingSources(question)};

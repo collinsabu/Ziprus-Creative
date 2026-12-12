@@ -4,6 +4,7 @@ import {useActionState,useState,useEffect,useRef} from "react";
 import {routeManagementMessage,managementQuestions,questionGroups,creativeQuestionGroups,isExtendedQuestion,isMarketingQuestion,isSeoQuestion,type ManagementAnswer,type ManagementQuestion} from "@/lib/hannah-management-questions";
 import {askManagementQuestion} from "./hannah-management-question-actions";
 import {AdminIcon} from "./admin-icon";
+import {type MemoryPreview,memoryLabels} from "@/lib/hannah-memory-types";
 import {HannahAnswerText} from "./hannah-answer-text";
 import styles from "./hannah-dashboard.module.css";
 const starters=[["priorities","Today's priorities"],["urgent","Important emails"],["followups","Customer follow-ups"],["seo-performance","Search performance"],["campaign-focus","Next campaign"],["website-today","Website views today"]] as const;
@@ -17,7 +18,7 @@ const related:Partial<Record<ManagementQuestion,ManagementQuestion[]>>={
  "seo-performance":["seo-keywords","seo-pages","seo-indexing"],"seo-keywords":["seo-pages","seo-priorities"],"seo-pages":["seo-priorities","seo-indexing"],"seo-indexing":["seo-performance","seo-priorities"],"seo-priorities":["seo-keywords","seo-pages","seo-indexing"]
 };
 type LiveTurn={id:number;question:string;answer:ManagementAnswer;mode?:"live"};
-type AiTurn={id:number;question:string;mode:"ai";text:string;error?:string;contextUsed:boolean};
+type AiTurn={id:number;question:string;mode:"ai";text:string;error?:string;contextUsed:boolean;memoryTitle?:string};
 type Turn=LiveTurn|AiTurn;
 type ChatState={turns:Turn[];sequence:number};
 type ChatMode="auto"|"live"|"ai";
@@ -38,7 +39,7 @@ function LiveAnswer({turn,latest,onAsk}:{turn:LiveTurn;latest:boolean;onAsk:(q:s
  {s.count!==undefined&&<strong className={styles.sourceValue}>{s.status==="partial"?"≥ ":""}{s.count.toLocaleString("en-GB")}</strong>}
  <p className={styles.sourceDetail}>{s.detail}</p>
  {!!s.items.length&&<details className={styles.evidence} open={s.items.length<=2||undefined}><summary>View {s.items.length} returned {s.items.length===1?"record":"records"}</summary>{s.items.map((item,i)=><div key={i} className={styles.item}><strong>{item.title}</strong><p>{item.detail}</p><Link href={item.href}>Open source →</Link></div>)}</details>}</section>)}</div>
- <details className={styles.answerNotes}><summary>How this answer was prepared</summary><p>{a.question==="website-today"||a.question==="website-yesterday"?"GA4 property-day report, not a real-time counter. Page views include repeat visits. Recent data may be incomplete.":a.question&&isExtendedQuestion(a.question)?"Read-only records or provider reports. Dates, scope and limitations are shown above.":isSeoQuestion(a.question)?"Rules-based SEO review signals, not predicted rankings or sales. Search reports have different coverage and dates.":isMarketingQuestion(a.question)?"Recorded marketing data; test delivery is separate from live performance.":"Read status does not establish reply status. Subject signals are not confirmed leads. Inbox searches exclude messages moved to other folders."} No external AI request and no records changed.</p></details>
+ <details className={styles.answerNotes}><summary>How this answer was prepared</summary><p>{a.question==="website-today"||a.question==="website-yesterday"?"GA4 property-day report, not a real-time counter. Page views include repeat visits. Recent data may be incomplete.":a.question?.startsWith("memory-")?"Owner-maintained guidance; not live metrics or approval to execute actions.":a.question&&isExtendedQuestion(a.question)?"Read-only records or provider reports. Dates, scope and limitations are shown above.":isSeoQuestion(a.question)?"Rules-based SEO review signals, not predicted rankings or sales. Search reports have different coverage and dates.":isMarketingQuestion(a.question)?"Recorded marketing data; test delivery is separate from live performance.":"Read status does not establish reply status. Subject signals are not confirmed leads. Inbox searches exclude messages moved to other folders."} No external AI request and no records changed.</p></details>
  {latest&&a.question&&<div className={styles.nextQuestions}><small>Continue the conversation</small><div className={styles.suggestions}>{(related[a.question]||[]).map(id=><button key={id} type="button" onClick={()=>onAsk(label(id))}>{label(id)}</button>)}</div><button type="button" className={styles.textButton} onClick={()=>onAsk(label(a.question))}><AdminIcon kind="refresh"/> Ask again with current records</button></div>}
  </>}
  </div></div></article>;
@@ -47,13 +48,14 @@ function AiAnswer({turn,latest,onContinue}:{turn:AiTurn;latest:boolean;onContinu
  const [copied,setCopied]=useState("");
  return <article className={styles.chatTurn}><div className={styles.userMessage}><span>You · Creative AI</span><p>{turn.question}</p></div>
  <div className={styles.assistantMessage}><span className={styles.chatAvatar}><AdminIcon kind="sparkles"/></span><div className={styles.messageContent}><div className={styles.messageHeading}><strong>Hannah</strong><small>AI-generated · Groq</small></div>
- {turn.error?<p role="status" className={styles.chatError}>{turn.error}</p>:<><HannahAnswerText text={turn.text}/><p className={styles.notice}>AI suggestion, not verified business records. {turn.contextUsed?"An approved excerpt from the preceding AI exchange was included. ":""}Nothing was sent to customers or changed on the website.</p><div className={styles.aiReplyActions}><button className={styles.textButton} type="button" onClick={async()=>{try{await navigator.clipboard.writeText(turn.text);setCopied("Copied.");}catch{setCopied("Select the answer to copy manually.");}}}>Copy answer</button>{latest&&<button className={styles.textButton} type="button" onClick={onContinue}>Follow up on this answer</button>}<small role="status">{copied}</small></div></>}
+ {turn.error?<p role="status" className={styles.chatError}>{turn.error}</p>:<><HannahAnswerText text={turn.text}/><p className={styles.notice}>AI suggestion, not verified business records. {turn.contextUsed?"An approved excerpt from the preceding AI exchange was included. ":""}{turn.memoryTitle?"Selected business guidance: "+turn.memoryTitle+". ":""}Nothing was sent to customers or changed on the website.</p><div className={styles.aiReplyActions}><button className={styles.textButton} type="button" onClick={async()=>{try{await navigator.clipboard.writeText(turn.text);setCopied("Copied.");}catch{setCopied("Select the answer to copy manually.");}}}>Copy answer</button>{latest&&<button className={styles.textButton} type="button" onClick={onContinue}>Follow up on this answer</button>}<small role="status">{copied}</small></div></>}
  </div></div></article>;
 }
-function HannahConversation({seo=false,aiEnabled=false}:{seo?:boolean;aiEnabled?:boolean}={}){
+function HannahConversation({seo=false,aiEnabled=false,memory=[]}:{seo?:boolean;aiEnabled?:boolean;memory?:MemoryPreview[]}={}){
  const [question,setQuestion]=useState(""),[sending,setSending]=useState("");
  const [librarySearch,setLibrarySearch]=useState(""),[libraryTab,setLibraryTab]=useState<"live"|"ai">("live");
  const [mode,setMode]=useState<ChatMode>(aiEnabled&&!seo?"auto":"live"),[approved,setApproved]=useState(false),[includePrevious,setIncludePrevious]=useState(false),[sendingMode,setSendingMode]=useState<"live"|"ai">("live");
+ const [memoryKey,setMemoryKey]=useState("");
  const available=aiEnabled&&!seo;
  const [state,dispatch,pending]=useActionState(async(previous:ChatState,form:FormData):Promise<ChatState>=>{
   const raw=String(form.get("customQuestion")||"").trim(),selected=String(form.get("question")||"");
@@ -66,21 +68,22 @@ function HannahConversation({seo=false,aiEnabled=false}:{seo?:boolean;aiEnabled?
   if(route?.kind==="choose")return previous;
   const id=previous.sequence+1,ai=available&&(requestedMode==="ai"||route?.kind==="ai");
   if(route?.kind==="live"){form.set("question",route.id);form.delete("customQuestion");}
-  setSendingMode(ai?"ai":"live");setSending(asked);setQuestion("");setApproved(false);setIncludePrevious(false);
+  setSendingMode(ai?"ai":"live");setSending(asked);setQuestion("");setApproved(false);setIncludePrevious(false);setMemoryKey("");
   let turn:Turn;
   if(ai){
    const last=previous.turns[previous.turns.length-1];
    const contextUsed=form.get("includePrevious")==="on"&&last?.mode==="ai"&&!last.error;
    const context=contextUsed&&last.mode==="ai"?"Previous AI question: "+last.question.slice(0,200)+"\nPrevious AI answer excerpt: "+last.text.slice(0,650)+"\n\nFollow-up: ":"";
    const brief=context+asked;
+   const chosenMemory=memory.find(v=>v.id+":"+v.revision===form.get("memoryKey"));
    let text="",error="";
    try{
     if(form.get("approved")!=="on"||brief.length>2000)throw Error("Review and approve the AI prompt before sending. Keep the combined prompt within 2,000 characters.");
-    const r=await fetch("/api/admin/assistant",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({task:"question",brief,includeMetrics:false,includeKnowledge:false,knowledgeQuery:"",confirmed:true}),signal:AbortSignal.timeout(35000)});
+    const r=await fetch("/api/admin/assistant",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({task:"question",brief,includeMetrics:false,includeKnowledge:false,knowledgeQuery:"",confirmed:true,...(chosenMemory?{memorySelection:{id:chosenMemory.id,revision:chosenMemory.revision}}:{})}),signal:AbortSignal.timeout(35000)});
     const d=await r.json();if(!r.ok||typeof d.answer!=="string")throw Error(typeof d.error==="string"?d.error:"AI request failed.");
     text=d.answer;
    }catch(e){error=e instanceof Error?e.message:"AI request failed.";}
-   turn={id,question:asked,mode:"ai",text,error:error||undefined,contextUsed};
+   turn={id,question:asked,mode:"ai",text,error:error||undefined,contextUsed,memoryTitle:!error?chosenMemory?.title:undefined};
   }else{
    let answer:ManagementAnswer;try{answer=await askManagementQuestion({status:"idle"},form);}catch{answer={status:"unavailable"};}
    turn={id,question:asked,answer,mode:"live"};
@@ -95,10 +98,11 @@ function HannahConversation({seo=false,aiEnabled=false}:{seo?:boolean;aiEnabled?
  const choose=(q:string)=>{if(pending)return;setMode("live");setApproved(false);setIncludePrevious(false);setQuestion(q);input.current?.focus();input.current?.scrollIntoView({block:"nearest"});};
  const continueAi=()=>{if(pending||!available)return;setMode("ai");setIncludePrevious(true);setApproved(false);input.current?.focus();input.current?.scrollIntoView({block:"nearest"});};
  const chooseCreative=(q:string)=>{if(pending||!available)return;setMode("ai");setApproved(false);setIncludePrevious(false);setQuestion(q);input.current?.focus();input.current?.scrollIntoView({block:"nearest"});};
- const changeMode=(next:ChatMode)=>{setMode(next);setApproved(false);setIncludePrevious(false);};
+ const changeMode=(next:ChatMode)=>{setMode(next);setApproved(false);setIncludePrevious(false);setMemoryKey("");};
  const previousLive=last?.mode!=="ai"&&last?.answer.status==="ok"?last.answer.question:undefined;
  const route=mode==="auto"?routeManagementMessage(question,previousLive):null;
  const effectiveAi=mode==="ai"||route?.kind==="ai";
+ const selectedMemory=memory.find(v=>v.id+":"+v.revision===memoryKey);
  const limit=effectiveAi?(includePrevious&&canFollow?1000:2000):mode==="auto"?2000:240;
  const ready=!!question.trim()&&question.length<=limit&&!pending&&(mode!=="auto"||route?.kind!=="choose")&&(!effectiveAi||approved);
  return <section className={"cms-media-card "+styles.chatCard} id={seo?"hannah-seo-questions":"hannah-ask"}>
@@ -118,6 +122,8 @@ function HannahConversation({seo=false,aiEnabled=false}:{seo?:boolean;aiEnabled?
  {effectiveAi&&<div className={styles.aiConsent}><p>Your reviewed message and the business profile are shared with Groq. Do not include private customer details, emails or secrets. For optional catalogue or aggregate metrics, use Advanced drafting below.</p>
  {canFollow&&<label><input type="checkbox" name="includePrevious" checked={includePrevious} onChange={e=>{setIncludePrevious(e.target.checked);setApproved(false);}} disabled={pending}/> Include an excerpt from the previous AI exchange</label>}
  {includePrevious&&canFollow&&last.mode==="ai"&&<details><summary>Review previous context to be shared</summary><p>{last.question.slice(0,200)}</p><p>{last.text.slice(0,650)}</p></details>}
+ {memory.length>0&&<><label style={{display:"grid"}}>Optional saved business guidance<select name="memoryKey" value={memoryKey} onChange={e=>{setMemoryKey(e.target.value);setApproved(false);}} disabled={pending}><option value="">Do not share a note</option>{memory.map(v=><option key={v.id} value={v.id+":"+v.revision}>{v.title} · {memoryLabels[v.kind]}</option>)}</select></label>{selectedMemory&&<div><strong>Review exact note to share</strong><p>{selectedMemory.title}</p><p>{selectedMemory.body}</p><small>Revision {selectedMemory.revision} · {selectedMemory.updated.slice(0,10)}</small></div>}</>}
+ <Link href="/admin?section=assistant&view=memory">Manage saved business guidance →</Link>
  <label><input type="checkbox" name="approved" checked={approved} onChange={e=>setApproved(e.target.checked)} disabled={pending}/> I reviewed this prompt and approve sending it to Groq.</label></div>}
 
  <label htmlFor={seo?"hannah-seo-input":"hannah-question-input"} className={styles.srOnly}>Message Hannah</label>
@@ -134,7 +140,7 @@ function HannahConversation({seo=false,aiEnabled=false}:{seo?:boolean;aiEnabled?
  {seo&&<Link className="sales-open-link" href="/admin?section=communication&view=seo&kind=hannah-actions">SEO Action Centre →</Link>}
  </section>;
 }
-export function HannahManagementQuestions({seo=false,aiEnabled=false}:{seo?:boolean;aiEnabled?:boolean}={}){
+export function HannahManagementQuestions({seo=false,aiEnabled=false,memory=[]}:{seo?:boolean;aiEnabled?:boolean;memory?:MemoryPreview[]}={}){
  const [chat,setChat]=useState(0),[confirm,setConfirm]=useState(false);
- return <div className={styles.chatShell}><div className={styles.chatToolbar}><span>Conversation</span>{confirm?<div><span>Clear this chat?</span><button type="button" onClick={()=>{setChat(c=>c+1);setConfirm(false);}}>Clear</button><button type="button" onClick={()=>setConfirm(false)}>Cancel</button></div>:<button type="button" onClick={()=>setConfirm(true)}><AdminIcon kind="chat"/> New chat</button>}</div><HannahConversation key={chat} seo={seo} aiEnabled={aiEnabled}/></div>;
+ return <div className={styles.chatShell}><div className={styles.chatToolbar}><span>Conversation</span>{confirm?<div><span>Clear this chat?</span><button type="button" onClick={()=>{setChat(c=>c+1);setConfirm(false);}}>Clear</button><button type="button" onClick={()=>setConfirm(false)}>Cancel</button></div>:<button type="button" onClick={()=>setConfirm(true)}><AdminIcon kind="chat"/> New chat</button>}</div><HannahConversation key={chat} seo={seo} aiEnabled={aiEnabled} memory={memory}/></div>;
 }
