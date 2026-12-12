@@ -10,7 +10,7 @@ import {getCategories,offersCollection} from "@/lib/shop-catalogue";
 import {fixedLineAmount} from "@/lib/basket-pricing";
 import {checkTestCharge,type ChargeReview} from "@/lib/stripe-test-reconciliation";
 type Mode="product-demo"|"demo"|"webhook-demo"|"quote-deposit-demo"|"quote-balance-demo"|"deposit"|"balance";
-type CheckoutTest={_id:string;jobId:string;mode:Mode;amountPence:number;financeRevision:number;providerScope:string;status:"creating"|"open"|"paid-test"|"expired"|"pending"|"failed-test"|"uncertain";createdAt:Date;updatedAt:Date;createdBy:string;sessionId?:string;url?:string;expiresAt?:Date;diagnostic?:string;paymentMethodMode?:"card"|"dashboard";keyVersion?:2;webhookEvents?:string[];webhookAt?:Date;webhookPaidAt?:Date;webhookType?:string;duplicateDeliveries?:number;lastDuplicateAt?:Date;reconciliation?:{state:ChargeReview["state"]|"unpaid";refundedPence:number|null;checkedAt:Date;detail:string};catalogueTest?:{id:string;name:string;unitPence:number;quantity:number}};
+type CheckoutTest={_id:string;jobId:string;mode:Mode;amountPence:number;financeRevision:number;providerScope:string;status:"creating"|"open"|"paid-test"|"expired"|"pending"|"failed-test"|"uncertain";createdAt:Date;updatedAt:Date;createdBy:string;sessionId?:string;url?:string;expiresAt?:Date;diagnostic?:string;paymentMethodMode?:"card"|"dashboard";keyVersion?:2;webhookEvents?:string[];webhookAt?:Date;webhookPaidAt?:Date;webhookType?:string;duplicateDeliveries?:number;lastDuplicateAt?:Date;reconciliation?:{state:ChargeReview["state"]|"unpaid";refundedPence:number|null;checkedAt:Date;detail:string;source?:"manual"|"webhook"};refundWebhookAt?:Date;catalogueTest?:{id:string;name:string;unitPence:number;quantity:number}};
 const root="https://zipruscreative.co.uk/admin?section=finance";
 const demoQuoteTotal=1000,demoQuoteDeposit=400;
 const testId=(scope:string,jobId:string,mode:Mode,revision:number,day:string)=>createHash("sha256").update(JSON.stringify([scope,jobId,mode,revision,day])).digest("hex");
@@ -62,7 +62,7 @@ export async function paymentTestData(jobId=""){
  const scenario=c.ready&&!jobId?await (await collection()).find({_id:{$in:[depositId,balanceId]},providerScope:c.scope}).toArray():[];
  const reconciliationRows=c.ready&&!jobId&&staff.role==="owner"?await (await collection()).find({providerScope:c.scope},{projection:{_id:1,mode:1,amountPence:1,status:1,sessionId:1,webhookEvents:1,duplicateDeliveries:1,lastDuplicateAt:1,reconciliation:1,catalogueTest:1}}).sort({createdAt:-1}).limit(20).toArray():[];
  const deposit=scenario.find(r=>r._id===depositId),balance=scenario.find(r=>r._id===balanceId),depositPaid=webhookPaid(deposit,demoQuoteDeposit),balancePaid=depositPaid&&webhookPaid(balance,demoQuoteTotal-demoQuoteDeposit);
- return {ready:c.ready,webhookConfigured:c.ready&&webhookSecret().startsWith("whsec_"),owner:staff.role==="owner",catalogue,reconciliation:reconciliationRows.map(r=>({id:r._id,reference:"TEST-"+r._id.slice(0,16).toUpperCase(),mode:r.mode,amountPence:r.amountPence,status:r.status,hasSession:!!r.sessionId,eventCount:r.webhookEvents?.length||0,duplicateDeliveries:r.duplicateDeliveries||0,lastDuplicateAt:r.lastDuplicateAt,check:r.reconciliation,product:r.catalogueTest?.name||""})),quoteDemo:{day,total:demoQuoteTotal,deposit:demoQuoteDeposit,paid:(depositPaid?demoQuoteDeposit:0)+(balancePaid?demoQuoteTotal-demoQuoteDeposit:0),depositStarted:!!deposit,balanceStarted:!!balance,depositPaid,balancePaid},rows:[...scenario,...rows].map(r=>({id:r._id,mode:r.mode,catalogueTest:r.catalogueTest,amountPence:r.amountPence,status:r.status,updatedAt:r.updatedAt,url:r.status==="open"&&r.expiresAt&&r.expiresAt.getTime()>Date.now()?testUrl(r.url):"",diagnostic:r.diagnostic||"",webhookAt:r.webhookAt,webhookPaidAt:r.webhookPaidAt,webhookType:r.webhookType,refreshable:!!r.sessionId||r.status==="uncertain"}))};
+ return {ready:c.ready,webhookConfigured:c.ready&&webhookSecret().startsWith("whsec_"),owner:staff.role==="owner",catalogue,reconciliation:reconciliationRows.map(r=>({id:r._id,reference:"TEST-"+r._id.slice(0,16).toUpperCase(),mode:r.mode,amountPence:r.amountPence,status:r.status,hasSession:!!r.sessionId,eventCount:r.webhookEvents?.length||0,duplicateDeliveries:r.duplicateDeliveries||0,lastDuplicateAt:r.lastDuplicateAt,check:r.reconciliation,refundWebhookAt:r.refundWebhookAt,product:r.catalogueTest?.name||""})),quoteDemo:{day,total:demoQuoteTotal,deposit:demoQuoteDeposit,paid:(depositPaid?demoQuoteDeposit:0)+(balancePaid?demoQuoteTotal-demoQuoteDeposit:0),depositStarted:!!deposit,balanceStarted:!!balance,depositPaid,balancePaid,review:scenario.some(r=>r.reconciliation&&r.reconciliation.state!=="matched"&&r.reconciliation.state!=="unpaid")},rows:[...scenario,...rows].map(r=>({id:r._id,mode:r.mode,catalogueTest:r.catalogueTest,check:r.reconciliation,amountPence:r.amountPence,status:r.status,updatedAt:r.updatedAt,url:r.status==="open"&&r.expiresAt&&r.expiresAt.getTime()>Date.now()?testUrl(r.url):"",diagnostic:r.diagnostic||"",webhookAt:r.webhookAt,webhookPaidAt:r.webhookPaidAt,webhookType:r.webhookType,refreshable:!!r.sessionId||r.status==="uncertain"}))};
 }
 export async function createCheckoutTest(jobId:string,mode:Mode,revision:number,confirmed:boolean,productSelection=""){
  const staff=await owner(),c=configuration();
@@ -84,6 +84,7 @@ export async function createCheckoutTest(jobId:string,mode:Mode,revision:number,
   if(mode==="quote-deposit-demo")amount=demoQuoteDeposit;
   else{
    const deposit=await (await collection()).findOne({_id:testId(c.scope,"","quote-deposit-demo",0,day),providerScope:c.scope,mode:"quote-deposit-demo"});
+   if(deposit?.reconciliation&&deposit.reconciliation.state!=="matched")return fail("Deposit requires review before any further test payment.");
    if(!webhookPaid(deposit,demoQuoteDeposit))return fail("Wait for the verified deposit notification before testing the remaining balance.");
    amount=demoQuoteTotal-demoQuoteDeposit;
   }
@@ -171,6 +172,7 @@ export async function refreshCheckoutTest(id:string){
  return ok(status==="paid-test"?"Stripe confirmed a simulated payment. No real money received and no finance entry created.":status==="open"?"Existing test checkout recovered. Open the Stripe test checkout below.":"Stripe test status: "+status+".");
 }
 
+const refundTypes=new Set(["charge.refunded","refund.created","refund.updated","refund.failed"]);
 const webhookTypes=new Set(["checkout.session.completed","checkout.session.async_payment_succeeded","checkout.session.async_payment_failed","checkout.session.expired"]);
 export async function receiveStripeTestWebhook(raw:Uint8Array,signature:string):Promise<{http:number;status:string}>{
  const c=configuration(),secret=webhookSecret();
@@ -179,6 +181,7 @@ export async function receiveStripeTestWebhook(raw:Uint8Array,signature:string):
  let event;
  try{event=JSON.parse(Buffer.from(raw).toString("utf8"));}catch{return {http:400,status:"invalid-json"};}
  if(!event||event.object!=="event"||event.livemode!==false||typeof event.id!=="string"||!/^evt_[A-Za-z0-9_]{1,200}$/.test(event.id))return {http:400,status:"invalid-test-event"};
+ if(refundTypes.has(event.type))return await receiveRefundEvent(event,c.scope);
  if(!webhookTypes.has(event.type))return {http:200,status:"ignored"};
  const session=event.data?.object;
  if(session?.object!=="checkout.session"||session.livemode!==false||!testSessionId(session.id)||typeof session.client_reference_id!=="string"||!(/^[a-f0-9]{64}$/).test(session.client_reference_id))return {http:200,status:"unrelated"};
@@ -234,7 +237,35 @@ export async function reconcileCheckoutTest(id:string){
   }
  }catch{detail="Stripe evidence unavailable. Try reconciliation again.";}
  const checkedAt=new Date();
- const result=await col.updateOne({_id:id,providerScope:c.scope,sessionId:row.sessionId,updatedAt:row.updatedAt,status:row.status},{$set:{reconciliation:{state,refundedPence,checkedAt,detail}}});
+ const result=await col.updateOne({_id:id,providerScope:c.scope,sessionId:row.sessionId,updatedAt:row.updatedAt,status:row.status},{$set:{reconciliation:{state,refundedPence,checkedAt,detail,source:"manual"},updatedAt:checkedAt}});
  if(!result.matchedCount)return fail("Test record changed. Refresh and reconcile again.");
- return state==="matched"?ok("Sandbox payment matched. Receipt preview available."):fail(detail);
+ return state==="matched"?ok("Sandbox payment matched. Receipt preview available."):state==="refunded"||state==="part-refunded"?ok("Refund status verified. Original simulated payment retained."):fail(detail);
+}
+
+async function receiveRefundEvent(event:{id:string;type:string;data?:{object?:Record<string,unknown>}},scope:string):Promise<{http:number;status:string}>{
+ const item=event.data?.object,chargeEvent=event.type==="charge.refunded";
+ if(!item||item.livemode!==false||item.object!==(chargeEvent?"charge":"refund"))return {http:400,status:"invalid-refund-event"};
+ const pi=item.payment_intent,chargeId=chargeEvent?item.id:item.charge;
+ if(typeof pi!=="string"||!/^pi_[A-Za-z0-9_]{1,200}$/.test(pi)||typeof chargeId!=="string"||!/^ch_[A-Za-z0-9_]{1,200}$/.test(chargeId))return {http:200,status:"unrelated"};
+ // Legacy records have no PaymentIntent ID. Resolve through the provider's exact filter.
+ const list=await stripe("checkout/sessions?"+new URLSearchParams({payment_intent:pi,limit:"2"}).toString());
+ if(list.object!=="list"||!Array.isArray(list.data)||typeof list.has_more!=="boolean")return {http:503,status:"lookup-unavailable"};
+ if(list.has_more||list.data.length>1)return {http:503,status:"ambiguous-checkout"};
+ if(!list.data.length)return {http:200,status:"unrelated"};
+ const session=list.data[0];
+ if(session?.payment_intent!==pi||!testSessionId(session.id)||typeof session.client_reference_id!=="string"||!(/^[a-f0-9]{64}$/).test(session.client_reference_id))return {http:200,status:"unrelated"};
+ const col=await collection(),row=await col.findOne({_id:session.client_reference_id,providerScope:scope});
+ if(!row)return {http:200,status:"unrelated"};
+ if(row.webhookEvents?.includes(event.id))return await observeDuplicate(col,row._id,scope,event.id);
+ if(!row.sessionId||row.status!=="paid-test")return {http:503,status:"awaiting-payment-verification"};
+ if(row.sessionId!==session.id||sessionMismatch(session,row._id,row.amountPence).length||sessionState(session)!=="paid-test")return {http:503,status:"verification-mismatch"};
+ const intent=await stripe("payment_intents/"+encodeURIComponent(pi)+"?expand%5B%5D=latest_charge");
+ if(intent.id!==pi||!intent.latest_charge||typeof intent.latest_charge!=="object"||intent.latest_charge.id!==chargeId)return {http:503,status:"charge-mismatch"};
+ const charge=intent.latest_charge,checked=checkTestCharge({...intent,latest_charge:charge.id},charge,row.amountPence);
+ if(checked.state==="review")return {http:503,status:"verification-mismatch"};
+ // Stripe-reported gross refunds are not evidence of bank settlement. Failed or updated refunds trigger a fresh check.
+ const now=new Date(),detail=checked.state==="matched"?"Current Stripe charge reports no refunded amount or dispute.":checked.state==="disputed"?"Stripe reports a dispute. Review required.":"Stripe reports a refund. Original test payment retained; no ledger adjustment made.";
+ const result=await col.updateOne({_id:row._id,providerScope:scope,sessionId:row.sessionId,updatedAt:row.updatedAt,status:"paid-test",webhookEvents:{$ne:event.id}},{$set:{reconciliation:{...checked,checkedAt:now,detail,source:"webhook"},refundWebhookAt:now,updatedAt:now},$addToSet:{webhookEvents:event.id}});
+ if(!result.modifiedCount){const latest=await col.findOne({_id:row._id,providerScope:scope});return latest?.webhookEvents?.includes(event.id)?await observeDuplicate(col,row._id,scope,event.id):{http:503,status:"retry"};}
+ return {http:200,status:"verified-refund-test"};
 }
