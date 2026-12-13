@@ -1,0 +1,38 @@
+name: Payment verification
+on:
+  push:
+    branches: [stripe-live-finance-foundation]
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: npm run test:payments
+      - run: npm run typecheck
+      - name: Start disposable local MongoDB replica set
+        run: |
+          docker run -d --name zc-payment-test-mongo -p 127.0.0.1:27017:27017 mongo:7 --replSet rs0 --bind_ip_all
+          for i in $(seq 1 30); do
+            if docker exec zc-payment-test-mongo mongosh --quiet --eval 'db.adminCommand({ping:1}).ok' | grep -q 1; then break; fi
+            sleep 2
+          done
+          docker exec zc-payment-test-mongo mongosh --quiet --eval 'rs.initiate({_id:"rs0",members:[{_id:0,host:"127.0.0.1:27017"}]})'
+          for i in $(seq 1 30); do
+            if docker exec zc-payment-test-mongo mongosh --quiet --eval 'db.hello().isWritablePrimary' | grep -q true; then exit 0; fi
+            sleep 2
+          done
+          exit 1
+      - run: node --test tests/stripe-live-mongo.integration.mjs
+      - name: Remove disposable database
+        if: always()
+        run: docker rm -f zc-payment-test-mongo || true
