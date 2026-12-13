@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {prepareAgreementDraft as prepare,agreementDraftMatches as matches} from "../lib/commercial-agreement-plan.ts";
+import {registerHooks} from "node:module";
+registerHooks({resolve(spec,ctx,next){return next(["./commercial-quotation-plan","./commercial-business-details"].includes(spec)?spec+".ts":spec,ctx);}});
+const {prepareAgreementDraft:prepare,agreementDraftMatches:matches}=await import("../lib/commercial-agreement-plan.ts");
 import {commercialQuoteDraft} from "../lib/commercial-quotation-plan.ts";
 const id="aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa",now="2026-12-13T22:00:00.000Z",version="draft-2026-12-13-v1",terms="Proposed terms. This example preserves consumer statutory rights and is not an approved agreement.",billing=commercialQuoteDraft({customerType:"consumer",supplyType:"personalised-goods",subtotal:"200",delivery:"10",deposit:"84",deliveryTerms:"Agreed courier and timing",paymentTerms:"Deposit before production",cancellationTerms:"Statutory rights preserved"},21000),q={_id:id,reference:"ZC-Q-"+id.toUpperCase(),customerId:"customer@example.test",sourceKey:"idea:fixture",revision:2,title:"Branded mugs",scope:"20 personalised mugs",expiresAt:new Date("2026-12-20T23:59:59.999Z"),totalPence:21000,status:"draft",commercialDraft:billing};
 test("freeze exact draft terms, quote identity, business details and integer amounts",()=>{const a=prepare(q,version,terms,"owner",now);assert.equal(a.quoteRevision,3);assert.equal(a.billing.balancePence,12600);assert.equal(a.termsText,terms);assert.match(a.digest,/^[a-f0-9]{64}$/);assert.equal(matches({...q,revision:3},a),true);assert.deepEqual(prepare(q,version,terms,"owner",now),a);});

@@ -1,4 +1,5 @@
 "use server";
+import {approveFrozenPolicy} from "@/lib/commercial-policy-registry";
 import {prepareAgreementDraft} from "@/lib/commercial-agreement-plan";
 import {currentStaff} from "@/lib/cms-auth";
 import {commercialQuoteDraft,commercialDraftModeAllowed} from "@/lib/commercial-quotation-plan";
@@ -29,5 +30,11 @@ export async function freezeCommercialAgreement(f:FormData){
    }
   }
  }catch{console.error("Commercial agreement draft preparation failed");}
+ revalidatePath("/admin");redirect("/admin?section=quotations"+(validProjectId(id)?"&item="+encodeURIComponent(id):"")+"&"+(ok?"notice=project-saved":"error=project"));
+}
+
+export async function approveCommercialPolicy(f:FormData){
+ const id=str(f,"id"),revision=Number(str(f,"revision")),digest=str(f,"digest");
+ const ok=await approveFrozenPolicy(id,revision,digest,f.get("confirmed")==="on");
  revalidatePath("/admin");redirect("/admin?section=quotations"+(validProjectId(id)?"&item="+encodeURIComponent(id):"")+"&"+(ok?"notice=project-saved":"error=project"));
 }
