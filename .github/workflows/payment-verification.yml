@@ -32,6 +32,10 @@ jobs:
           done
           exit 1
       - run: node --test tests/stripe-live-mongo.integration.mjs
+      - name: Exercise actual commercial payment handlers (mock providers)
+        env:
+          ZC_ISOLATED_PAYMENT_TEST: '1'
+        run: node --experimental-transform-types --test tests/stripe-live-handlers.integration.mjs
       - name: Remove disposable database
         if: always()
         run: docker rm -f zc-payment-test-mongo || true
