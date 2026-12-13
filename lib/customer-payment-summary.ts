@@ -26,11 +26,11 @@ export async function customerPaymentSummaries(quoteIds:string[]):Promise<Record
    if(j.quoteReference!==q.reference||j.sourceKey!==q.sourceKey||j.totalPence!==q.totalPence){out[q._id]={state:"review"};continue;}
    if(!f)continue;
    if(f.quoteReference!==q.reference||f.totalPence!==q.totalPence||!Number.isSafeInteger(f.totalPence)||f.totalPence<=0||!Number.isSafeInteger(f.depositPence)||f.depositPence<0||f.depositPence>f.totalPence||!Array.isArray(f.entries)){out[q._id]={state:"review"};continue;}
-   const payments=f.entries.filter(e=>e.kind==="payment"&&!e.voidedAt);
+   const payments=f.entries.filter(e=>(e.kind==="payment"||e.kind==="refund")&&!e.voidedAt);
    if(payments.some(e=>!Number.isSafeInteger(e.amountPence)||e.amountPence<=0||typeof e.date!=="string"||!/^\d{4}-\d{2}-\d{2}$/.test(e.date))){out[q._id]={state:"review"};continue;}
-   const paid=payments.reduce((sum,e)=>sum+e.amountPence,0);
-   if(!Number.isSafeInteger(paid)||paid>f.totalPence){out[q._id]={state:"review"};continue;}
-   const history=payments.map((e,i)=>({key:String(i),date:e.date,amountPence:e.amountPence,label:"Payment recorded"})).sort((a,b)=>b.date.localeCompare(a.date));
+   const paid=payments.reduce((sum,e)=>sum+(e.kind==="refund"?-e.amountPence:e.amountPence),0);
+   if(!Number.isSafeInteger(paid)||paid<0||paid>f.totalPence){out[q._id]={state:"review"};continue;}
+   const history=payments.map((e,i)=>({key:String(i),date:e.date,amountPence:e.kind==="refund"?-e.amountPence:e.amountPence,label:e.kind==="refund"?"Refund recorded":"Payment recorded"})).sort((a,b)=>b.date.localeCompare(a.date));
    out[q._id]={state:"ready",totalPence:f.totalPence,depositPence:f.depositPence,paidPence:paid,balancePence:f.totalPence-paid,depositRemainingPence:Math.max(0,f.depositPence-paid),dueDate:typeof f.dueDate==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(f.dueDate)?f.dueDate:"",history};
   }
   return out;
