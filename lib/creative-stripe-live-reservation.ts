@@ -5,6 +5,8 @@ import {financeStaff,financeTotals,type JobFinance} from "@/lib/creative-finance
 import {currentCustomer,customerThrottle} from "@/lib/customer-auth";
 import {validProjectId,type Quote} from "@/lib/customer-projects";
 import type {Job} from "@/lib/creative-jobs";
+import {settledHistoryValid} from "@/lib/stripe-live-settlement-plan";
+import {liveStripeConfig} from "@/lib/creative-stripe-live-config";
 import {planCheckoutReservation,checkoutRequest} from "@/lib/stripe-live-reservation-plan";
 // Internal foundation only. No route or server action exposes these functions.
 function account(){
@@ -38,15 +40,16 @@ export async function approveLiveQuote(id:string,expectedFinanceRevision:number,
 }
 export async function reserveLiveQuoteCheckout(id:string,revision:number,quoteRevision:number,purpose:string,expectedPence:number,confirmed:boolean){
  const accountId=account();
- if(!accountId||!confirmed||!validProjectId(id))return fail("Live checkout unavailable");
+ if(!liveStripeConfig()||!accountId||!confirmed||!validProjectId(id))return fail("Live checkout unavailable");
  try{
   const u=await currentCustomer();if(!u||!await customerThrottle("live-quote-reservation",u.email,6))return fail("Customer authentication required");
   const db=await getDatabase();if(await excluded(db,id))return fail("Sandbox job excluded");
   const fc=db.collection<JobFinance>("creative_job_finances"),q=await db.collection<Quote>("customer_quotations").findOne({_id:id,customerId:u._id,status:"accepted",revision:quoteRevision}),j=await db.collection<Job>("creative_jobs").findOne({_id:id,customerId:u._id,stripeLiveLocked:true}),f=await fc.findOne({_id:id});
   if(!q||!j||!f||!matching(q,j,f)||!f.stripeLiveLock||f.stripeLiveLock.accountId!==accountId||f.stripeLiveLock.customerId!==u._id||f.stripeLiveLock.quoteRevision!==q.revision||f.stripeLiveLock.approvedTotalPence!==f.totalPence||!f.stripeLiveLock.approvedBy||!f.stripeLiveLock.approvedAt)return fail("Approved billing unavailable");
-  // First-stage conservative policy: no pre-existing financial records until provider settlement/release is implemented.
+  // Further checkout requires exact settled history; any refund or unresolved event blocks it.
+  if(!settledHistoryValid(f,accountId)||await db.collection("creative_stripe_live_event_queue").findOne({accountId,state:{$in:["queued","processing","review"]}},{projection:{_id:1}}))return fail("Payment review required");
   const now=new Date(),scope={accountId,customerId:u._id,quoteId:id,quoteRevision:q.revision};
-  const plan=planCheckoutReservation({...scope,revision:f.revision,total:f.totalPence,deposit:f.depositPence,net:financeTotals(f).paid,approved:true,hasManualHistory:f.entries.some(e=>e.kind!=="expense"),reservation:f.stripeLiveReservation},{...scope,quoteRevision,revision,purpose,expectedPence},randomUUID(),now.toISOString());
+  const plan=planCheckoutReservation({...scope,revision:f.revision,total:f.totalPence,deposit:f.depositPence,net:financeTotals(f).paid,approved:true,hasManualHistory:!settledHistoryValid(f,accountId),reservation:f.stripeLiveReservation},{...scope,quoteRevision,revision,purpose,expectedPence},randomUUID(),now.toISOString());
   if(plan.state==="review")return fail(plan.reason);
   const request=checkoutRequest(plan.reservation,now.toISOString());if(!request)return fail("Reservation requires recovery; no new checkout");
   if(plan.state==="ready"){

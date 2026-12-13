@@ -1,11 +1,12 @@
 import "server-only";
+import type {SettledCheckout} from "@/lib/stripe-live-settlement-plan";
 import type {CheckoutReservation} from "@/lib/stripe-live-reservation-plan";
 import {getDatabase} from "@/lib/mongodb";
 import {currentStaff,type Staff} from "@/lib/cms-auth";
 export const paymentMethods=["Bank transfer","Card (external)","Cash","Other"] as const;
 export const expenseKinds=["Delivery","Materials (not supplier procurement)","Software & licences","Freelance services (not supplier procurement)","Other direct costs"] as const;
 export type FinanceEntry={id:string;kind:"payment"|"expense"|"refund";amountPence:number;date:string;category:string;reference:string;notes:string;createdAt:Date;createdBy:string;voidedAt?:Date;voidedBy?:string;voidReason?:string;stripeLive?:{accountId:string;intentId:string;chargeId:string;refundId?:string}};
-export type JobFinance={_id:string;reference:string;quoteReference:string;totalPence:number;depositPence:number;dueDate:string;notes:string;entries:FinanceEntry[];stripeLiveLock?:{accountId:string;customerId:string;quoteRevision:number;approvedBy?:string;approvedAt?:Date;approvedTotalPence?:number};stripeLiveReservation?:CheckoutReservation;revision:number;createdAt:Date;updatedAt:Date;updatedBy:string};
+export type JobFinance={_id:string;reference:string;quoteReference:string;totalPence:number;depositPence:number;dueDate:string;notes:string;entries:FinanceEntry[];stripeLiveLock?:{accountId:string;customerId:string;quoteRevision:number;approvedBy?:string;approvedAt?:Date;approvedTotalPence?:number};stripeLiveReservation?:CheckoutReservation;stripeLiveSettled?:SettledCheckout[];revision:number;createdAt:Date;updatedAt:Date;updatedBy:string};
 export const canManageFinance=(s:Staff|null)=>!!s&&!s.mustChange&&["owner","manager"].includes(s.role);
 export async function financeStaff(){const s=await currentStaff();return canManageFinance(s)?s:null;}
 export async function jobFinances(){return (await getDatabase()).collection<JobFinance>("creative_job_finances");}

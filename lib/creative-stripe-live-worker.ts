@@ -7,6 +7,7 @@ import type {Quote} from "@/lib/customer-projects";
 import type {LiveBinding} from "@/lib/stripe-live-evidence";
 import {liveStripeConfig} from "@/lib/creative-stripe-live-config";
 import {liveEventRef} from "@/lib/stripe-live-event-plan";
+import {settledHistoryValid} from "@/lib/stripe-live-settlement-plan";
 import {bindingFromPaidSession} from "@/lib/stripe-live-session-plan";
 import {postVerifiedLiveStripePayment} from "@/lib/creative-stripe-live-posting";
 import {workerEventKind,sameEvent,retryPlan,maxAttempts,type LiveQueueItem} from "@/lib/stripe-live-worker-plan";
@@ -47,7 +48,7 @@ async function processEvent(row:LiveQueueItem,c:NonNullable<ReturnType<typeof li
    const candidates=await finance.find({"stripeLiveReservation.sessionId":row.sessionId,"stripeLiveReservation.accountId":c.accountId}).limit(2).toArray();
    if(candidates.length!==1)return retry("Exactly one saved checkout reservation required");
    const f=candidates[0],r=f.stripeLiveReservation,lock=f.stripeLiveLock;
-   if(!r||!lock||!r.sessionId||r.quoteId!==f._id||r.customerId!==lock.customerId||r.quoteRevision!==lock.quoteRevision||lock.accountId!==c.accountId||lock.approvedTotalPence!==f.totalPence||!lock.approvedBy||!lock.approvedAt||f.entries.some(e=>e.kind!=="expense"))return review("Approved reservation conflict");
+   if(!r||!lock||!r.sessionId||r.quoteId!==f._id||r.customerId!==lock.customerId||r.quoteRevision!==lock.quoteRevision||lock.accountId!==c.accountId||lock.approvedTotalPence!==f.totalPence||!lock.approvedBy||!lock.approvedAt||!settledHistoryValid(f,c.accountId))return review("Approved reservation conflict");
    if(f._id===process.env.CREATIVE_STRIPE_CUSTOMER_PILOT_QUOTE_ID||await db.collection("creative_stripe_checkout_tests").findOne({jobId:f._id,pilotCustomerId:{$exists:true}},{projection:{_id:1}}))return review("Sandbox job excluded");
    const [q,j]=await Promise.all([db.collection<Quote>("customer_quotations").findOne({_id:f._id,customerId:r.customerId,revision:r.quoteRevision,status:"accepted"}),db.collection<Job>("creative_jobs").findOne({_id:f._id,customerId:r.customerId,stripeLiveLocked:true,status:{$nin:["cancelled","completed"]}})]);
    if(!q||!j||q.totalPence!==f.totalPence||j.totalPence!==f.totalPence||f.quoteReference!==q.reference||j.quoteReference!==q.reference||j.sourceKey!==q.sourceKey)return review("Quotation and job conflict");
@@ -75,7 +76,7 @@ async function processEvent(row:LiveQueueItem,c:NonNullable<ReturnType<typeof li
  if(!binding||binding.accountId!==c.accountId)return review("Binding unavailable");
  const result=await postVerifiedLiveStripePayment(binding._id);
  if(!result.ok)return retry(result.message);
- // Reservation deliberately stays locked until verified settlement/release is implemented.
+ // Posting atomically records a successful settlement and releases its matching reservation.
  return complete(result.message);
 }
 export async function processNextLiveEventForOwner(confirmed:boolean){

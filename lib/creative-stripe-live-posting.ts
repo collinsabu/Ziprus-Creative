@@ -5,6 +5,7 @@ import {jobs} from "@/lib/creative-jobs";
 import {quotations,validProjectId} from "@/lib/customer-projects";
 import {liveEvidence,type LiveBinding} from "@/lib/stripe-live-evidence";
 import {planLivePosting} from "@/lib/stripe-live-ledger-plan";
+import {settlementPlan} from "@/lib/stripe-live-settlement-plan";
 // FOUNDATION ONLY: no public route, webhook, checkout creation or binding writer.
 // Both the explicit live switch and a separately approved immutable binding are required.
 export async function postVerifiedLiveStripePayment(intentId:string){
@@ -32,10 +33,13 @@ export async function postVerifiedLiveStripePayment(intentId:string){
    const refunds=await read("refunds?"+new URLSearchParams({charge:intent.latest_charge,limit:"100"}).toString());
    const e=liveEvidence(b,account,session,intent,charge,refunds);if(!e)return stop("Payment, refund or dispute evidence requires review");
    const plan=planLivePosting(f.totalPence,f.entries,e);if(plan.state==="review")return stop(plan.reason);
-   if(!plan.added.length)return {ok:true,message:"Already posted",added:0};
+   const now=new Date(),settlement=settlementPlan(f,b,e,now);
+   if(settlement.state==="review")return stop(settlement.reason);
+   if(settlement.state==="already"&&!plan.added.length)return {ok:true,message:"Already posted",added:0};
+   if(settlement.state==="close"&&!plan.added.some(v=>v.kind==="payment"))return stop("Existing payment without settlement requires review");
    // A single atomic update posts payment and individual refund records; manual edits share the revision guard.
-   const now=new Date(),newEntries:FinanceEntry[]=plan.added.map(v=>({...v,category:"Stripe (verified)",reference:v.stripeLive.refundId||v.stripeLive.intentId,notes:"Verified live Stripe provider transaction; not bank payout reconciliation.",createdAt:now,createdBy:"stripe-live"}));
-   const saved=await col.updateOne({_id:f._id,revision:f.revision,"stripeLiveLock.accountId":accountId,"stripeLiveLock.customerId":b.customerId,"stripeLiveLock.quoteRevision":b.quoteRevision},{$push:{entries:{$each:newEntries}},$inc:{revision:1},$set:{updatedAt:now,updatedBy:"stripe-live"}});
+   const newEntries:FinanceEntry[]=plan.added.map(v=>({...v,category:"Stripe (verified)",reference:v.stripeLive.refundId||v.stripeLive.intentId,notes:"Verified live Stripe provider transaction; not bank payout reconciliation.",createdAt:now,createdBy:"stripe-live"}));
+   const saved=await col.updateOne({_id:f._id,revision:f.revision,"stripeLiveLock.accountId":accountId,"stripeLiveLock.customerId":b.customerId,"stripeLiveLock.quoteRevision":b.quoteRevision,...(settlement.state==="close"?{"stripeLiveReservation.id":b.clientReference,"stripeLiveReservation.sessionId":b.sessionId}:{})},{$push:{entries:{$each:newEntries},...(settlement.state==="close"?{stripeLiveSettled:settlement.record}:{})},$inc:{revision:1},$set:{updatedAt:now,updatedBy:"stripe-live"},...(settlement.state==="close"?{$unset:{stripeLiveReservation:"" as const}}:{})});
    if(saved.modifiedCount===1)return {ok:true,message:"Verified provider records posted",added:newEntries.length};
   }
   return stop("Concurrent billing change requires retry");
