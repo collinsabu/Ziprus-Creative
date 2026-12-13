@@ -1,12 +1,12 @@
 import {commercialContractRelease} from "@/lib/commercial-contract";
-import {publishedAgreementMatches} from "@/lib/commercial-contract-plan";
+import {acceptedAgreementMatches,publishedAgreementMatches} from "@/lib/commercial-contract-plan";
 import {policyForAgreement} from "@/lib/commercial-policy-registry";
 import {respondCommercialContract} from "@/app/account/project-actions";
 import {gbp,type Quote} from "@/lib/customer-projects";
 export async function CommercialAgreementView({quote:q}:{quote:Quote}){
  const a=q.commercialAgreement,v=q.commercialPublication,d=q.commercialDecision;
  if(q.status==="withdrawn"||q.status==="declined")return null;
- if(q.status==="accepted")return <p role="status">Commercial agreement recorded. Contract confirmation and payment availability are subject to verification.</p>;
+ if(q.status==="accepted"){const p=a?await policyForAgreement(a):null;if(!acceptedAgreementMatches(q,p))return <p role="status">Commercial agreement requires review. Contact us for assistance.</p>;return <section className="customer-panel"><h3>Accepted commercial agreement</h3><p>Policy {d?.policyVersion} · Accepted {d?.decidedAt.toISOString()}</p><p><a className="customer-outline" href={"/api/account/commercial-agreement/"+q._id}>Download accepted agreement</a></p><p>Contract email confirmation and payment availability are subject to verification.</p></section>;}
  if(q.status!=="awaiting"||!a||!v||d||commercialContractRelease()!==v.policyVersion||q.expiresAt.getTime()<=Date.now())return <p role="status">Commercial agreement review is not currently available. Contact us before accepting or paying.</p>;
  const p=await policyForAgreement(a);if(!publishedAgreementMatches(q,p))return <p role="status">This agreement requires review. Contact us before accepting or paying.</p>;
  const b=a.billing;

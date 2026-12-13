@@ -23,3 +23,20 @@ export function planAgreementDecision(q:ContractQuote,p:ApprovedPolicy|null,r:{c
  if(!a||!v||!publishedAgreementMatches(q,p)||!validTime(now)||now<v.publishedAt||q.expiresAt<=now||q.revision>=Number.MAX_SAFE_INTEGER||r.customerId!==q.customerId||r.revision!==q.revision||r.digest!==a.digest||(r.decision!=="accepted"&&r.decision!=="declined")||r.decision==="accepted"&&(!r.customerTypeConfirmed||!r.paymentObligationConfirmed))return null;
  return {decision:r.decision,customerId:q.customerId,agreementDigest:a.digest,policyVersion:v.policyVersion,policyDigest:v.policyDigest,quoteRevision:q.revision+1,decidedAt:now,customerTypeConfirmed:r.decision==="accepted"&&r.customerTypeConfirmed,paymentObligationConfirmed:r.decision==="accepted"&&r.paymentObligationConfirmed};
 }
+
+// Historical verification does not depend on today's release flags or quotation expiry.
+export function acceptedAgreementMatches(q:ContractQuote,p:ApprovedPolicy|null){
+ try{
+  const a=q.commercialAgreement,v=q.commercialPublication,d=q.commercialDecision;
+  if(!a||!v||!d||q.status!=="accepted"||d.decision!=="accepted"||d.customerId!==q.customerId||d.quoteRevision!==q.revision||q.revision!==v.quoteRevision+1||!validTime(d.decidedAt)||d.customerTypeConfirmed!==true||d.paymentObligationConfirmed!==true)return false;
+  const original={...q,status:"awaiting",revision:v.quoteRevision,commercialDecision:undefined};
+  const expected=planAgreementDecision(original,p,{customerId:q.customerId,revision:v.quoteRevision,digest:a.digest,decision:"accepted",customerTypeConfirmed:true,paymentObligationConfirmed:true},d.decidedAt);
+  return !!expected&&d.agreementDigest===expected.agreementDigest&&d.policyVersion===expected.policyVersion&&d.policyDigest===expected.policyDigest&&d.quoteRevision===expected.quoteRevision;
+ }catch{return false;}
+}
+export function acceptedAgreementText(q:ContractQuote,p:ApprovedPolicy|null){
+ if(!acceptedAgreementMatches(q,p)||!q.commercialAgreement||!q.commercialPublication||!q.commercialDecision)return null;
+ const a=q.commercialAgreement,b=a.billing,d=q.commercialDecision,v=q.commercialPublication;
+ const gbp=(n:number)=>"£"+(n/100).toFixed(2);
+ return ["ZIPRUS CREATIVE — ACCEPTED COMMERCIAL AGREEMENT",a.business.proprietor+", trading as "+a.business.tradingName,a.business.address,a.business.email,"","Quotation: "+a.quoteReference,"Customer account: "+a.customerId,"Policy version: "+v.policyVersion,"Published (UTC): "+v.publishedAt.toISOString(),"Accepted (UTC): "+d.decidedAt.toISOString(),"Agreement fingerprint: "+a.digest,"","Title: "+a.title,"Scope:",a.scope,"","Customer type: "+b.customerType,"Supply type: "+b.supplyType,"Subtotal: "+gbp(b.subtotalPence),"Delivery: "+gbp(b.deliveryPence),"Total: "+gbp(b.totalPence),"Deposit: "+gbp(b.depositPence),"Balance: "+gbp(b.balancePence),"Not VAT registered. No VAT charged.","","Delivery arrangements:",b.deliveryTerms,"","Payment schedule:",b.paymentTerms,"","Cancellation information:",b.cancellationTerms,"","Exact agreed policy wording:",a.termsText,"","Customer confirmed purchase classification and obligation to pay.","This agreement is not a payment receipt or invoice.",""].join("\n");
+}
