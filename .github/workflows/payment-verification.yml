@@ -36,6 +36,10 @@ jobs:
         env:
           ZC_ISOLATED_PAYMENT_TEST: '1'
         run: node --experimental-transform-types --test tests/stripe-live-handlers.integration.mjs
+      - name: Verify actual Next.js HTTP receipt security
+        env:
+          ZC_ISOLATED_PAYMENT_TEST: '1'
+        run: node --test tests/stripe-live-http.integration.mjs
       - name: Remove disposable database
         if: always()
         run: docker rm -f zc-payment-test-mongo || true
