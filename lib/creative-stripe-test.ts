@@ -15,6 +15,7 @@ import {currentCustomer,customerThrottle,customers,validEmail,mailReady} from "@
 import {quotationPilotPlan,type PilotPlan} from "@/lib/quotation-pilot-plan";
 import {pilotReceiptProjection} from "@/lib/quotation-pilot-receipts";
 import {ledgerPreview} from "@/lib/quotation-pilot-ledger";
+import {planJournal,type SandboxJournal,type JournalPayment} from "@/lib/quotation-pilot-journal";
 type Mode="decline-demo"|"product-demo"|"demo"|"webhook-demo"|"quote-deposit-demo"|"quote-balance-demo"|"deposit"|"balance";
 type CheckoutTest={_id:string;jobId:string;mode:Mode;amountPence:number;financeRevision:number;providerScope:string;status:"creating"|"open"|"paid-test"|"expired"|"pending"|"failed-test"|"uncertain";createdAt:Date;updatedAt:Date;createdBy:string;pilotCustomerId?:string;sessionId?:string;url?:string;expiresAt?:Date;diagnostic?:string;paymentMethodMode?:"card"|"dashboard";keyVersion?:2;webhookEvents?:string[];webhookAt?:Date;webhookPaidAt?:Date;webhookType?:string;duplicateDeliveries?:number;lastDuplicateAt?:Date;reconciliation?:{state:ChargeReview["state"]|"unpaid";refundedPence:number|null;checkedAt:Date;detail:string;source?:"manual"|"webhook"};refundWebhookAt?:Date;failureEvents?:number;lastFailureAt?:Date;catalogueTest?:{id:string;name:string;unitPence:number;quantity:number}};
 const root="https://zipruscreative.co.uk/admin?section=finance";
@@ -225,7 +226,7 @@ export async function receiveStripeTestWebhook(raw:Uint8Array,signature:string):
  // One atomic write records both the event receipt and the state; concurrent updates retry.
  const result=await col.updateOne({_id:row._id,providerScope:c.scope,sessionId:row.sessionId,updatedAt:row.updatedAt,status:row.status,webhookEvents:{$ne:event.id}},{$set:{status,updatedAt:now,webhookAt:now,webhookType:event.type,...(paidAt?{webhookPaidAt:paidAt}:{})},$addToSet:{webhookEvents:event.id},$unset:{diagnostic:"",...(status!=="open"?{url:""}:{})}});
  if(!result.modifiedCount){const latest=await col.findOne({_id:row._id,providerScope:c.scope});return latest?.webhookEvents?.includes(event.id)?await observeDuplicate(col,row._id,c.scope,event.id):{http:503,status:"retry"};}
- if(status==="paid-test"&&row.pilotCustomerId)queuePilotMail(row._id,c.scope,"payment");
+ if(status==="paid-test"&&row.pilotCustomerId){queuePilotMail(row._id,c.scope,"payment");if(!row.reconciliation)try{after(async()=>{await reconcileCheckoutRecord(row._id,c.scope,true).catch(()=>console.error("Pilot auto reconciliation unavailable"));});}catch{console.error("Pilot reconciliation scheduling unavailable");}}
  return {http:200,status:"verified-test"};
 }
 
@@ -236,8 +237,13 @@ async function observeDuplicate(col:Awaited<ReturnType<typeof collection>>,id:st
 export async function reconcileCheckoutTest(id:string){
  const staff=await owner(),c=configuration();if(!staff||!c.ready||!/^[a-f0-9]{64}$/.test(id))return fail("Invalid sandbox reconciliation request.");
  if(!await throttle("stripe-reconcile:"+staff._id))return fail("Reconciliation request limit reached.");
+ return reconcileCheckoutRecord(id,c.scope,false);
+}
+async function reconcileCheckoutRecord(id:string,scope:string,automatic:boolean){
+ const c=configuration();if(!c.ready||scope!==c.scope)return fail("Sandbox configuration changed.");
  const col=await collection(),row=await col.findOne({_id:id,providerScope:c.scope});
  if(!row||!testSessionId(row.sessionId)||row.status==="creating")return fail("Recover the saved test session first.");
+ if(automatic){const e=await pilotLedgerEvidence(row.jobId);if(!e||row.pilotCustomerId!==e.customerId||!e.rows.some(r=>r._id===id&&r.financeRevision===e.revision&&r.providerScope===scope&&webhookPaid(r,r.amountPence)))return fail("Internal pilot scope invalid.");}
  let state:ChargeReview["state"]|"unpaid"="review",refundedPence:number|null=null,detail="Provider verification incomplete.";
  try{
   const session=await stripe("checkout/sessions/"+encodeURIComponent(row.sessionId));
@@ -260,6 +266,7 @@ export async function reconcileCheckoutTest(id:string){
  const checkedAt=new Date();
  const result=await col.updateOne({_id:id,providerScope:c.scope,sessionId:row.sessionId,updatedAt:row.updatedAt,status:row.status},{$set:{reconciliation:{state,refundedPence,checkedAt,detail,source:"manual"},updatedAt:checkedAt}});
  if(!result.matchedCount)return fail("Test record changed. Refresh and reconcile again.");
+ if(row.pilotCustomerId&&row.jobId===process.env.CREATIVE_STRIPE_CUSTOMER_PILOT_QUOTE_ID){await syncPilotJournal(row.jobId);}
  return state==="matched"?ok("Sandbox payment matched. Receipt preview available."):state==="refunded"||state==="part-refunded"?ok("Refund status verified. Original simulated payment retained."):fail(detail);
 }
 
@@ -289,6 +296,7 @@ async function receiveRefundEvent(event:{id:string;type:string;data?:{object?:Re
  const result=await col.updateOne({_id:row._id,providerScope:scope,sessionId:row.sessionId,updatedAt:row.updatedAt,status:"paid-test",webhookEvents:{$ne:event.id}},{$set:{reconciliation:{...checked,checkedAt:now,detail,source:"webhook"},refundWebhookAt:now,updatedAt:now},$addToSet:{webhookEvents:event.id}});
  if(!result.modifiedCount){const latest=await col.findOne({_id:row._id,providerScope:scope});return latest?.webhookEvents?.includes(event.id)?await observeDuplicate(col,row._id,scope,event.id):{http:503,status:"retry"};}
  if(row.pilotCustomerId&&(checked.state==="part-refunded"||checked.state==="refunded"))queuePilotMail(row._id,scope,"refund");
+ if(row.pilotCustomerId&&row.jobId===process.env.CREATIVE_STRIPE_CUSTOMER_PILOT_QUOTE_ID)try{after(async()=>{await syncPilotJournal(row.jobId);});}catch{console.error("Pilot journal scheduling unavailable");}
  return {http:200,status:"verified-refund-test"};
 }
 
@@ -440,10 +448,10 @@ export async function sendExistingPilotMail(id:string,kind:string,confirmed:bool
  return deliverPilotMail(id,c.scope,kind as PilotMailKind,true);
 }
 
- // Owner-only, read-only shadow posting projection. Never writes to creative_job_finances.
- export async function customerPilotLedgerPreview(quoteId:string){
-  const staff=await owner(),c=configuration(),customerId=process.env.CREATIVE_STRIPE_CUSTOMER_PILOT_CUSTOMER_ID||"";
-  if(!staff||!c.ready||!webhookSecret().startsWith("whsec_")||process.env.CREATIVE_STRIPE_CUSTOMER_PILOT_ENABLED!=="true"||quoteId!==process.env.CREATIVE_STRIPE_CUSTOMER_PILOT_QUOTE_ID||!validProjectId(quoteId)||!validEmail(customerId))return null;
+ // Internal scoped sandbox evidence. Callers enforce owner authorization or verified provider event.
+ async function pilotLedgerEvidence(quoteId:string){
+  const c=configuration(),customerId=process.env.CREATIVE_STRIPE_CUSTOMER_PILOT_CUSTOMER_ID||"";
+  if(process.env.VERCEL_ENV!=="production"||!c.ready||!webhookSecret().startsWith("whsec_")||process.env.CREATIVE_STRIPE_CUSTOMER_PILOT_ENABLED!=="true"||quoteId!==process.env.CREATIVE_STRIPE_CUSTOMER_PILOT_QUOTE_ID||!validProjectId(quoteId)||!validEmail(customerId))return null;
   const [u,q,j,f,rows]=await Promise.all([
    (await customers()).findOne({_id:customerId,verified:true},{projection:{_id:1,email:1}}),
    (await quotations()).findOne({_id:quoteId,customerId,status:"accepted"}),
@@ -454,5 +462,44 @@ export async function sendExistingPilotMail(id:string,kind:string,confirmed:bool
   if(!u||u.email!==customerId||!q||!j||!f||j.sourceKey!==q.sourceKey||j.quoteReference!==q.reference||f.quoteReference!==q.reference||j.totalPence!==q.totalPence||f.totalPence!==q.totalPence||!Number.isSafeInteger(f.revision)||f.revision<1||!Array.isArray(f.entries))return null;
   const projected=pilotReceiptProjection(f.totalPence,f.depositPence,rows.map(r=>({id:r._id,mode:r.mode,amount:r.amountPence,confirmed:webhookPaid(r,r.amountPence),sameRevision:r.financeRevision===f.revision&&r.providerScope===c.scope&&r.pilotCustomerId===customerId,paidAt:r.webhookPaidAt?.toISOString()||"",check:r.reconciliation?{state:r.reconciliation.state,refunded:r.reconciliation.refundedPence,checkedAt:r.reconciliation.checkedAt.toISOString()}:undefined})),f.entries.some(e=>e.kind==="payment"));
   const plan=ledgerPreview(f.totalPence,f.depositPence,rows.map(r=>{const receipt=projected.rows.find(v=>v.reference==="TEST-"+r._id.slice(0,16).toUpperCase());return {id:r._id,mode:r.mode,amount:r.amountPence,refunded:receipt?.refunded??-1,state:receipt?.state||"review",eligible:projected.state==="ready"&&r.financeRevision===f.revision&&r.providerScope===c.scope&&r.pilotCustomerId===customerId,confirmed:webhookPaid(r,r.amountPence)};}),f.entries.some(e=>e.kind==="payment"));
-  return {plan,total:f.totalPence,actualPaid:financeTotals(f).paid};
+  const confirmed=rows.filter(r=>webhookPaid(r,r.amountPence));
+  const candidates:JournalPayment[]=confirmed.map(r=>{const receipt=projected.rows.find(v=>v.reference==="TEST-"+r._id.slice(0,16).toUpperCase());return {id:r._id,mode:r.mode,amount:r.amountPence,refunded:receipt?.refunded??-1,checkedAt:receipt?.checkedAt||""};});
+  const eligible=projected.state==="ready"&&confirmed.length>0&&confirmed.every(r=>{const v=projected.rows.find(x=>x.reference==="TEST-"+r._id.slice(0,16).toUpperCase());return !!v&&["matched","part-refunded","refunded"].includes(v.state)&&v.refunded!==null;});
+  return {plan,total:f.totalPence,deposit:f.depositPence,actualPaid:financeTotals(f).paid,revision:f.revision,customerId,scope:c.scope,candidates,eligible,rows};
  }
+ type JournalDoc=SandboxJournal&{_id:string;financeRevision:number;providerScope:string;pilotCustomerId:string;updatedAt:Date};
+ const journalCollection=async()=>(await getDatabase()).collection<JournalDoc>("creative_stripe_pilot_journals");
+ const journalMatches=(doc:JournalDoc,e:NonNullable<Awaited<ReturnType<typeof pilotLedgerEvidence>>>)=>doc.financeRevision===e.revision&&doc.providerScope===e.scope&&doc.pilotCustomerId===e.customerId;
+ // Every attempt reloads evidence and uses a compare-and-swap revision. No actual finance writes.
+ async function syncPilotJournal(quoteId:string){
+  try{
+   const col=await journalCollection();
+   for(let attempt=0;attempt<3;attempt++){
+    const prior=await col.findOne({_id:quoteId}),e=await pilotLedgerEvidence(quoteId);
+    if(!e||!e.eligible||prior&&!journalMatches(prior,e))return fail("Sandbox journal requires reconciliation or scope review. No entries posted.");
+    const next=planJournal(e.total,e.deposit,prior,e.candidates,new Date().toISOString());
+    if(next.state==="review")return fail(next.reason+". No entries posted.");
+    if(!next.changed)return ok("Sandbox journal already up to date. No duplicate entries posted.");
+    const row:JournalDoc={_id:quoteId,financeRevision:e.revision,providerScope:e.scope,pilotCustomerId:e.customerId,updatedAt:new Date(),...next.journal};
+    if(!prior){try{await col.insertOne(row);return ok("Sandbox journal saved: "+next.added+" new entries. Actual Finance unchanged.");}catch(error){if((error as {code?:number}).code!==11000)throw error;continue;}}
+    const saved=await col.replaceOne({_id:quoteId,revision:prior.revision,financeRevision:e.revision,providerScope:e.scope,pilotCustomerId:e.customerId},row);
+    if(saved.modifiedCount)return ok("Sandbox journal updated: "+next.added+" new entries. Actual Finance unchanged.");
+   }
+   return fail("Concurrent journal change. Reload and synchronise again.");
+  }catch{console.error("Sandbox journal synchronisation failed");return fail("Sandbox journal unavailable. No actual Finance entries created.");}
+ }
+ export async function syncExistingPilotJournal(quoteId:string,confirmed:boolean){
+  const staff=await owner();
+  if(!staff||!confirmed||quoteId!==process.env.CREATIVE_STRIPE_CUSTOMER_PILOT_QUOTE_ID||!validProjectId(quoteId)||!await throttle("stripe-pilot-journal:"+staff._id))return fail("Owner confirmation and designated test quotation required.");
+  return syncPilotJournal(quoteId);
+ }
+ export async function customerPilotLedgerPreview(quoteId:string){
+  if(!await owner())return null;
+  const e=await pilotLedgerEvidence(quoteId);if(!e)return null;
+  const saved=await (await journalCollection()).findOne({_id:quoteId});
+  const scopeValid=!saved||journalMatches(saved,e);
+  const check=e.eligible&&scopeValid?planJournal(e.total,e.deposit,saved,e.candidates,new Date().toISOString()):null;
+  const journal=saved&&scopeValid?{revision:saved.revision,updatedAt:saved.updatedAt,entries:saved.entries.map(v=>({key:v.key,reference:"TEST-"+v.paymentId.slice(0,16).toUpperCase(),kind:v.kind,amount:v.amount,postedAt:v.postedAt})),gross:saved.payments.reduce((n,r)=>n+r.amount,0),refunds:saved.payments.reduce((n,r)=>n+r.refunded,0),net:saved.entries.reduce((n,v)=>n+v.amount,0)}:null;
+  return {plan:e.plan,total:e.total,actualPaid:e.actualPaid,journal,journalStatus:!check||check.state==="review"?"review":check.changed?"needs-sync":"current"};
+ }
+
