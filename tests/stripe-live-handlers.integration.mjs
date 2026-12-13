@@ -125,6 +125,68 @@ test("commercial handlers: real DB, simulated request sessions, mocked provider 
   const final=await fc.findOne({_id:id});assert.equal(final.entries.filter(v=>v.kind==="refund").length,1);assert.equal(final.stripeLiveLock.accountId,account);
   const rows=await customerCommercialReceipts(id);assert.equal(rows.find(r=>r.purpose==="deposit").netPence,300);assert.equal(rows.find(r=>r.purpose==="balance").netPence,600);
   await mail(auth());assert.equal(mails.size,3);assert.ok([...mails.values()].some(m=>m.body.text.includes("Individual refund: £1.00")));
+  // New structured agreement: use actual owner/customer sessions, immutable planners
+  // and real Mongo persistence, while retaining production publication/issuance hard holds.
+  const {commercialQuoteDraft}=await import("../lib/commercial-quotation-plan.ts");
+  const {prepareAgreementDraft}=await import("../lib/commercial-agreement-plan.ts");
+  const {planAgreementPublication,planAgreementDecision,acceptedAgreementText}=await import("../lib/commercial-contract-plan.ts");
+  const {approveFrozenPolicy,policyForAgreement}=await import("../lib/commercial-policy-registry.ts");
+  const {publishCommercialAgreement,decideCommercialAgreement}=await import("../lib/commercial-contract.ts");
+  const {createCommercialInvoiceDraft,issueCommercialInvoice}=await import("../lib/commercial-invoice.ts");
+  const {planInvoiceIssue}=await import("../lib/commercial-invoice-issue-plan.ts");
+  const {invoiceLedgerReview}=await import("../lib/commercial-invoice-finance-plan.ts");
+  const {GET:agreementDownload}=await import("../app/api/account/commercial-agreement/[quoteId]/route.ts");
+  const {GET:invoicePreview}=await import("../app/api/admin/commercial-invoice-draft/[quoteId]/route.ts");
+  const {GET:invoiceDownload}=await import("../app/api/account/commercial-invoice/[quoteId]/route.ts");
+  const {GET:confirmation}=await import("../app/api/cron/commercial-confirmation/route.ts");
+  const cid=randomUUID(),cr="ZC-Q-"+cid.toUpperCase(),qc=db.collection("customer_quotations"),jc=db.collection("creative_jobs"),ct=new Date(),terms="Fixture-only terms: customer statutory rights remain unaffected. Exact wording £10.00.";
+  const structured=commercialQuoteDraft({customerType:"consumer",supplyType:"personalised-goods",subtotal:"9",delivery:"1",deposit:"4",deliveryTerms:"Agreed courier delivery",paymentTerms:"Deposit before production, balance before dispatch",cancellationTerms:"Statutory rights preserved"},1000);
+  const draft={_id:cid,reference:cr,customerId:owner,sourceKey:"idea:"+randomUUID(),status:"draft",revision:1,totalPence:1000,title:"Fixture branded mug",scope:"One personalised mug",expiresAt:new Date(Date.now()+3600000),createdAt:ct,updatedAt:ct,commercialDraft:structured};
+  const agreement=prepareAgreementDraft(draft,"draft-2026-12-13-v1",terms,"owner",ct.toISOString());assert.ok(agreement);
+  const frozen={...draft,revision:2,commercialAgreement:agreement};await qc.insertOne(frozen);
+  process.env.CREATIVE_COMMERCIAL_POLICY_APPROVAL_ENABLED="true";
+  cookie("zc_staff_session",managerToken);assert.equal(await approveFrozenPolicy(cid,2,agreement.digest,true),false);
+  cookie("zc_staff_session",staffToken);assert.equal(await approveFrozenPolicy(cid,2,agreement.digest,false),false);
+  assert.equal(await approveFrozenPolicy(cid,2,agreement.digest,true),true);
+  assert.equal(await approveFrozenPolicy(cid,2,agreement.digest,true),true);
+  assert.equal(await db.collection("creative_commercial_policy_versions").countDocuments({}),1);
+  const policy=await policyForAgreement(agreement);assert.ok(policy);
+  process.env.CREATIVE_COMMERCIAL_CONTRACT_PUBLICATION_ENABLED="true";
+  assert.equal(await publishCommercialAgreement(cid,2,agreement.digest,true),false,"production hard hold remains");
+  const pub=planAgreementPublication(frozen,policy,"owner",new Date(),true,policy._id);assert.ok(pub);
+  const offer={...frozen,status:"awaiting",revision:3,commercialPublication:pub};
+  await qc.replaceOne({_id:cid},offer);
+  cookie("zc_customer_session",customerToken);assert.equal(await decideCommercialAgreement(cid,3,agreement.digest,"accepted",true,true,""),false,"production hard hold remains");
+  const decision=planAgreementDecision(offer,policy,{customerId:owner,revision:3,digest:agreement.digest,decision:"accepted",customerTypeConfirmed:true,paymentObligationConfirmed:true},new Date());assert.ok(decision);
+  const accepted={...offer,status:"accepted",revision:4,commercialDecision:decision,respondedAt:decision.decidedAt,commercialConfirmation:{state:"queued",agreementDigest:agreement.digest,createdAt:decision.decidedAt}};
+  await qc.replaceOne({_id:cid},accepted);
+  const request=handler=>handler(new Request("http://localhost/fixture"),{params:Promise.resolve({quoteId:cid})});
+  cookie("zc_customer_session",otherToken);assert.equal((await request(agreementDownload)).status,404);
+  cookie("zc_customer_session",customerToken);const contract=await request(agreementDownload);assert.equal(contract.status,200);assert.match(contract.headers.get("cache-control"),/private, no-store/);const doc=await contract.text();assert.equal(doc,acceptedAgreementText(accepted,policy));assert.ok(doc.includes(terms));
+  assert.equal((await confirmation(new Request("http://localhost/cron"))).status,404);
+  Object.assign(process.env,{CREATIVE_COMMERCIAL_CONFIRMATION_ENABLED:"true",CREATIVE_COMMERCIAL_CONFIRMATION_SCHEDULER_ENABLED:"true",CREATIVE_COMMERCIAL_CONFIRMATION_CRON_SECRET:"isolated-confirmation-scheduler-only-credential"});
+  const confirmationAuth=()=>new Request("http://localhost/cron",{headers:{authorization:"Bearer "+process.env.CREATIVE_COMMERCIAL_CONFIRMATION_CRON_SECRET}});
+  assert.equal((await confirmation(new Request("http://localhost/cron"))).status,401);
+  await Promise.all([confirmation(confirmationAuth()),confirmation(confirmationAuth())]);await confirmation(confirmationAuth());
+  assert.equal(mails.size,4);const mailed=[...mails.values()].find(m=>m.body.subject.includes(cr));assert.ok(mailed?.body.text.endsWith(doc));
+  const confirmed=await qc.findOne({_id:cid});assert.equal(confirmed.commercialConfirmation.state,"accepted");
+  // Invoice route and actual draft creation. Issued record seeded only from tested planner.
+  const today=new Date().toISOString().slice(0,10);
+  await jc.insertOne({_id:cid,customerId:owner,quoteReference:cr,totalPence:1000,status:"completed",revision:1});
+  await fc.insertOne({_id:cid,quoteReference:cr,totalPence:1000,depositPence:400,entries:[],revision:1});
+  cookie("zc_staff_session",managerToken);assert.equal(await createCommercialInvoiceDraft(cid,4,"Fixture customer","1 Fixture Road, Cardiff",today,true),false);
+  cookie("zc_staff_session",staffToken);assert.equal(await createCommercialInvoiceDraft(cid,4,"Fixture customer","1 Fixture Road, Cardiff",today,true),true);
+  assert.equal(await createCommercialInvoiceDraft(cid,4,"Fixture customer","1 Fixture Road, Cardiff",today,true),false);
+  const invoiced=await qc.findOne({_id:cid}),i=invoiced.commercialInvoiceDraft;
+  const preview=await request(invoicePreview);assert.equal(preview.status,200);assert.match(await preview.text(),/NOT ISSUED/);
+  cookie("zc_staff_session",managerToken);assert.equal((await request(invoicePreview)).status,404);
+  cookie("zc_staff_session",staffToken);assert.equal((await request(invoiceDownload)).status,404);
+  process.env.CREATIVE_COMMERCIAL_INVOICE_ISSUANCE_ENABLED="true";assert.equal(await issueCommercialInvoice(cid,4,i.digest,true),false,"invoice release hold remains");
+  const job=await jc.findOne({_id:cid}),finance=await fc.findOne({_id:cid}),issued=planInvoiceIssue(invoiced,policy,i,job,finance,invoiceLedgerReview(i,job,finance),"owner",true,new Date());assert.ok(issued);
+  await qc.updateOne({_id:cid},{$set:{commercialIssuedInvoice:issued}});
+  const issuedResponse=await request(invoiceDownload);assert.equal(issuedResponse.status,200);assert.match(await issuedResponse.text(),/Invoice total: £10.00/);
+  cookie("zc_customer_session",otherToken);assert.equal((await request(invoiceDownload)).status,404);
+  cookie("zc_customer_session","");assert.equal((await request(agreementDownload)).status,404);assert.equal((await request(invoiceDownload)).status,404);
   assert.deepEqual(unexpected,[]);
  }finally{
   // CI removes the disposable container. Do not drop any database by name here.
