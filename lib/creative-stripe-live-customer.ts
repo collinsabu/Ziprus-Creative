@@ -21,7 +21,7 @@ export async function commercialCustomerOption(id:string){
   const db=await getDatabase();
   if(await db.collection("creative_stripe_checkout_tests").findOne({jobId:id,pilotCustomerId:{$exists:true}},{projection:{_id:1}}))return null;
   const [q,j,f]=await Promise.all([(await quotations()).findOne({_id:id,customerId:u._id,status:"accepted"}),(await jobs()).findOne({_id:id,customerId:u._id,stripeLiveLocked:true}),(await jobFinances()).findOne({_id:id,"stripeLiveLock.customerId":u._id})]);
-  const lock=f?.stripeLiveLock;if(!q||!j||!f||!lock)return null;
+  const lock=f?.stripeLiveLock;if(!q||!j||!f||!lock||q.commercialDraft||q.commercialAgreement)return null;
   const review={state:"review" as const};
   if(["cancelled","completed"].includes(j.status)||q.reference!==f.quoteReference||j.quoteReference!==q.reference||j.sourceKey!==q.sourceKey||q.totalPence!==j.totalPence||q.totalPence!==f.totalPence||lock.accountId!==c.accountId||lock.quoteRevision!==q.revision||lock.approvedTotalPence!==f.totalPence||!lock.approvedBy||!lock.approvedAt||!settledHistoryValid(f,c.accountId))return review;
   const unresolved=!!await db.collection("creative_stripe_live_event_queue").findOne({accountId:c.accountId,state:{$in:["queued","processing","review"]}},{projection:{_id:1}});
