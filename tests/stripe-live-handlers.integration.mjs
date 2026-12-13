@@ -9,7 +9,7 @@ import {MongoClient} from "mongodb";
 // Never run against an existing business database. CI starts a fresh local replica set.
 if(process.env.ZC_ISOLATED_PAYMENT_TEST!=="1"||process.env.MONGODB_URI||process.env.CREATIVE_STRIPE_LIVE_SECRET_KEY||process.env.CUSTOMER_RESEND_API_KEY)throw Error("Disposable CI environment required");
 const uri="mongodb://127.0.0.1:27017/?replicaSet=rs0&serverSelectionTimeoutMS=10000";
-const env={MONGODB_URI:uri,MONGODB_DB:"ziprus_creative",VERCEL_ENV:"production",CREATIVE_STRIPE_LIVE_SECRET_KEY:"sk_live_simulated_only",CREATIVE_STRIPE_LIVE_ACCOUNT_ID:"acct_fixture",CREATIVE_STRIPE_LIVE_WEBHOOK_SECRET:"whsec_simulated_only",CREATIVE_STRIPE_LIVE_CRON_SECRET:"isolated-ci-scheduler-credential-never-live",CUSTOMER_RESEND_API_KEY:"mock-resend-only",CUSTOMER_EMAIL_FROM:"Fixture <fixture@example.test>",CUSTOMER_APP_URL:"https://example.test"};
+const env={MONGODB_URI:uri,MONGODB_DB:"ziprus_creative",VERCEL_ENV:"production",CREATIVE_STRIPE_LIVE_SECRET_KEY:"sk_live_simulated_only",CREATIVE_STRIPE_LIVE_ACCOUNT_ID:"acct_fixture",CREATIVE_STRIPE_LIVE_WEBHOOK_SECRET:"whsec_simulated_only",CREATIVE_STRIPE_LIVE_CRON_SECRET:"isolated-ci-scheduler-credential-never-live",CUSTOMER_RESEND_API_KEY:"mock-resend-only",CUSTOMER_EMAIL_FROM:"Fixture <fixture@example.test>",CUSTOMER_APP_URL:"https://example.test",CREATIVE_COMMERCIAL_VAT_STATUS:"not-registered",CREATIVE_COMMERCIAL_APPROVED_POLICY_VERSION:"2026-12-13-v1"};
 for(const suffix of ["WEBHOOK_INTAKE","POSTING","WORKER","SCHEDULER","CHECKOUT","CUSTOMER_RELEASE","MAIL"])env["CREATIVE_STRIPE_LIVE_"+suffix+"_ENABLED"]="true";
 Object.assign(process.env,env);
 const root=new URL("../",import.meta.url);

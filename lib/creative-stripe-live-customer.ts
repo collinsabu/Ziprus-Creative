@@ -6,11 +6,11 @@ import {quotations,validProjectId} from "@/lib/customer-projects";
 import {getDatabase} from "@/lib/mongodb";
 import {liveStripeConfig} from "@/lib/creative-stripe-live-config";
 import {settledHistoryValid} from "@/lib/stripe-live-settlement-plan";
-import {customerPaymentOption,customerReleaseAllowed} from "@/lib/stripe-live-customer-plan";
+import {customerPaymentOption,customerReleaseAllowed,initialCommercialPolicyAllowed} from "@/lib/stripe-live-customer-plan";
 import {checkoutRequest} from "@/lib/stripe-live-reservation-plan";
 export function liveCustomerConfig(){
  const c=liveStripeConfig(),cron=process.env.CREATIVE_STRIPE_LIVE_CRON_SECRET?.trim()||"";
- if(!c||!customerReleaseAllowed({intake:!!c,worker:process.env.CREATIVE_STRIPE_LIVE_WORKER_ENABLED==="true",posting:process.env.CREATIVE_STRIPE_LIVE_POSTING_ENABLED==="true",checkout:process.env.CREATIVE_STRIPE_LIVE_CHECKOUT_ENABLED==="true",scheduler:process.env.CREATIVE_STRIPE_LIVE_SCHEDULER_ENABLED==="true",credential:cron.length>=32&&cron.length<=256&&cron!==c.key&&cron!==c.secret&&cron!==(process.env.STRIPE_WEBHOOK_SECRET||"").trim(),released:process.env.CREATIVE_STRIPE_LIVE_CUSTOMER_RELEASE_ENABLED==="true"}))return null;
+ if(!c||!customerReleaseAllowed({intake:!!c,worker:process.env.CREATIVE_STRIPE_LIVE_WORKER_ENABLED==="true",posting:process.env.CREATIVE_STRIPE_LIVE_POSTING_ENABLED==="true",checkout:process.env.CREATIVE_STRIPE_LIVE_CHECKOUT_ENABLED==="true",scheduler:process.env.CREATIVE_STRIPE_LIVE_SCHEDULER_ENABLED==="true",credential:cron.length>=32&&cron.length<=256&&cron!==c.key&&cron!==c.secret&&cron!==(process.env.STRIPE_WEBHOOK_SECRET||"").trim(),released:process.env.CREATIVE_STRIPE_LIVE_CUSTOMER_RELEASE_ENABLED==="true",commercialPolicy:initialCommercialPolicyAllowed(process.env.CREATIVE_COMMERCIAL_VAT_STATUS,process.env.CREATIVE_COMMERCIAL_APPROVED_POLICY_VERSION)}))return null;
  return c;
 }
 // Read-only: no provider calls or credentials returned to the browser.
