@@ -1,0 +1,10 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {pilotMailKey,pilotMailMessage} from "../lib/quotation-pilot-mail.ts";
+const quoteId="2085529c-923d-4e56-b97b-172f6bf00b86",id="a".repeat(64);
+const base={kind:"payment",mode:"deposit",amount:400,refundPence:0,reference:"TEST-AAAAAAAAAAAAAAAA",quoteReference:"ZC-Q-"+quoteId.toUpperCase(),quoteId,at:"2026-12-13T18:21:24.966Z",fullyConfirmed:false};
+test("payment and cumulative refund claims are deterministic and separate",()=>{assert.equal(pilotMailKey(id,"payment",0),pilotMailKey(id,"payment",0));assert.notEqual(pilotMailKey(id,"payment",0),pilotMailKey(id,"refund",100));assert.notEqual(pilotMailKey(id,"refund",100),pilotMailKey(id,"refund",400));assert.equal(pilotMailKey(id,"payment",1),null);assert.equal(pilotMailKey("invalid","refund",1),null);});
+test("deposit email explicitly test-only with secure account link",()=>{const m=pilotMailMessage(base);assert.match(m.subject,/TEST.*Deposit/);assert.match(m.text,/£4\.00/);assert.match(m.text,/No real money/);assert.match(m.html,/https:\/\/zipruscreative\.co\.uk\/account\/quotations/);assert.doesNotMatch(m.html,/checkout\.stripe\.com/);});
+test("balance email describes original confirmations without claiming real settlement",()=>{const m=pilotMailMessage({...base,mode:"balance",amount:600,fullyConfirmed:true});assert.match(m.subject,/Quotation test payments confirmed/);assert.match(m.text,/Net receipts remain subject/);});
+test("refund notices state cumulative amounts and preserve gross",()=>{const m=pilotMailMessage({...base,kind:"refund",refundPence:100});assert.match(m.subject,/Partial test refund/);assert.match(m.text,/£1\.00/);assert.match(m.text,/£3\.00/);assert.match(pilotMailMessage({...base,kind:"refund",refundPence:400}).subject,/Full test refund/);});
+test("malformed amounts, references and refund evidence rejected",()=>{for(const x of [{amount:1},{refundPence:100},{kind:"refund"},{kind:"refund",refundPence:401},{quoteReference:"<script>"},{at:"invalid"},{reference:"BAD"}])assert.equal(pilotMailMessage({...base,...x}),null);});

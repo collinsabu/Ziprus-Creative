@@ -1,5 +1,7 @@
 import "server-only";
 import {createHash} from "node:crypto";
+import {after} from "next/server";
+import {pilotMailMessage, pilotMailKey, type PilotMailKind} from "@/lib/quotation-pilot-mail";
 import {validStripeSignature} from "@/lib/stripe-webhook-signature";
 import {getDatabase} from "@/lib/mongodb";
 import {financeStaff,jobFinances,financeTotals,ukToday} from "@/lib/creative-finance";
@@ -9,7 +11,7 @@ import {throttle} from "@/lib/cms-auth";
 import {getCategories,offersCollection} from "@/lib/shop-catalogue";
 import {fixedLineAmount} from "@/lib/basket-pricing";
 import {checkTestCharge,type ChargeReview} from "@/lib/stripe-test-reconciliation";
-import {currentCustomer,customerThrottle} from "@/lib/customer-auth";
+import {currentCustomer,customerThrottle,customers,validEmail,mailReady} from "@/lib/customer-auth";
 import {quotationPilotPlan,type PilotPlan} from "@/lib/quotation-pilot-plan";
 import {pilotReceiptProjection} from "@/lib/quotation-pilot-receipts";
 type Mode="decline-demo"|"product-demo"|"demo"|"webhook-demo"|"quote-deposit-demo"|"quote-balance-demo"|"deposit"|"balance";
@@ -19,6 +21,8 @@ const demoQuoteTotal=1000,demoQuoteDeposit=400;
 const testId=(scope:string,jobId:string,mode:Mode,revision:number,day:string)=>createHash("sha256").update(JSON.stringify([scope,jobId,mode,revision,day])).digest("hex");
 const webhookPaid=(r:CheckoutTest|null|undefined,amount:number)=>!!r&&r.amountPence===amount&&r.status==="paid-test"&&!!r.webhookPaidAt&&testSessionId(r.sessionId);
 const collection=async()=>(await getDatabase()).collection<CheckoutTest>("creative_stripe_checkout_tests");
+type PilotMailRecord={_id:string;paymentId:string;kind:PilotMailKind;refundPence:number;status:"sending"|"accepted"|"failed"|"uncertain";createdAt:Date;completedAt?:Date;providerId?:string;reason?:string};
+const pilotMailCollection=async()=>(await getDatabase()).collection<PilotMailRecord>("creative_stripe_pilot_mail");
 function configuration(){const key=(process.env.STRIPE_SECRET_KEY||"").trim();return {key,ready:process.env.CREATIVE_STRIPE_TEST_ENABLED==="true"&&/^(sk|rk)_test_[A-Za-z0-9_]+$/.test(key),scope:createHash("sha256").update(key).digest("hex")};}
 function webhookSecret(){return (process.env.STRIPE_WEBHOOK_SECRET||"").trim();}
 const ok=(message:string)=>({ok:true,message});
@@ -63,10 +67,12 @@ export async function paymentTestData(jobId=""){
  const day=ukToday(),depositId=testId(c.scope,"","quote-deposit-demo",0,day),balanceId=testId(c.scope,"","quote-balance-demo",0,day);
  const rows=c.ready?await (await collection()).find({jobId,providerScope:c.scope,mode:{$nin:["quote-deposit-demo","quote-balance-demo"]}}).sort({createdAt:-1}).limit(5).toArray():[];
  const scenario=c.ready&&!jobId?await (await collection()).find({_id:{$in:[depositId,balanceId]},providerScope:c.scope}).toArray():[];
- const reconciliationRows=c.ready&&!jobId&&staff.role==="owner"?await (await collection()).find({providerScope:c.scope},{projection:{_id:1,mode:1,amountPence:1,status:1,sessionId:1,webhookEvents:1,duplicateDeliveries:1,lastDuplicateAt:1,reconciliation:1,refundWebhookAt:1,failureEvents:1,lastFailureAt:1,catalogueTest:1}}).sort({createdAt:-1}).limit(20).toArray():[];
+ const reconciliationRows=c.ready&&!jobId&&staff.role==="owner"?await (await collection()).find({providerScope:c.scope},{projection:{_id:1,mode:1,amountPence:1,status:1,sessionId:1,webhookEvents:1,duplicateDeliveries:1,lastDuplicateAt:1,reconciliation:1,refundWebhookAt:1,failureEvents:1,lastFailureAt:1,catalogueTest:1,pilotCustomerId:1,jobId:1}}).sort({createdAt:-1}).limit(20).toArray():[];
+ const pilotRows=reconciliationRows.filter(r=>r.pilotCustomerId&&r.jobId===process.env.CREATIVE_STRIPE_CUSTOMER_PILOT_QUOTE_ID&&r.pilotCustomerId===process.env.CREATIVE_STRIPE_CUSTOMER_PILOT_CUSTOMER_ID);
+ const mailRows=pilotRows.length?await (await pilotMailCollection()).find({paymentId:{$in:pilotRows.map(r=>r._id)}},{projection:{paymentId:1,kind:1,refundPence:1,status:1,createdAt:1,completedAt:1}}).sort({createdAt:-1}).limit(100).toArray():[];
  const decline=c.ready&&!jobId&&staff.role==="owner"?await (await collection()).findOne({_id:testId(c.scope,"","decline-demo",0,day),providerScope:c.scope}):null;
  const deposit=scenario.find(r=>r._id===depositId),balance=scenario.find(r=>r._id===balanceId),depositPaid=webhookPaid(deposit,demoQuoteDeposit),balancePaid=depositPaid&&webhookPaid(balance,demoQuoteTotal-demoQuoteDeposit);
- return {ready:c.ready,webhookConfigured:c.ready&&webhookSecret().startsWith("whsec_"),owner:staff.role==="owner",catalogue,declineStarted:!!decline,reconciliation:reconciliationRows.map(r=>({id:r._id,reference:"TEST-"+r._id.slice(0,16).toUpperCase(),mode:r.mode,amountPence:r.amountPence,status:r.status,hasSession:!!r.sessionId,eventCount:r.webhookEvents?.length||0,duplicateDeliveries:r.duplicateDeliveries||0,lastDuplicateAt:r.lastDuplicateAt,check:r.reconciliation,refundWebhookAt:r.refundWebhookAt,failureEvents:r.failureEvents||0,lastFailureAt:r.lastFailureAt,product:r.catalogueTest?.name||""})),quoteDemo:{day,total:demoQuoteTotal,deposit:demoQuoteDeposit,paid:(depositPaid?demoQuoteDeposit:0)+(balancePaid?demoQuoteTotal-demoQuoteDeposit:0),depositStarted:!!deposit,balanceStarted:!!balance,depositPaid,balancePaid,review:scenario.some(r=>r.reconciliation&&r.reconciliation.state!=="matched"&&r.reconciliation.state!=="unpaid")},rows:[...scenario,...(decline&&!rows.some(r=>r._id===decline._id)?[decline]:[]),...rows].map(r=>({id:r._id,mode:r.mode,pilot:!!r.pilotCustomerId,catalogueTest:r.catalogueTest,check:r.reconciliation,failureEvents:r.failureEvents||0,lastFailureAt:r.lastFailureAt,amountPence:r.amountPence,status:r.status,updatedAt:r.updatedAt,url:r.status==="open"&&r.expiresAt&&r.expiresAt.getTime()>Date.now()?testUrl(r.url):"",diagnostic:r.diagnostic||"",webhookAt:r.webhookAt,webhookPaidAt:r.webhookPaidAt,webhookType:r.webhookType,refreshable:!!r.sessionId||r.status==="uncertain"}))};
+ return {ready:c.ready,webhookConfigured:c.ready&&webhookSecret().startsWith("whsec_"),owner:staff.role==="owner",catalogue,declineStarted:!!decline,reconciliation:reconciliationRows.map(r=>({id:r._id,reference:"TEST-"+r._id.slice(0,16).toUpperCase(),mode:r.mode,amountPence:r.amountPence,status:r.status,pilot:pilotRows.some(v=>v._id===r._id),mail:mailRows.filter(v=>v.paymentId===r._id).map(v=>({kind:v.kind,refundPence:v.refundPence,status:v.status,at:v.completedAt||v.createdAt})),hasSession:!!r.sessionId,eventCount:r.webhookEvents?.length||0,duplicateDeliveries:r.duplicateDeliveries||0,lastDuplicateAt:r.lastDuplicateAt,check:r.reconciliation,refundWebhookAt:r.refundWebhookAt,failureEvents:r.failureEvents||0,lastFailureAt:r.lastFailureAt,product:r.catalogueTest?.name||""})),quoteDemo:{day,total:demoQuoteTotal,deposit:demoQuoteDeposit,paid:(depositPaid?demoQuoteDeposit:0)+(balancePaid?demoQuoteTotal-demoQuoteDeposit:0),depositStarted:!!deposit,balanceStarted:!!balance,depositPaid,balancePaid,review:scenario.some(r=>r.reconciliation&&r.reconciliation.state!=="matched"&&r.reconciliation.state!=="unpaid")},rows:[...scenario,...(decline&&!rows.some(r=>r._id===decline._id)?[decline]:[]),...rows].map(r=>({id:r._id,mode:r.mode,pilot:!!r.pilotCustomerId,catalogueTest:r.catalogueTest,check:r.reconciliation,failureEvents:r.failureEvents||0,lastFailureAt:r.lastFailureAt,amountPence:r.amountPence,status:r.status,updatedAt:r.updatedAt,url:r.status==="open"&&r.expiresAt&&r.expiresAt.getTime()>Date.now()?testUrl(r.url):"",diagnostic:r.diagnostic||"",webhookAt:r.webhookAt,webhookPaidAt:r.webhookPaidAt,webhookType:r.webhookType,refreshable:!!r.sessionId||r.status==="uncertain"}))};
 }
 export async function createCheckoutTest(jobId:string,mode:Mode,revision:number,confirmed:boolean,productSelection=""){
  const staff=await owner(),c=configuration();
@@ -218,6 +224,7 @@ export async function receiveStripeTestWebhook(raw:Uint8Array,signature:string):
  // One atomic write records both the event receipt and the state; concurrent updates retry.
  const result=await col.updateOne({_id:row._id,providerScope:c.scope,sessionId:row.sessionId,updatedAt:row.updatedAt,status:row.status,webhookEvents:{$ne:event.id}},{$set:{status,updatedAt:now,webhookAt:now,webhookType:event.type,...(paidAt?{webhookPaidAt:paidAt}:{})},$addToSet:{webhookEvents:event.id},$unset:{diagnostic:"",...(status!=="open"?{url:""}:{})}});
  if(!result.modifiedCount){const latest=await col.findOne({_id:row._id,providerScope:c.scope});return latest?.webhookEvents?.includes(event.id)?await observeDuplicate(col,row._id,c.scope,event.id):{http:503,status:"retry"};}
+ if(status==="paid-test"&&row.pilotCustomerId)queuePilotMail(row._id,c.scope,"payment");
  return {http:200,status:"verified-test"};
 }
 
@@ -280,6 +287,7 @@ async function receiveRefundEvent(event:{id:string;type:string;data?:{object?:Re
  const now=new Date(),detail=checked.state==="matched"?"Current Stripe charge reports no refunded amount or dispute.":checked.state==="disputed"?"Stripe reports a dispute. Review required.":"Stripe reports a refund. Original test payment retained; no ledger adjustment made.";
  const result=await col.updateOne({_id:row._id,providerScope:scope,sessionId:row.sessionId,updatedAt:row.updatedAt,status:"paid-test",webhookEvents:{$ne:event.id}},{$set:{reconciliation:{...checked,checkedAt:now,detail,source:"webhook"},refundWebhookAt:now,updatedAt:now},$addToSet:{webhookEvents:event.id}});
  if(!result.modifiedCount){const latest=await col.findOne({_id:row._id,providerScope:scope});return latest?.webhookEvents?.includes(event.id)?await observeDuplicate(col,row._id,scope,event.id):{http:503,status:"retry"};}
+ if(row.pilotCustomerId&&(checked.state==="part-refunded"||checked.state==="refunded"))queuePilotMail(row._id,scope,"refund");
  return {http:200,status:"verified-refund-test"};
 }
 
@@ -361,4 +369,72 @@ export async function startCustomerQuotePilot(quoteId:string,mode:string,revisio
   const row=after.rows.find(r=>r.mode===mode);
   return testUrl(row?.url);
  }catch{return "";}
+}
+
+
+// Strictly internal mail. The existing pilot allowlist is also the recipient allowlist.
+// Never mail arbitrary checkout addresses, standard catalogue tests or commercial records.
+async function pilotMailContext(id:string,scope:string,kind:PilotMailKind,manual:boolean){
+ const c=configuration(),quoteId=process.env.CREATIVE_STRIPE_CUSTOMER_PILOT_QUOTE_ID||"",customerId=process.env.CREATIVE_STRIPE_CUSTOMER_PILOT_CUSTOMER_ID||"";
+ if(process.env.VERCEL_ENV!=="production"||process.env.CREATIVE_STRIPE_CUSTOMER_PILOT_ENABLED!=="true"||!c.ready||c.scope!==scope||!webhookSecret().startsWith("whsec_")||!validProjectId(quoteId)||!validEmail(customerId)||!/^[a-f0-9]{64}$/.test(id)||!mailReady())return null;
+ const [u,q,j,f,rows]=await Promise.all([
+  (await customers()).findOne({_id:customerId,verified:true},{projection:{_id:1,email:1,verified:1}}),
+  (await quotations()).findOne({_id:quoteId,customerId,status:"accepted"}),
+  (await jobs()).findOne({_id:quoteId,customerId,status:{$ne:"cancelled"}}),
+  (await jobFinances()).findOne({_id:quoteId}),
+  (await collection()).find({jobId:quoteId,pilotCustomerId:{$exists:true}}).limit(4).toArray()
+ ]);
+ if(!u||u.email!==customerId||!q||!j||!f||j.sourceKey!==q.sourceKey||j.quoteReference!==q.reference||f.quoteReference!==q.reference||j.totalPence!==q.totalPence||f.totalPence!==q.totalPence||!Number.isSafeInteger(f.revision)||f.revision<1||!Array.isArray(f.entries))return null;
+ const projection=pilotReceiptProjection(f.totalPence,f.depositPence,rows.map(r=>({
+  id:r._id,mode:r.mode,amount:r.amountPence,confirmed:webhookPaid(r,r.amountPence),
+  sameRevision:r.financeRevision===f.revision&&r.providerScope===scope&&r.pilotCustomerId===customerId,
+  paidAt:r.webhookPaidAt?.toISOString()||"",check:r.reconciliation?{state:r.reconciliation.state,refunded:r.reconciliation.refundedPence,checkedAt:r.reconciliation.checkedAt.toISOString()}:undefined
+ })),f.entries.some(e=>e.kind==="payment"));
+ const row=rows.find(r=>r._id===id),receipt=projection.rows.find(r=>r.reference==="TEST-"+id.slice(0,16).toUpperCase());
+ if(projection.state!=="ready"||!row||!receipt||!webhookPaid(row,row.amountPence))return null;
+ if(kind==="payment"&&(receipt.state!=="matched"&&(manual||receipt.state!=="unchecked")))return null;
+ if(kind==="refund"&&(!["part-refunded","refunded"].includes(receipt.state)||!receipt.refunded||!row.refundWebhookAt||row.reconciliation?.source!=="webhook"))return null;
+ const refundPence=kind==="refund"?receipt.refunded!:0;
+ // If any other confirmed receipt is disputed or refunded, do not describe the quote as fully settled.
+ const fullyConfirmed=kind==="payment"&&receipt.mode==="balance"&&projection.rows.length===2&&projection.remaining===0&&projection.rows.every(r=>r.state==="matched"||r.state==="unchecked");
+ const content=pilotMailMessage({kind,mode:receipt.mode,amount:receipt.amount,refundPence,reference:receipt.reference,quoteReference:f.quoteReference,quoteId,at:kind==="refund"?receipt.checkedAt:receipt.paidAt,fullyConfirmed});
+ return content?{to:u.email,content,refundPence}:null;
+}
+async function deliverPilotMail(id:string,scope:string,kind:PilotMailKind,manual:boolean){
+ try{
+  const ctx=await pilotMailContext(id,scope,kind,manual);
+  if(!ctx)return fail("No eligible internal payment email. Verify pilot scope and reconciliation.");
+  const key=pilotMailKey(id,kind,ctx.refundPence);if(!key)return fail("Invalid test mail identity.");
+  const col=await pilotMailCollection();
+  try{await col.insertOne({_id:key,paymentId:id,kind,refundPence:ctx.refundPence,status:"sending",createdAt:new Date()});}
+  catch(e){
+   if((e as {code?:number}).code!==11000)throw e;
+   const old=await col.findOne({_id:key});
+   return old?.status==="accepted"?ok("Resend already accepted this test email. No duplicate sent."):fail("Existing test email attempt: "+(old?.status||"review")+". Check Resend before any further action. No duplicate sent.");
+  }
+  const finish=async(status:PilotMailRecord["status"],reason?:string,providerId?:string)=>{await col.updateOne({_id:key,status:"sending"},{$set:{status,completedAt:new Date(),...(reason?{reason}:{}),...(providerId?{providerId}:{})}});};
+  // The durable claim is never automatically reset, even on ambiguous outcomes.
+  // A final state check prevents a changed or refunded record from being mailed as paid.
+  const latest=await pilotMailContext(id,scope,kind,manual);
+  if(!latest||latest.to!==ctx.to||latest.refundPence!==ctx.refundPence||JSON.stringify(latest.content)!==JSON.stringify(ctx.content)){await finish("failed","record-changed");return fail("Payment changed before sending. No email sent.");}
+  const from=process.env.CUSTOMER_EMAIL_FROM?.trim(),apiKey=process.env.CUSTOMER_RESEND_API_KEY?.trim();
+  if(!from||!apiKey){await finish("failed","configuration");return fail("Customer email configuration unavailable.");}
+  let response:Response;
+  try{response=await fetch("https://api.resend.com/emails",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+apiKey,"Idempotency-Key":key},body:JSON.stringify({from,to:[ctx.to],...ctx.content}),signal:AbortSignal.timeout(8000),redirect:"error",cache:"no-store"});}
+  catch{await finish("uncertain","network");return fail("Email outcome uncertain. Check Resend; no automatic resend.");}
+  if(!response.ok){await finish(response.status>=500||response.status===409?"uncertain":"failed","provider-http-"+response.status);return fail("Resend HTTP "+response.status+". Check delivery logs; no automatic resend.");}
+  const data=await response.json().catch(()=>null);
+  if(typeof data?.id!=="string"||!data.id){await finish("uncertain","missing-provider-id");return fail("Resend outcome uncertain. No automatic resend.");}
+  await finish("accepted",undefined,data.id);
+  return ok("Resend accepted the internal test email. Check the mailbox for delivery.");
+ }catch{console.error("Internal Stripe test email outcome unavailable");return fail("Test email outcome unavailable. Check Resend and Finance before retrying.");}
+}
+function queuePilotMail(id:string,scope:string,kind:PilotMailKind){
+ // Stripe verification and notification delivery are independent.
+ try{after(async()=>{await deliverPilotMail(id,scope,kind,false);});}catch{console.error("Internal Stripe email scheduling unavailable");}
+}
+export async function sendExistingPilotMail(id:string,kind:string,confirmed:boolean){
+ const staff=await owner(),c=configuration();
+ if(!staff||!confirmed||!c.ready||!["payment","refund"].includes(kind)||!/^[a-f0-9]{64}$/.test(id)||!await throttle("stripe-pilot-mail:"+staff._id))return fail("Owner confirmation and valid internal payment required.");
+ return deliverPilotMail(id,c.scope,kind as PilotMailKind,true);
 }
