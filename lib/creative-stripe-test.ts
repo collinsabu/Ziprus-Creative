@@ -14,6 +14,7 @@ import {checkTestCharge,type ChargeReview} from "@/lib/stripe-test-reconciliatio
 import {currentCustomer,customerThrottle,customers,validEmail,mailReady} from "@/lib/customer-auth";
 import {quotationPilotPlan,type PilotPlan} from "@/lib/quotation-pilot-plan";
 import {pilotReceiptProjection} from "@/lib/quotation-pilot-receipts";
+import {ledgerPreview} from "@/lib/quotation-pilot-ledger";
 type Mode="decline-demo"|"product-demo"|"demo"|"webhook-demo"|"quote-deposit-demo"|"quote-balance-demo"|"deposit"|"balance";
 type CheckoutTest={_id:string;jobId:string;mode:Mode;amountPence:number;financeRevision:number;providerScope:string;status:"creating"|"open"|"paid-test"|"expired"|"pending"|"failed-test"|"uncertain";createdAt:Date;updatedAt:Date;createdBy:string;pilotCustomerId?:string;sessionId?:string;url?:string;expiresAt?:Date;diagnostic?:string;paymentMethodMode?:"card"|"dashboard";keyVersion?:2;webhookEvents?:string[];webhookAt?:Date;webhookPaidAt?:Date;webhookType?:string;duplicateDeliveries?:number;lastDuplicateAt?:Date;reconciliation?:{state:ChargeReview["state"]|"unpaid";refundedPence:number|null;checkedAt:Date;detail:string;source?:"manual"|"webhook"};refundWebhookAt?:Date;failureEvents?:number;lastFailureAt?:Date;catalogueTest?:{id:string;name:string;unitPence:number;quantity:number}};
 const root="https://zipruscreative.co.uk/admin?section=finance";
@@ -438,3 +439,20 @@ export async function sendExistingPilotMail(id:string,kind:string,confirmed:bool
  if(!staff||!confirmed||!c.ready||!["payment","refund"].includes(kind)||!/^[a-f0-9]{64}$/.test(id)||!await throttle("stripe-pilot-mail:"+staff._id))return fail("Owner confirmation and valid internal payment required.");
  return deliverPilotMail(id,c.scope,kind as PilotMailKind,true);
 }
+
+ // Owner-only, read-only shadow posting projection. Never writes to creative_job_finances.
+ export async function customerPilotLedgerPreview(quoteId:string){
+  const staff=await owner(),c=configuration(),customerId=process.env.CREATIVE_STRIPE_CUSTOMER_PILOT_CUSTOMER_ID||"";
+  if(!staff||!c.ready||!webhookSecret().startsWith("whsec_")||process.env.CREATIVE_STRIPE_CUSTOMER_PILOT_ENABLED!=="true"||quoteId!==process.env.CREATIVE_STRIPE_CUSTOMER_PILOT_QUOTE_ID||!validProjectId(quoteId)||!validEmail(customerId))return null;
+  const [u,q,j,f,rows]=await Promise.all([
+   (await customers()).findOne({_id:customerId,verified:true},{projection:{_id:1,email:1}}),
+   (await quotations()).findOne({_id:quoteId,customerId,status:"accepted"}),
+   (await jobs()).findOne({_id:quoteId,customerId,status:{$ne:"cancelled"}}),
+   (await jobFinances()).findOne({_id:quoteId}),
+   (await collection()).find({jobId:quoteId,pilotCustomerId:{$exists:true}}).limit(4).toArray()
+  ]);
+  if(!u||u.email!==customerId||!q||!j||!f||j.sourceKey!==q.sourceKey||j.quoteReference!==q.reference||f.quoteReference!==q.reference||j.totalPence!==q.totalPence||f.totalPence!==q.totalPence||!Number.isSafeInteger(f.revision)||f.revision<1||!Array.isArray(f.entries))return null;
+  const projected=pilotReceiptProjection(f.totalPence,f.depositPence,rows.map(r=>({id:r._id,mode:r.mode,amount:r.amountPence,confirmed:webhookPaid(r,r.amountPence),sameRevision:r.financeRevision===f.revision&&r.providerScope===c.scope&&r.pilotCustomerId===customerId,paidAt:r.webhookPaidAt?.toISOString()||"",check:r.reconciliation?{state:r.reconciliation.state,refunded:r.reconciliation.refundedPence,checkedAt:r.reconciliation.checkedAt.toISOString()}:undefined})),f.entries.some(e=>e.kind==="payment"));
+  const plan=ledgerPreview(f.totalPence,f.depositPence,rows.map(r=>{const receipt=projected.rows.find(v=>v.reference==="TEST-"+r._id.slice(0,16).toUpperCase());return {id:r._id,mode:r.mode,amount:r.amountPence,refunded:receipt?.refunded??-1,state:receipt?.state||"review",eligible:projected.state==="ready"&&r.financeRevision===f.revision&&r.providerScope===c.scope&&r.pilotCustomerId===customerId,confirmed:webhookPaid(r,r.amountPence)};}),f.entries.some(e=>e.kind==="payment"));
+  return {plan,total:f.totalPence,actualPaid:financeTotals(f).paid};
+ }
