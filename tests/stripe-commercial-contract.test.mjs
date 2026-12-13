@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {registerHooks} from "node:module";
-registerHooks({resolve(spec,ctx,next){return next(["./commercial-quotation-plan","./commercial-business-details","./commercial-agreement-plan","./commercial-policy-registry-plan"].includes(spec)?spec+".ts":spec,ctx);}});
+registerHooks({resolve(spec,ctx,next){return next(["./commercial-quotation-plan","./commercial-business-details","./commercial-agreement-plan","./commercial-policy-registry-plan","./commercial-contract-plan"].includes(spec)?spec+".ts":spec,ctx);}});
 const {prepareAgreementDraft}=await import("../lib/commercial-agreement-plan.ts");
 const {policyApproval}=await import("../lib/commercial-policy-registry-plan.ts");
 const {planAgreementPublication:publish,planAgreementDecision:decide,contractReleaseAllowed:enabled}=await import("../lib/commercial-contract-plan.ts");
@@ -16,3 +16,6 @@ test("contract release fails closed without durable confirmation readiness",()=>
 
 const {acceptedAgreementText:document,acceptedAgreementMatches:accepted}=await import("../lib/commercial-contract-plan.ts");
 test("accepted agreement preserves exact historical terms and rejects mismatched records",()=>{const d=decide(offered,p,r,now),q={...offered,revision:4,status:"accepted",commercialDecision:d};assert.equal(accepted(q,p),true);const text=document(q,p);assert.ok(text.includes("Total: £210.00"));assert.ok(text.includes("Deposit: £84.00"));assert.ok(text.includes("Balance: £126.00"));assert.ok(text.includes(t));assert.ok(text.includes(now.toISOString()));assert.equal(document({...q,customerId:"other"},p),null);assert.equal(document({...q,revision:5},p),null);assert.equal(document({...q,commercialDecision:{...d,policyDigest:"wrong"}},p),null);assert.equal(document(q,{...p,termsText:"different"}),null);assert.equal(document(offered,p),null);});
+
+const {prepareInvoiceDraft:invoice,invoiceDraftMatches:invoiceMatches,invoiceDraftText:invoiceText}=await import("../lib/commercial-invoice-plan.ts");
+test("non-VAT invoice draft binds accepted agreement, actual supply and billing identity",()=>{const d=decide(offered,p,r,now),q={...offered,revision:4,status:"accepted",commercialDecision:d},input={customerName:"Example customer",customerAddress:"1 Example Road, Cardiff",supplyDate:"2026-12-13",preparedBy:"owner",confirmed:true},i=invoice(q,p,input,now);assert.equal(i.totalPence,21000);assert.equal(i.scheduledBalancePence,12600);assert.equal(i.business.vatRegistered,false);assert.equal(invoiceMatches(q,p,i),true);assert.ok(invoiceText(i).includes("DRAFT INVOICE (NOT ISSUED)"));assert.ok(invoiceText(i).includes("Not VAT registered"));assert.equal(invoiceMatches(q,p,{...i,totalPence:1}),false);for(const x of [{supplyDate:"2026-12-14"},{supplyDate:"2026-02-30"},{customerAddress:""},{confirmed:false}])assert.equal(invoice(q,p,{...input,...x},now),null);assert.equal(invoice(offered,p,input,now),null);});

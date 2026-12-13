@@ -1,0 +1,21 @@
+import {createHash} from "node:crypto";
+import {acceptedAgreementMatches} from "./commercial-contract-plan";
+import type {ApprovedPolicy} from "./commercial-policy-registry-plan";
+type AcceptedQuote=Parameters<typeof acceptedAgreementMatches>[0];
+export type InvoiceDraft={schema:1;reference:string;quoteReference:string;agreementDigest:string;customerId:string;customerName:string;customerAddress:string;business:{proprietor:string;tradingName:string;address:string;email:string;vatRegistered:false};description:string;scope:string;currency:"GBP";subtotalPence:number;deliveryPence:number;totalPence:number;depositPence:number;scheduledBalancePence:number;paymentTerms:string;supplyDate:string;preparedAt:string;preparedBy:string;digest:string};
+const date=(s:string)=>{if(!/^\d{4}-\d{2}-\d{2}$/.test(s))return false;const d=new Date(s+"T00:00:00Z");return Number.isFinite(d.getTime())&&d.toISOString().slice(0,10)===s;};
+const text=(s:string,min:number,max:number)=>typeof s==="string"&&s.trim()===s&&s.length>=min&&s.length<=max&&!/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/.test(s);
+function fingerprint(i:Omit<InvoiceDraft,"digest">){return createHash("sha256").update(JSON.stringify([i.schema,i.reference,i.quoteReference,i.agreementDigest,i.customerId,i.customerName,i.customerAddress,i.business.proprietor,i.business.tradingName,i.business.address,i.business.email,i.business.vatRegistered,i.description,i.scope,i.currency,i.subtotalPence,i.deliveryPence,i.totalPence,i.depositPence,i.scheduledBalancePence,i.paymentTerms,i.supplyDate,i.preparedAt,i.preparedBy])).digest("hex");}
+export function prepareInvoiceDraft(q:AcceptedQuote,p:ApprovedPolicy|null,input:{customerName:string;customerAddress:string;supplyDate:string;preparedBy:string;confirmed:boolean},now:Date):InvoiceDraft|null{
+ if(!input.confirmed||!acceptedAgreementMatches(q,p)||!q.commercialAgreement||!q.commercialDecision||!(now instanceof Date)||!Number.isFinite(now.getTime())||now<q.commercialDecision.decidedAt||!text(input.customerName,2,200)||!text(input.customerAddress,10,1000)||!text(input.preparedBy,1,254)||!date(input.supplyDate)||input.supplyDate<q.commercialDecision.decidedAt.toISOString().slice(0,10)||input.supplyDate>now.toISOString().slice(0,10))return null;
+ const a=q.commercialAgreement,b=a.billing;
+ const i:Omit<InvoiceDraft,"digest">={schema:1,reference:"ZC-INV-"+q._id.toUpperCase(),quoteReference:a.quoteReference,agreementDigest:a.digest,customerId:q.customerId,customerName:input.customerName,customerAddress:input.customerAddress,business:{...a.business},description:a.title,scope:a.scope,currency:"GBP",subtotalPence:b.subtotalPence,deliveryPence:b.deliveryPence,totalPence:b.totalPence,depositPence:b.depositPence,scheduledBalancePence:b.balancePence,paymentTerms:b.paymentTerms,supplyDate:input.supplyDate,preparedAt:now.toISOString(),preparedBy:input.preparedBy};
+ return {...i,digest:fingerprint(i)};
+}
+export function invoiceDraftMatches(q:AcceptedQuote,p:ApprovedPolicy|null,i:InvoiceDraft|undefined){
+ try{if(!i||i.schema!==1||i.digest!==fingerprint(i))return false;const expected=prepareInvoiceDraft(q,p,{customerName:i.customerName,customerAddress:i.customerAddress,supplyDate:i.supplyDate,preparedBy:i.preparedBy,confirmed:true},new Date(i.preparedAt));return !!expected&&expected.digest===i.digest;}catch{return false;}
+}
+export function invoiceDraftText(i:InvoiceDraft){
+ const m=(p:number)=>"£"+(p/100).toFixed(2);
+ return ["ZIPRUS CREATIVE — DRAFT INVOICE (NOT ISSUED)",i.business.proprietor+", trading as "+i.business.tradingName,i.business.address,i.business.email,"","Proposed reference: "+i.reference,"Quotation: "+i.quoteReference,"Bill to: "+i.customerName,i.customerAddress,"Supply date: "+i.supplyDate,"Prepared (UTC): "+i.preparedAt,"Issue date: Not issued","","Description: "+i.description,i.scope,"","Goods/services: "+m(i.subtotalPence),"Delivery: "+m(i.deliveryPence),"Total: "+m(i.totalPence),"Not VAT registered — no VAT charged.","","Agreed deposit: "+m(i.depositPence),"Agreed remaining instalment: "+m(i.scheduledBalancePence),"Agreed payment terms: "+i.paymentTerms,"","This is not a payment request or receipt. Actual payments, credits and outstanding balance require separate verified reconciliation.",""].join("\n");
+}
