@@ -1,4 +1,5 @@
 import "server-only";
+import type {AgreementDraft} from "@/lib/commercial-agreement-plan";
 import type {CommercialQuoteDraft} from "@/lib/commercial-quotation-plan";
 import {getDatabase} from "@/lib/mongodb";
 import {orderRequests} from "@/lib/order-requests";
@@ -9,7 +10,7 @@ import {customers} from "@/lib/customer-auth";
 export type SourceKind="order"|"idea";
 export type ProjectSource={key:string;customerId:string;reference:string;title:string;customerName:string};
 export type QuoteStatus="draft"|"awaiting"|"accepted"|"declined"|"withdrawn";
-export type Quote={_id:string;customerId:string;reference:string;sourceKey:string;sourceReference:string;title:string;scope:string;totalPence:number;expiresAt:Date;status:QuoteStatus;revision:number;createdAt:Date;updatedAt:Date;updatedBy:string;respondedAt?:Date;response?:string;commercialDraft?:CommercialQuoteDraft};
+export type Quote={_id:string;customerId:string;reference:string;sourceKey:string;sourceReference:string;title:string;scope:string;totalPence:number;expiresAt:Date;status:QuoteStatus;revision:number;createdAt:Date;updatedAt:Date;updatedBy:string;respondedAt?:Date;response?:string;commercialDraft?:CommercialQuoteDraft;commercialAgreement?:AgreementDraft};
 export type ProofStatus="awaiting"|"approved"|"changes"|"withdrawn";
 export type Proof={_id:string;customerId:string;sourceKey:string;sourceReference:string;title:string;notes:string;version:number;status:ProofStatus;mime:"image/jpeg"|"image/png";data:string;checksum:string;createdAt:Date;updatedAt:Date;updatedBy:string;respondedAt?:Date;response?:string;history:{version:number;checksum:string;status:ProofStatus;response:string;respondedAt?:Date}[]};
 export type ProofSummary=Omit<Proof,"data">;
