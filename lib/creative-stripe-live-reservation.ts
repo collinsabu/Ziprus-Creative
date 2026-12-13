@@ -6,7 +6,7 @@ import {currentCustomer,customerThrottle} from "@/lib/customer-auth";
 import {validProjectId,type Quote} from "@/lib/customer-projects";
 import type {Job} from "@/lib/creative-jobs";
 import {planCheckoutReservation,checkoutRequest} from "@/lib/stripe-live-reservation-plan";
-// Internal foundation only. No route, server action, provider request or checkout link is exposed.
+// Internal foundation only. No route or server action exposes these functions.
 function account(){
  const key=process.env.CREATIVE_STRIPE_LIVE_SECRET_KEY?.trim()||"",id=process.env.CREATIVE_STRIPE_LIVE_ACCOUNT_ID||"";
  return process.env.VERCEL_ENV==="production"&&process.env.CREATIVE_STRIPE_LIVE_POSTING_ENABLED==="true"&&process.env.CREATIVE_STRIPE_LIVE_CHECKOUT_ENABLED==="true"&&/^(sk|rk)_live_[A-Za-z0-9_]+$/.test(key)&&/^acct_[A-Za-z0-9]+$/.test(id)?id:"";

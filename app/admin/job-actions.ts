@@ -33,7 +33,7 @@ export async function saveJob(f:FormData){
     const kind=val(f,"kind") as Job["kind"],status=val(f,"status") as JobStatus,assigneeId=val(f,"assignee"),dueDate=val(f,"dueDate"),internalNotes=val(f,"internalNotes"),customerUpdate=val(f,"customerUpdate");
     const assignee=assigneeId?await (await staffCollection()).findOne({_id:assigneeId,active:true,mustChange:false,role:{$in:["owner","manager","sales","operations"]}},{projection:{_id:1}}):null;
     if(jobKinds.includes(kind)&&jobStatuses.includes(status)&&validDueDate(dueDate)&&internalNotes.length<=5000&&customerUpdate.length<=2000&&(!assigneeId||assignee||assigneeId===j.assigneeId)&&(status!=="completed"||j.tasks.every(t=>t.done))&&(!["completed","cancelled"].includes(status)||f.get("confirmClose")==="on")){
-     const r=await col.updateOne({...filter,...(status==="cancelled"?{stripeLiveLocked:{$ne:true}}:{})},{$set:{kind,status,assigneeId,dueDate,internalNotes,customerUpdate,updatedAt:now,updatedBy:s._id,...(status==="completed"?{completedAt:now}:{})},$inc:{revision:1}});ok=r.modifiedCount===1;
+     const r=await col.updateOne({...filter,...(["cancelled","completed"].includes(status)?{stripeLiveLocked:{$ne:true}}:{})},{$set:{kind,status,assigneeId,dueDate,internalNotes,customerUpdate,updatedAt:now,updatedBy:s._id,...(status==="completed"?{completedAt:now}:{})},$inc:{revision:1}});ok=r.modifiedCount===1;
     }
    }else if(mode==="add-task"&&manage&&j.tasks.length<100){
     const title=val(f,"title");if(title&&title.length<=180){const r=await col.updateOne(filter,{$push:{tasks:{id:randomUUID(),title,done:false}},$set:{updatedAt:now,updatedBy:s._id},$inc:{revision:1}});ok=r.modifiedCount===1;}
