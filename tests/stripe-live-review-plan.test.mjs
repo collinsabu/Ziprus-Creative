@@ -1,0 +1,4 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {reviewRetryAllowed as ok} from "../lib/stripe-live-review-plan.ts";
+test("owner retry only eligible reviewed events with bounded retries and reason",()=>{const a=["evt_example","checkout.session.completed","review",0,"Provider evidence recovered"];assert.equal(ok(...a),true);for(const k of ["charge.refunded","refund.updated","checkout.session.expired"])assert.equal(ok(a[0],k,...a.slice(2)),true);for(const k of ["charge.dispute.created","unknown","checkout.session.async_payment_failed"])assert.equal(ok(a[0],k,...a.slice(2)),false);for(const state of ["queued","processing","complete"])assert.equal(ok(a[0],a[1],state,0,a[4]),false);for(const n of [-1,3,1.5])assert.equal(ok(a[0],a[1],a[2],n,a[4]),false);assert.equal(ok("invalid",...a.slice(1)),false);assert.equal(ok(...a.slice(0,4),"short"),false);assert.equal(ok(...a.slice(0,4),"a".repeat(501)),false);});

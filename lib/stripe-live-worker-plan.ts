@@ -1,6 +1,6 @@
 import type {LiveEventRef} from "./stripe-live-event-plan";
 export type QueueState="queued"|"processing"|"complete"|"review";
-export type LiveQueueItem=LiveEventRef&{_id:string;accountId:string;state:QueueState;receivedAt:Date;lastDeliveryAt:Date;deliveries:number;attempts?:number;leaseUntil?:Date;claimToken?:string;nextAttemptAt?:Date;processedAt?:Date;outcome?:string};
+export type LiveQueueItem=LiveEventRef&{_id:string;accountId:string;state:QueueState;receivedAt:Date;lastDeliveryAt:Date;deliveries:number;attempts?:number;leaseUntil?:Date;claimToken?:string;nextAttemptAt?:Date;processedAt?:Date;outcome?:string;manualRetries?:number;reviewHistory?:{by:string;at:Date;reason:string;previousOutcome:string;previousAttempts:number}[]};
 export const maxAttempts=6;
 export function workerEventKind(kind:string){
  if(["checkout.session.completed","checkout.session.async_payment_succeeded"].includes(kind))return "checkout";

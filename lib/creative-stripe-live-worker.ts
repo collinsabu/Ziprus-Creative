@@ -1,5 +1,5 @@
 import "server-only";
-import {randomUUID} from "node:crypto";
+import {randomUUID,createHash,timingSafeEqual} from "node:crypto";
 import {getDatabase} from "@/lib/mongodb";
 import {financeStaff,type JobFinance} from "@/lib/creative-finance";
 import type {Job} from "@/lib/creative-jobs";
@@ -19,7 +19,7 @@ const complete=(reason:string):Outcome=>({state:"complete",reason});
 const valid=(v:string,p:string)=>v.startsWith(p)&&v.length>p.length&&/^[A-Za-z0-9_]{1,200}$/.test(v);
 const bindingFields=["_id","sessionId","accountId","jobId","customerId","quoteRevision","amountPence","clientReference"] as const;
 const sameBinding=(a:LiveBinding,b:LiveBinding)=>bindingFields.every(k=>a[k]===b[k]);
-// No route, scheduler, webhook callback or UI invokes this worker yet.
+// Owner and dedicated authenticated scheduler entry points; one bounded claim per call.
 // One event per call; retries are durable and bounded. No email or fulfilment side effects.
 async function processEvent(row:LiveQueueItem,c:NonNullable<ReturnType<typeof liveStripeConfig>>):Promise<Outcome>{
  const db=await getDatabase();
@@ -100,11 +100,22 @@ async function processEvent(row:LiveQueueItem,c:NonNullable<ReturnType<typeof li
  // Posting atomically records a successful settlement and releases its matching reservation.
  return complete(result.message);
 }
+function workerConfig(){const c=liveStripeConfig();return c&&process.env.CREATIVE_STRIPE_LIVE_WORKER_ENABLED==="true"&&process.env.CREATIVE_STRIPE_LIVE_POSTING_ENABLED==="true"?c:null;}
 export async function processNextLiveEventForOwner(confirmed:boolean){
- const staff=await financeStaff(),c=liveStripeConfig();
- if(!confirmed||!staff||staff.role!=="owner"||!c||process.env.CREATIVE_STRIPE_LIVE_WORKER_ENABLED!=="true"||process.env.CREATIVE_STRIPE_LIVE_POSTING_ENABLED!=="true")return {ok:false,message:"Live event worker disabled"};
- const db=await getDatabase(),col=db.collection<LiveQueueItem>("creative_stripe_live_event_queue"),now=new Date(),claimToken=randomUUID();
+ const staff=await financeStaff(),c=workerConfig();
+ if(!confirmed||!staff||staff.role!=="owner"||!c)return {ok:false,message:"Live event worker disabled"};
+ return processNext(c);
+}
+export async function processNextLiveEventForScheduler(authorization:string){
+ const c=workerConfig(),secret=process.env.CREATIVE_STRIPE_LIVE_CRON_SECRET?.trim()||"";
+ if(!c||process.env.CREATIVE_STRIPE_LIVE_SCHEDULER_ENABLED!=="true"||secret.length<32||secret.length>256||secret===c.secret||secret===c.key)return {http:404,status:"disabled"};
+ if(authorization.length>512||!timingSafeEqual(createHash("sha256").update(authorization).digest(),createHash("sha256").update("Bearer "+secret).digest()))return {http:401,status:"unauthorized"};
+ const result=await processNext(c);
+ return {http:result.message==="Live queue unavailable; check processing state"?503:200,status:result.ok?"processed-or-idle":"pending-or-review"};
+}
+async function processNext(c:NonNullable<ReturnType<typeof liveStripeConfig>>){
  try{
+  const db=await getDatabase(),col=db.collection<LiveQueueItem>("creative_stripe_live_event_queue"),now=new Date(),claimToken=randomUUID();
   // Exhausted expired claims are surfaced, not lost or silently reprocessed.
   await col.updateMany({accountId:c.accountId,state:"processing",leaseUntil:{$lte:now},attempts:{$gte:maxAttempts}},{$set:{state:"review",outcome:"Retry limit reached after interrupted processing",processedAt:now},$unset:{claimToken:"",leaseUntil:"",nextAttemptAt:""}});
   const row=await col.findOneAndUpdate({accountId:c.accountId,$and:[{$or:[{attempts:{$exists:false}},{attempts:{$lt:maxAttempts}}]},{$or:[{state:"queued",$or:[{nextAttemptAt:{$exists:false}},{nextAttemptAt:{$lte:now}}]},{state:"processing",leaseUntil:{$lte:now}}]}]},{$set:{state:"processing",claimToken,leaseUntil:new Date(now.getTime()+300000)},$inc:{attempts:1}},{sort:{receivedAt:1},returnDocument:"after"});
