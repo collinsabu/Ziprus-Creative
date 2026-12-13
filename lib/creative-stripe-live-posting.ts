@@ -25,7 +25,7 @@ export async function postVerifiedLiveStripePayment(intentId:string){
   for(let attempt=0;attempt<3;attempt++){
    const col=await jobFinances();
    const [q,j,f]=await Promise.all([(await quotations()).findOne({_id:b.jobId,customerId:b.customerId,status:"accepted",revision:b.quoteRevision}),(await jobs()).findOne({_id:b.jobId,customerId:b.customerId,status:{$ne:"cancelled"}}),col.findOne({_id:b.jobId})]);
-   if(!q||!j||!f||j.sourceKey!==q.sourceKey||j.quoteReference!==q.reference||f.quoteReference!==q.reference||j.totalPence!==q.totalPence||f.totalPence!==q.totalPence||!Number.isSafeInteger(f.revision)||!f.stripeLiveLock||f.stripeLiveLock.accountId!==accountId||f.stripeLiveLock.customerId!==b.customerId||f.stripeLiveLock.quoteRevision!==b.quoteRevision)return stop("Billing ownership or revision requires review");
+   if(!q||!j||!f||j.sourceKey!==q.sourceKey||j.quoteReference!==q.reference||f.quoteReference!==q.reference||j.totalPence!==q.totalPence||f.totalPence!==q.totalPence||!Number.isSafeInteger(f.revision)||!j.stripeLiveLocked||!f.stripeLiveLock||f.stripeLiveLock.approvedTotalPence!==f.totalPence||!f.stripeLiveLock.approvedBy||!f.stripeLiveLock.approvedAt||f.stripeLiveLock.accountId!==accountId||f.stripeLiveLock.customerId!==b.customerId||f.stripeLiveLock.quoteRevision!==b.quoteRevision)return stop("Billing ownership or revision requires review");
    const [session,intent]=await Promise.all([read("checkout/sessions/"+encodeURIComponent(b.sessionId)),read("payment_intents/"+encodeURIComponent(intentId))]);
    if(typeof intent.latest_charge!=="string"||!/^ch_[A-Za-z0-9_]{1,200}$/.test(intent.latest_charge))return stop("Charge evidence unavailable");
    const charge=await read("charges/"+encodeURIComponent(intent.latest_charge));
