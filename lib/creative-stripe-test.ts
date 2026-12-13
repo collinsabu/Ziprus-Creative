@@ -16,6 +16,7 @@ import {quotationPilotPlan,type PilotPlan} from "@/lib/quotation-pilot-plan";
 import {pilotReceiptProjection} from "@/lib/quotation-pilot-receipts";
 import {ledgerPreview} from "@/lib/quotation-pilot-ledger";
 import {planJournal,type SandboxJournal,type JournalPayment} from "@/lib/quotation-pilot-journal";
+import {pilotAccountAllowed,pilotEffectKind} from "@/lib/quotation-pilot-security";
 type Mode="decline-demo"|"product-demo"|"demo"|"webhook-demo"|"quote-deposit-demo"|"quote-balance-demo"|"deposit"|"balance";
 type CheckoutTest={_id:string;jobId:string;mode:Mode;amountPence:number;financeRevision:number;providerScope:string;status:"creating"|"open"|"paid-test"|"expired"|"pending"|"failed-test"|"uncertain";createdAt:Date;updatedAt:Date;createdBy:string;pilotCustomerId?:string;sessionId?:string;url?:string;expiresAt?:Date;diagnostic?:string;paymentMethodMode?:"card"|"dashboard";keyVersion?:2;webhookEvents?:string[];webhookAt?:Date;webhookPaidAt?:Date;webhookType?:string;duplicateDeliveries?:number;lastDuplicateAt?:Date;reconciliation?:{state:ChargeReview["state"]|"unpaid";refundedPence:number|null;checkedAt:Date;detail:string;source?:"manual"|"webhook"};refundWebhookAt?:Date;failureEvents?:number;lastFailureAt?:Date;catalogueTest?:{id:string;name:string;unitPence:number;quantity:number}};
 const root="https://zipruscreative.co.uk/admin?section=finance";
@@ -208,7 +209,7 @@ export async function receiveStripeTestWebhook(raw:Uint8Array,signature:string):
  if(session?.object!=="checkout.session"||session.livemode!==false||!testSessionId(session.id)||typeof session.client_reference_id!=="string"||!(/^[a-f0-9]{64}$/).test(session.client_reference_id))return {http:200,status:"unrelated"};
  const col=await collection(),row=await col.findOne({_id:session.client_reference_id,providerScope:c.scope});
  if(!row)return {http:200,status:"unrelated"};
- if(row.webhookEvents?.includes(event.id))return await observeDuplicate(col,row._id,c.scope,event.id);
+ if(row.webhookEvents?.includes(event.id))return await observeDuplicate(col,row._id,c.scope,event.id,event.type);
  // Do not attach an unknown session automatically; the existing recovery flow checks uniqueness.
  if(!row.sessionId||row.status==="creating")return {http:503,status:"awaiting-session-recovery"};
  if(row.sessionId!==session.id||sessionMismatch(session,row._id,row.amountPence).length)return {http:400,status:"session-mismatch"};
@@ -225,13 +226,14 @@ export async function receiveStripeTestWebhook(raw:Uint8Array,signature:string):
  const now=new Date(),paidAt=status==="paid-test"?(row.webhookPaidAt||now):undefined;
  // One atomic write records both the event receipt and the state; concurrent updates retry.
  const result=await col.updateOne({_id:row._id,providerScope:c.scope,sessionId:row.sessionId,updatedAt:row.updatedAt,status:row.status,webhookEvents:{$ne:event.id}},{$set:{status,updatedAt:now,webhookAt:now,webhookType:event.type,...(paidAt?{webhookPaidAt:paidAt}:{})},$addToSet:{webhookEvents:event.id},$unset:{diagnostic:"",...(status!=="open"?{url:""}:{})}});
- if(!result.modifiedCount){const latest=await col.findOne({_id:row._id,providerScope:c.scope});return latest?.webhookEvents?.includes(event.id)?await observeDuplicate(col,row._id,c.scope,event.id):{http:503,status:"retry"};}
- if(status==="paid-test"&&row.pilotCustomerId){queuePilotMail(row._id,c.scope,"payment");if(!row.reconciliation)try{after(async()=>{await reconcileCheckoutRecord(row._id,c.scope,true).catch(()=>console.error("Pilot auto reconciliation unavailable"));});}catch{console.error("Pilot reconciliation scheduling unavailable");}}
+ if(!result.modifiedCount){const latest=await col.findOne({_id:row._id,providerScope:c.scope});return latest?.webhookEvents?.includes(event.id)?await observeDuplicate(col,row._id,c.scope,event.id,event.type):{http:503,status:"retry"};}
+ if(status==="paid-test"&&row.pilotCustomerId)queuePilotEffects(row._id,c.scope,event.id,event.type);
  return {http:200,status:"verified-test"};
 }
 
-async function observeDuplicate(col:Awaited<ReturnType<typeof collection>>,id:string,scope:string,eventId:string):Promise<{http:number;status:string}>{
+async function observeDuplicate(col:Awaited<ReturnType<typeof collection>>,id:string,scope:string,eventId:string,eventType=""):Promise<{http:number;status:string}>{
  const result=await col.updateOne({_id:id,providerScope:scope,webhookEvents:eventId},{$inc:{duplicateDeliveries:1},$set:{lastDuplicateAt:new Date()}});
+ if(result.matchedCount&&pilotEffectKind(eventType))queuePilotEffects(id,scope,eventId,eventType);
  return result.matchedCount?{http:200,status:"duplicate"}:{http:503,status:"retry"};
 }
 export async function reconcileCheckoutTest(id:string){
@@ -284,7 +286,7 @@ async function receiveRefundEvent(event:{id:string;type:string;data?:{object?:Re
  if(session?.payment_intent!==pi||!testSessionId(session.id)||typeof session.client_reference_id!=="string"||!(/^[a-f0-9]{64}$/).test(session.client_reference_id))return {http:200,status:"unrelated"};
  const col=await collection(),row=await col.findOne({_id:session.client_reference_id,providerScope:scope});
  if(!row)return {http:200,status:"unrelated"};
- if(row.webhookEvents?.includes(event.id))return await observeDuplicate(col,row._id,scope,event.id);
+ if(row.webhookEvents?.includes(event.id))return await observeDuplicate(col,row._id,scope,event.id,event.type);
  if(!row.sessionId||row.status!=="paid-test")return {http:503,status:"awaiting-payment-verification"};
  if(row.sessionId!==session.id||sessionMismatch(session,row._id,row.amountPence).length||sessionState(session)!=="paid-test")return {http:503,status:"verification-mismatch"};
  const intent=await stripe("payment_intents/"+encodeURIComponent(pi)+"?expand%5B%5D=latest_charge");
@@ -294,9 +296,8 @@ async function receiveRefundEvent(event:{id:string;type:string;data?:{object?:Re
  // Stripe-reported gross refunds are not evidence of bank settlement. Failed or updated refunds trigger a fresh check.
  const now=new Date(),detail=checked.state==="matched"?"Current Stripe charge reports no refunded amount or dispute.":checked.state==="disputed"?"Stripe reports a dispute. Review required.":"Stripe reports a refund. Original test payment retained; no ledger adjustment made.";
  const result=await col.updateOne({_id:row._id,providerScope:scope,sessionId:row.sessionId,updatedAt:row.updatedAt,status:"paid-test",webhookEvents:{$ne:event.id}},{$set:{reconciliation:{...checked,checkedAt:now,detail,source:"webhook"},refundWebhookAt:now,updatedAt:now},$addToSet:{webhookEvents:event.id}});
- if(!result.modifiedCount){const latest=await col.findOne({_id:row._id,providerScope:scope});return latest?.webhookEvents?.includes(event.id)?await observeDuplicate(col,row._id,scope,event.id):{http:503,status:"retry"};}
- if(row.pilotCustomerId&&(checked.state==="part-refunded"||checked.state==="refunded"))queuePilotMail(row._id,scope,"refund");
- if(row.pilotCustomerId&&row.jobId===process.env.CREATIVE_STRIPE_CUSTOMER_PILOT_QUOTE_ID)try{after(async()=>{await syncPilotJournal(row.jobId);});}catch{console.error("Pilot journal scheduling unavailable");}
+ if(!result.modifiedCount){const latest=await col.findOne({_id:row._id,providerScope:scope});return latest?.webhookEvents?.includes(event.id)?await observeDuplicate(col,row._id,scope,event.id,event.type):{http:503,status:"retry"};}
+ if(row.pilotCustomerId)queuePilotEffects(row._id,scope,event.id,event.type);
  return {http:200,status:"verified-refund-test"};
 }
 
@@ -335,7 +336,7 @@ async function receiveFailedAttempt(event:{id:string;created?:unknown;data?:{obj
 // The pilot never updates customer billing, sends emails, or permits a live key.
 async function customerPilotContext(quoteId:string){
  const c=configuration(),u=await currentCustomer();
- if(process.env.CREATIVE_STRIPE_CUSTOMER_PILOT_ENABLED!=="true"||process.env.VERCEL_ENV!=="production"||!c.ready||!webhookSecret().startsWith("whsec_")||!u||u._id!==process.env.CREATIVE_STRIPE_CUSTOMER_PILOT_CUSTOMER_ID||quoteId!==process.env.CREATIVE_STRIPE_CUSTOMER_PILOT_QUOTE_ID||!validProjectId(quoteId))return null;
+ if(!u||!validProjectId(quoteId)||!pilotAccountAllowed({enabled:process.env.CREATIVE_STRIPE_CUSTOMER_PILOT_ENABLED==="true",production:process.env.VERCEL_ENV==="production",sandbox:c.ready,webhook:webhookSecret().startsWith("whsec_"),customerId:process.env.CREATIVE_STRIPE_CUSTOMER_PILOT_CUSTOMER_ID||"",quoteId:process.env.CREATIVE_STRIPE_CUSTOMER_PILOT_QUOTE_ID||""},u,quoteId))return null;
  const [q,j,f,rows]=await Promise.all([
   (await quotations()).findOne({_id:quoteId,customerId:u._id,status:"accepted"}),
   (await jobs()).findOne({_id:quoteId,customerId:u._id,status:{$ne:"cancelled"}}),
@@ -363,7 +364,7 @@ export async function customerQuotePilotData(quoteId:string){
  }catch{return null;}
 }
 export async function startCustomerQuotePilot(quoteId:string,mode:string,revision:number,expectedAmount:number,confirmed:boolean){
- if(!confirmed||!["deposit","balance"].includes(mode))return "";
+ if(!confirmed||!["deposit","balance"].includes(mode)||!Number.isSafeInteger(revision)||revision<1||!Number.isSafeInteger(expectedAmount)||expectedAmount<30||expectedAmount>99999999)return "";
  try{
   const ctx=await customerPilotContext(quoteId);
   if(!ctx||ctx.f.revision!==revision||!await customerThrottle("quotation-pilot",ctx.u.email,8))return "";
@@ -438,10 +439,6 @@ async function deliverPilotMail(id:string,scope:string,kind:PilotMailKind,manual
   return ok("Resend accepted the internal test email. Check the mailbox for delivery.");
  }catch{console.error("Internal Stripe test email outcome unavailable");return fail("Test email outcome unavailable. Check Resend and Finance before retrying.");}
 }
-function queuePilotMail(id:string,scope:string,kind:PilotMailKind){
- // Stripe verification and notification delivery are independent.
- try{after(async()=>{await deliverPilotMail(id,scope,kind,false);});}catch{console.error("Internal Stripe email scheduling unavailable");}
-}
 export async function sendExistingPilotMail(id:string,kind:string,confirmed:boolean){
  const staff=await owner(),c=configuration();
  if(!staff||!confirmed||!c.ready||!["payment","refund"].includes(kind)||!/^[a-f0-9]{64}$/.test(id)||!await throttle("stripe-pilot-mail:"+staff._id))return fail("Owner confirmation and valid internal payment required.");
@@ -500,6 +497,47 @@ export async function sendExistingPilotMail(id:string,kind:string,confirmed:bool
   const scopeValid=!saved||journalMatches(saved,e);
   const check=e.eligible&&scopeValid?planJournal(e.total,e.deposit,saved,e.candidates,new Date().toISOString()):null;
   const journal=saved&&scopeValid?{revision:saved.revision,updatedAt:saved.updatedAt,entries:saved.entries.map(v=>({key:v.key,reference:"TEST-"+v.paymentId.slice(0,16).toUpperCase(),kind:v.kind,amount:v.amount,postedAt:v.postedAt})),gross:saved.payments.reduce((n,r)=>n+r.amount,0),refunds:saved.payments.reduce((n,r)=>n+r.refunded,0),net:saved.entries.reduce((n,v)=>n+v.amount,0)}:null;
-  return {plan:e.plan,total:e.total,actualPaid:e.actualPaid,journal,journalStatus:!check||check.state==="review"?"review":check.changed?"needs-sync":"current"};
+  const automation=await (await pilotEffectCollection()).find({quoteId,paymentId:{$in:e.rows.map(r=>r._id)}},{projection:{_id:1,paymentId:1,kind:1,attempts:1,status:1,journal:1,mail:1,updatedAt:1}}).sort({updatedAt:-1}).limit(10).toArray();
+  return {plan:e.plan,total:e.total,actualPaid:e.actualPaid,journal,journalStatus:!check||check.state==="review"?"review":check.changed?"needs-sync":"current",automation:automation.map(v=>({key:v._id,reference:"TEST-"+v.paymentId.slice(0,16).toUpperCase(),kind:v.kind,attempts:v.attempts,status:v.status,journal:v.journal,mail:v.mail,updatedAt:v.updatedAt}))};
  }
 
+
+type PilotEffectAudit={_id:string;quoteId:string;paymentId:string;eventId:string;kind:"payment"|"refund";attempts:number;status:"processing"|"complete"|"review";journal:string;mail:string;updatedAt:Date;leaseUntil:Date};
+const pilotEffectCollection=async()=>(await getDatabase()).collection<PilotEffectAudit>("creative_stripe_pilot_effects");
+function queuePilotEffects(id:string,scope:string,eventId:string,eventType:string){
+ const kind=pilotEffectKind(eventType);if(!kind)return;
+ try{after(async()=>{await runPilotEffects(id,scope,eventId,kind);});}catch{console.error("Pilot automation scheduling unavailable");}
+}
+async function runPilotEffects(id:string,scope:string,eventId:string,kind:"payment"|"refund"){
+ let auditId="",attempt=0;
+ try{
+  const c=configuration(),row=await (await collection()).findOne({_id:id,providerScope:scope,webhookEvents:eventId});
+  if(!c.ready||c.scope!==scope||!row?.pilotCustomerId||!webhookPaid(row,row.amountPence)||row.jobId!==process.env.CREATIVE_STRIPE_CUSTOMER_PILOT_QUOTE_ID)return;
+  const e=await pilotLedgerEvidence(row.jobId);
+  if(!e||row.pilotCustomerId!==e.customerId||row.financeRevision!==e.revision||!e.rows.some(r=>r._id===id&&r.providerScope===scope))return;
+  auditId=createHash("sha256").update(JSON.stringify([scope,id,eventId,kind])).digest("hex");
+  const col=await pilotEffectCollection(),now=new Date(),leaseUntil=new Date(now.getTime()+90000);
+  let claim:PilotEffectAudit|null;
+  try{
+   claim=await col.findOneAndUpdate({_id:auditId,$or:[{leaseUntil:{$lte:now}},{status:{$ne:"processing"}}]},{$set:{quoteId:row.jobId,paymentId:id,eventId,kind,status:"processing",journal:"Checking",mail:"Checking",updatedAt:now,leaseUntil},$inc:{attempts:1}},{upsert:true,returnDocument:"after"});
+  }catch(error){if((error as {code?:number}).code===11000)return;throw error;}
+  if(!claim)return;attempt=claim.attempts;
+  let current=row;
+  // A replay of an already reconciled event is a recovery, not a fresh payment or refund.
+  if(!current.reconciliation&&kind==="payment"){
+   await reconcileCheckoutRecord(id,scope,true);
+   const refreshed=await (await collection()).findOne({_id:id,providerScope:scope,webhookEvents:eventId});
+   if(!refreshed)throw Error("Evidence unavailable");current=refreshed;
+  }
+  const journal=await syncPilotJournal(row.jobId);
+  let mail=ok("Not eligible for this event; no email sent.");
+  if(kind==="payment"&&current.reconciliation?.state==="matched")mail=await deliverPilotMail(id,scope,"payment",true);
+  if(kind==="refund"&&(current.reconciliation?.state==="part-refunded"||current.reconciliation?.state==="refunded"))mail=await deliverPilotMail(id,scope,"refund",true);
+  // A payment that has since been refunded must never generate a new paid confirmation.
+  const ready=!!current.reconciliation&&["matched","part-refunded","refunded"].includes(current.reconciliation.state);
+  await col.updateOne({_id:auditId,attempts:attempt,status:"processing"},{$set:{status:ready&&journal.ok&&mail.ok?"complete":"review",journal:journal.message,mail:mail.message,updatedAt:new Date(),leaseUntil:new Date(0)}});
+ }catch{
+  console.error("Pilot webhook automation requires review");
+  if(auditId&&attempt)try{await (await pilotEffectCollection()).updateOne({_id:auditId,attempts:attempt,status:"processing"},{$set:{status:"review",journal:"Check the sandbox journal and reconciliation",mail:"Check Resend status; do not resend blindly",updatedAt:new Date(),leaseUntil:new Date(0)}});}catch{}
+ }
+}

@@ -1,0 +1,7 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {pilotAccountAllowed as allowed,pilotEffectKind as kind} from "../lib/quotation-pilot-security.ts";
+const scope={enabled:true,production:true,sandbox:true,webhook:true,customerId:"test@example.com",quoteId:"quote-test"},user={_id:"test@example.com",email:"test@example.com",verified:true};
+test("only designated verified account and exact quote",()=>{assert.equal(allowed(scope,user,scope.quoteId),true);for(const u of [null,{...user,verified:false},{...user,_id:"other@example.com"},{...user,email:"other@example.com"}])assert.equal(allowed(scope,u,scope.quoteId),false);assert.equal(allowed(scope,user,"another-quote"),false);});
+test("disabled flag, preview, live or missing webhook fail closed",()=>{for(const k of ["enabled","production","sandbox","webhook"])assert.equal(allowed({...scope,[k]:false},user,scope.quoteId),false);assert.equal(allowed({...scope,customerId:""},{_id:"",email:"",verified:true},scope.quoteId),false);});
+test("only payment success and refund notifications schedule effects",()=>{for(const x of ["checkout.session.completed","checkout.session.async_payment_succeeded"])assert.equal(kind(x),"payment");for(const x of ["charge.refunded","refund.created","refund.updated","refund.failed"])assert.equal(kind(x),"refund");for(const x of ["payment_intent.payment_failed","checkout.session.expired","checkout.session.async_payment_failed","unknown",""])assert.equal(kind(x),null);});
