@@ -1,11 +1,11 @@
 import {liveStripeConfig} from "@/lib/creative-stripe-live-config";
 import {validStripeSignature} from "@/lib/stripe-webhook-signature";
-import {liveEventRef,type LiveEventRef} from "@/lib/stripe-live-event-plan";
+import {liveEventRef} from "@/lib/stripe-live-event-plan";
+import type {LiveQueueItem} from "@/lib/stripe-live-worker-plan";
 import {getDatabase} from "@/lib/mongodb";
 export const runtime="nodejs";
 export const dynamic="force-dynamic";
 export const maxDuration=30;
-type QueuedEvent=LiveEventRef&{_id:string;accountId:string;state:"queued"|"processing"|"complete"|"review";receivedAt:Date;lastDeliveryAt:Date;deliveries:number};
 const headers={"Cache-Control":"no-store","X-Content-Type-Options":"nosniff"};
 const reply=(status:string,http:number)=>Response.json({status},{status:http,headers});
 export async function POST(req:Request){
@@ -23,7 +23,7 @@ export async function POST(req:Request){
   if(parsed.state==="invalid")return reply("invalid-event",400);
   if(parsed.state!=="accepted")return reply("ignored",200);
   const e=parsed.event,_id=c.accountId+":"+e.eventId,now=new Date();
-  const col=(await getDatabase()).collection<QueuedEvent>("creative_stripe_live_event_queue");
+  const col=(await getDatabase()).collection<LiveQueueItem>("creative_stripe_live_event_queue");
   // Persist minimal provider references before acknowledging. No payment or email processing here.
   try{await col.insertOne({_id,accountId:c.accountId,...e,state:"queued",receivedAt:now,lastDeliveryAt:now,deliveries:1});return reply("queued",200);}
   catch(error){if((error as {code?:number}).code!==11000)throw error;}

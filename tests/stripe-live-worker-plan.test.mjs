@@ -1,0 +1,7 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {workerEventKind,sameEvent,retryPlan,maxAttempts} from "../lib/stripe-live-worker-plan.ts";
+const event={eventId:"evt_example",kind:"checkout.session.completed",objectId:"cs_live_example",sessionId:"cs_live_example",intentId:"pi_example",chargeId:null,created:1797192000};
+test("only payment success and refund events enter posting",()=>{assert.equal(workerEventKind(event.kind),"checkout");assert.equal(workerEventKind("checkout.session.async_payment_succeeded"),"checkout");for(const k of ["charge.refunded","refund.created","refund.updated","refund.failed"])assert.equal(workerEventKind(k),"refund");for(const k of ["checkout.session.expired","checkout.session.async_payment_failed","charge.dispute.created","unknown"])assert.equal(workerEventKind(k),"review");});
+test("provider references must match queued event exactly",()=>{assert.equal(sameEvent(event,{...event}),true);for(const k of Object.keys(event))assert.equal(sameEvent(event,{...event,[k]:"other"}),false);});
+test("bounded retry delays and exhausted attempts",()=>{const now=1797192000000;assert.equal(retryPlan(1,now).nextAttemptAt.getTime(),now+60000);assert.equal(retryPlan(5,now).nextAttemptAt.getTime(),now+960000);assert.equal(retryPlan(maxAttempts,now).state,"review");assert.equal(retryPlan(0,now).state,"review");assert.equal(retryPlan(1,NaN).state,"review");});
