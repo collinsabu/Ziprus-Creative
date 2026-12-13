@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {registerHooks} from "node:module";
-registerHooks({resolve(spec,ctx,next){return next(["./commercial-quotation-plan","./commercial-business-details","./commercial-agreement-plan","./commercial-policy-registry-plan","./commercial-contract-plan","./stripe-live-receipt-plan","./stripe-live-settlement-plan"].includes(spec)?spec+".ts":spec,ctx);}});
+registerHooks({resolve(spec,ctx,next){return next(["./commercial-quotation-plan","./commercial-business-details","./commercial-agreement-plan","./commercial-policy-registry-plan","./commercial-contract-plan","./stripe-live-receipt-plan","./stripe-live-settlement-plan","./commercial-invoice-plan"].includes(spec)?spec+".ts":spec,ctx);}});
 const {prepareAgreementDraft}=await import("../lib/commercial-agreement-plan.ts");
 const {policyApproval}=await import("../lib/commercial-policy-registry-plan.ts");
 const {planAgreementPublication:publish,planAgreementDecision:decide,contractReleaseAllowed:enabled}=await import("../lib/commercial-contract-plan.ts");
@@ -35,3 +35,7 @@ test("invoice review uses exact historical Stripe settlement and refund evidence
  for(const change of [{bindings:[]},{unresolved:true},{sandbox:true},{quoteRevision:5},{bindings:[{...binding,customerId:"other"}]}])assert.equal(cardReview(i,j,f,{...x,...change}).state,"review");
  for(const change of [{entries:[payment,{...refund,amountPence:8500}]},{entries:[payment,refund,refund]},{entries:[payment,refund,{id:"manual",kind:"payment",amountPence:100}]},{stripeLiveReservation:{}},{depositPence:0}])assert.equal(cardReview(i,j,{...f,...change},x).state,"review");
 });
+
+const {planInvoiceIssue:issue,issuedInvoiceMatches:issued,invoiceIssueEnabled:issueEnabled}=await import("../lib/commercial-invoice-issue-plan.ts");
+const {issuedInvoiceHtml:issuedHtml}=await import("../lib/commercial-invoice-issued-html.ts");
+test("issued invoice is a permanent supply record, separate from changing payment history",()=>{const d=decide(offered,p,r,now),q={...offered,revision:4,status:"accepted",commercialDecision:d},i=invoice(q,p,{customerName:"Example customer",customerAddress:"1 Example Road, Cardiff",supplyDate:"2026-12-13",preparedBy:"owner",confirmed:true},now),j={_id:id,customerId:q.customerId,quoteReference:q.reference,totalPence:21000,status:"completed"},f={_id:id,quoteReference:q.reference,totalPence:21000,depositPence:8400,revision:1,entries:[]},review=ledger(i,j,f),v=issue(q,p,i,j,f,review,"owner",true,now);assert.ok(v);assert.equal(issued(q,p,i,v),true);assert.ok(issuedHtml(i,v).includes("Invoice total: £210.00"));assert.ok(!issuedHtml(i,v).includes("DRAFT INVOICE"));assert.ok(!issuedHtml(i,v).includes("Outstanding according to ledger"));assert.equal(issued(q,p,i,{...v,issuedBy:"other"}),false);assert.equal(issue(q,p,i,{...j,status:"planned"},f,review,"owner",true,now),null);assert.equal(issue(q,p,i,j,f,{...review,refundedPence:100},"owner",true,now),null);assert.equal(issue(q,p,i,j,f,review,"owner",false,now),null);assert.equal(issueEnabled({production:true,enabled:true,nonVat:true,workflowVerified:false}),false);});

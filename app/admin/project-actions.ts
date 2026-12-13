@@ -1,5 +1,5 @@
 "use server";
-import {createCommercialInvoiceDraft} from "@/lib/commercial-invoice";
+import {issueCommercialInvoice,createCommercialInvoiceDraft} from "@/lib/commercial-invoice";
 import {publishCommercialAgreement} from "@/lib/commercial-contract";
 import {approveFrozenPolicy} from "@/lib/commercial-policy-registry";
 import {prepareAgreementDraft} from "@/lib/commercial-agreement-plan";
@@ -44,3 +44,5 @@ export async function approveCommercialPolicy(f:FormData){
 export async function publishCommercialContract(f:FormData){const id=str(f,"id"),ok=await publishCommercialAgreement(id,Number(str(f,"revision")),str(f,"digest"),f.get("confirmed")==="on");revalidatePath("/account/quotations");revalidatePath("/admin");redirect("/admin?section=quotations"+(validProjectId(id)?"&item="+encodeURIComponent(id):"")+"&"+(ok?"notice=project-saved":"error=project"));}
 
 export async function prepareCommercialInvoice(f:FormData){const id=str(f,"id"),ok=await createCommercialInvoiceDraft(id,Number(str(f,"revision")),str(f,"customerName"),str(f,"customerAddress"),str(f,"supplyDate"),f.get("confirmed")==="on");revalidatePath("/admin");redirect("/admin?section=quotations"+(validProjectId(id)?"&item="+encodeURIComponent(id):"")+"&"+(ok?"notice=project-saved":"error=project"));}
+
+export async function releaseCommercialInvoice(f:FormData){const id=str(f,"id"),ok=await issueCommercialInvoice(id,Number(str(f,"revision")),str(f,"digest"),f.get("confirmed")==="on");revalidatePath("/account");revalidatePath("/admin");redirect("/admin?section=quotations"+(validProjectId(id)?"&item="+encodeURIComponent(id):"")+"&"+(ok?"notice=project-saved":"error=project"));}
