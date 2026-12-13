@@ -9,8 +9,8 @@ import {throttle} from "@/lib/cms-auth";
 import {getCategories,offersCollection} from "@/lib/shop-catalogue";
 import {fixedLineAmount} from "@/lib/basket-pricing";
 import {checkTestCharge,type ChargeReview} from "@/lib/stripe-test-reconciliation";
-type Mode="product-demo"|"demo"|"webhook-demo"|"quote-deposit-demo"|"quote-balance-demo"|"deposit"|"balance";
-type CheckoutTest={_id:string;jobId:string;mode:Mode;amountPence:number;financeRevision:number;providerScope:string;status:"creating"|"open"|"paid-test"|"expired"|"pending"|"failed-test"|"uncertain";createdAt:Date;updatedAt:Date;createdBy:string;sessionId?:string;url?:string;expiresAt?:Date;diagnostic?:string;paymentMethodMode?:"card"|"dashboard";keyVersion?:2;webhookEvents?:string[];webhookAt?:Date;webhookPaidAt?:Date;webhookType?:string;duplicateDeliveries?:number;lastDuplicateAt?:Date;reconciliation?:{state:ChargeReview["state"]|"unpaid";refundedPence:number|null;checkedAt:Date;detail:string;source?:"manual"|"webhook"};refundWebhookAt?:Date;catalogueTest?:{id:string;name:string;unitPence:number;quantity:number}};
+type Mode="decline-demo"|"product-demo"|"demo"|"webhook-demo"|"quote-deposit-demo"|"quote-balance-demo"|"deposit"|"balance";
+type CheckoutTest={_id:string;jobId:string;mode:Mode;amountPence:number;financeRevision:number;providerScope:string;status:"creating"|"open"|"paid-test"|"expired"|"pending"|"failed-test"|"uncertain";createdAt:Date;updatedAt:Date;createdBy:string;sessionId?:string;url?:string;expiresAt?:Date;diagnostic?:string;paymentMethodMode?:"card"|"dashboard";keyVersion?:2;webhookEvents?:string[];webhookAt?:Date;webhookPaidAt?:Date;webhookType?:string;duplicateDeliveries?:number;lastDuplicateAt?:Date;reconciliation?:{state:ChargeReview["state"]|"unpaid";refundedPence:number|null;checkedAt:Date;detail:string;source?:"manual"|"webhook"};refundWebhookAt?:Date;failureEvents?:number;lastFailureAt?:Date;catalogueTest?:{id:string;name:string;unitPence:number;quantity:number}};
 const root="https://zipruscreative.co.uk/admin?section=finance";
 const demoQuoteTotal=1000,demoQuoteDeposit=400;
 const testId=(scope:string,jobId:string,mode:Mode,revision:number,day:string)=>createHash("sha256").update(JSON.stringify([scope,jobId,mode,revision,day])).digest("hex");
@@ -60,9 +60,10 @@ export async function paymentTestData(jobId=""){
  const day=ukToday(),depositId=testId(c.scope,"","quote-deposit-demo",0,day),balanceId=testId(c.scope,"","quote-balance-demo",0,day);
  const rows=c.ready?await (await collection()).find({jobId,providerScope:c.scope,mode:{$nin:["quote-deposit-demo","quote-balance-demo"]}}).sort({createdAt:-1}).limit(5).toArray():[];
  const scenario=c.ready&&!jobId?await (await collection()).find({_id:{$in:[depositId,balanceId]},providerScope:c.scope}).toArray():[];
- const reconciliationRows=c.ready&&!jobId&&staff.role==="owner"?await (await collection()).find({providerScope:c.scope},{projection:{_id:1,mode:1,amountPence:1,status:1,sessionId:1,webhookEvents:1,duplicateDeliveries:1,lastDuplicateAt:1,reconciliation:1,refundWebhookAt:1,catalogueTest:1}}).sort({createdAt:-1}).limit(20).toArray():[];
+ const reconciliationRows=c.ready&&!jobId&&staff.role==="owner"?await (await collection()).find({providerScope:c.scope},{projection:{_id:1,mode:1,amountPence:1,status:1,sessionId:1,webhookEvents:1,duplicateDeliveries:1,lastDuplicateAt:1,reconciliation:1,refundWebhookAt:1,failureEvents:1,lastFailureAt:1,catalogueTest:1}}).sort({createdAt:-1}).limit(20).toArray():[];
+ const decline=c.ready&&!jobId&&staff.role==="owner"?await (await collection()).findOne({_id:testId(c.scope,"","decline-demo",0,day),providerScope:c.scope}):null;
  const deposit=scenario.find(r=>r._id===depositId),balance=scenario.find(r=>r._id===balanceId),depositPaid=webhookPaid(deposit,demoQuoteDeposit),balancePaid=depositPaid&&webhookPaid(balance,demoQuoteTotal-demoQuoteDeposit);
- return {ready:c.ready,webhookConfigured:c.ready&&webhookSecret().startsWith("whsec_"),owner:staff.role==="owner",catalogue,reconciliation:reconciliationRows.map(r=>({id:r._id,reference:"TEST-"+r._id.slice(0,16).toUpperCase(),mode:r.mode,amountPence:r.amountPence,status:r.status,hasSession:!!r.sessionId,eventCount:r.webhookEvents?.length||0,duplicateDeliveries:r.duplicateDeliveries||0,lastDuplicateAt:r.lastDuplicateAt,check:r.reconciliation,refundWebhookAt:r.refundWebhookAt,product:r.catalogueTest?.name||""})),quoteDemo:{day,total:demoQuoteTotal,deposit:demoQuoteDeposit,paid:(depositPaid?demoQuoteDeposit:0)+(balancePaid?demoQuoteTotal-demoQuoteDeposit:0),depositStarted:!!deposit,balanceStarted:!!balance,depositPaid,balancePaid,review:scenario.some(r=>r.reconciliation&&r.reconciliation.state!=="matched"&&r.reconciliation.state!=="unpaid")},rows:[...scenario,...rows].map(r=>({id:r._id,mode:r.mode,catalogueTest:r.catalogueTest,check:r.reconciliation,amountPence:r.amountPence,status:r.status,updatedAt:r.updatedAt,url:r.status==="open"&&r.expiresAt&&r.expiresAt.getTime()>Date.now()?testUrl(r.url):"",diagnostic:r.diagnostic||"",webhookAt:r.webhookAt,webhookPaidAt:r.webhookPaidAt,webhookType:r.webhookType,refreshable:!!r.sessionId||r.status==="uncertain"}))};
+ return {ready:c.ready,webhookConfigured:c.ready&&webhookSecret().startsWith("whsec_"),owner:staff.role==="owner",catalogue,declineStarted:!!decline,reconciliation:reconciliationRows.map(r=>({id:r._id,reference:"TEST-"+r._id.slice(0,16).toUpperCase(),mode:r.mode,amountPence:r.amountPence,status:r.status,hasSession:!!r.sessionId,eventCount:r.webhookEvents?.length||0,duplicateDeliveries:r.duplicateDeliveries||0,lastDuplicateAt:r.lastDuplicateAt,check:r.reconciliation,refundWebhookAt:r.refundWebhookAt,failureEvents:r.failureEvents||0,lastFailureAt:r.lastFailureAt,product:r.catalogueTest?.name||""})),quoteDemo:{day,total:demoQuoteTotal,deposit:demoQuoteDeposit,paid:(depositPaid?demoQuoteDeposit:0)+(balancePaid?demoQuoteTotal-demoQuoteDeposit:0),depositStarted:!!deposit,balanceStarted:!!balance,depositPaid,balancePaid,review:scenario.some(r=>r.reconciliation&&r.reconciliation.state!=="matched"&&r.reconciliation.state!=="unpaid")},rows:[...scenario,...(decline&&!rows.some(r=>r._id===decline._id)?[decline]:[]),...rows].map(r=>({id:r._id,mode:r.mode,catalogueTest:r.catalogueTest,check:r.reconciliation,failureEvents:r.failureEvents||0,lastFailureAt:r.lastFailureAt,amountPence:r.amountPence,status:r.status,updatedAt:r.updatedAt,url:r.status==="open"&&r.expiresAt&&r.expiresAt.getTime()>Date.now()?testUrl(r.url):"",diagnostic:r.diagnostic||"",webhookAt:r.webhookAt,webhookPaidAt:r.webhookPaidAt,webhookType:r.webhookType,refreshable:!!r.sessionId||r.status==="uncertain"}))};
 }
 export async function createCheckoutTest(jobId:string,mode:Mode,revision:number,confirmed:boolean,productSelection=""){
  const staff=await owner(),c=configuration();
@@ -89,7 +90,7 @@ export async function createCheckoutTest(jobId:string,mode:Mode,revision:number,
    amount=demoQuoteTotal-demoQuoteDeposit;
   }
  }
- else if(mode==="demo"||mode==="webhook-demo"){if(jobId||revision!==0)return fail("Invalid demo request.");if(mode==="webhook-demo"&&!webhookSecret().startsWith("whsec_"))return fail("Configure the sandbox webhook signing secret first.");}
+ else if(mode==="demo"||mode==="webhook-demo"||mode==="decline-demo"){if(jobId||revision!==0)return fail("Invalid demo request.");if((mode==="webhook-demo"||mode==="decline-demo")&&!webhookSecret().startsWith("whsec_"))return fail("Configure the sandbox webhook signing secret first.");}
  else{
   if(!validProjectId(jobId)||!["deposit","balance"].includes(mode)||!Number.isSafeInteger(revision)||revision<1)return fail("Invalid billing request.");
   const [f,j,q]=await Promise.all([(await jobFinances()).findOne({_id:jobId,revision}),(await jobs()).findOne({_id:jobId,status:{$ne:"cancelled"}}),(await quotations()).findOne({_id:jobId,status:"accepted"})]);
@@ -105,7 +106,7 @@ export async function createCheckoutTest(jobId:string,mode:Mode,revision:number,
  legacyRecovery=!keyVersion&&mode==="demo"&&(/^Stripe HTTP 400(?: · [a-z0-9_]+)? · parameter payment_method_types(?:\[\d+\])?$/.test(prior.diagnostic||"")||(paymentMethodMode==="dashboard"&&prior.diagnostic==="Stripe HTTP 400"));
  const claim=await col.updateOne({_id:id,status:"uncertain",updatedAt:prior.updatedAt},{$set:{status:"creating",updatedAt:new Date()}});if(!claim.modifiedCount)return fail("Recovery already in progress. Review the existing test.");}
  try{
-  const bodyFor=(method:"card"|"dashboard")=>new URLSearchParams({mode:"payment",...(method==="card"?{"payment_method_types[0]":"card"}:{}),"line_items[0][price_data][currency]":"gbp","line_items[0][price_data][unit_amount]":String(amount),"line_items[0][price_data][product_data][name]":"Ziprus Creative — TEST "+(mode==="product-demo"?"catalogue item":mode==="demo"?"checkout":mode==="webhook-demo"?"automatic confirmation":mode==="deposit"?"deposit":mode==="quote-deposit-demo"?"quotation deposit":mode==="quote-balance-demo"?"quotation remaining balance":"balance"),"line_items[0][quantity]":"1",client_reference_id:id,success_url:root+(jobId?"&job="+encodeURIComponent(jobId):"")+"#stripe-test",cancel_url:root+(jobId?"&job="+encodeURIComponent(jobId):"")+"#stripe-test","adaptive_pricing[enabled]":"false","automatic_tax[enabled]":"false"});
+  const bodyFor=(method:"card"|"dashboard")=>new URLSearchParams({mode:"payment",...(method==="card"?{"payment_method_types[0]":"card"}:{}),"line_items[0][price_data][currency]":"gbp","line_items[0][price_data][unit_amount]":String(amount),"line_items[0][price_data][product_data][name]":"Ziprus Creative — TEST "+(mode==="decline-demo"?"decline and retry":mode==="product-demo"?"catalogue item":mode==="demo"?"checkout":mode==="webhook-demo"?"automatic confirmation":mode==="deposit"?"deposit":mode==="quote-deposit-demo"?"quotation deposit":mode==="quote-balance-demo"?"quotation remaining balance":"balance"),"line_items[0][quantity]":"1",client_reference_id:id,success_url:root+(jobId?"&job="+encodeURIComponent(jobId):"")+"#stripe-test",cancel_url:root+(jobId?"&job="+encodeURIComponent(jobId):"")+"#stripe-test","adaptive_pricing[enabled]":"false","automatic_tax[enabled]":"false"});
   let data;
   if(legacyRecovery){
    try{data=await stripe("checkout/sessions",bodyFor("card"),"zc-test-"+id);}
@@ -181,6 +182,7 @@ export async function receiveStripeTestWebhook(raw:Uint8Array,signature:string):
  let event;
  try{event=JSON.parse(Buffer.from(raw).toString("utf8"));}catch{return {http:400,status:"invalid-json"};}
  if(!event||event.object!=="event"||event.livemode!==false||typeof event.id!=="string"||!/^evt_[A-Za-z0-9_]{1,200}$/.test(event.id))return {http:400,status:"invalid-test-event"};
+ if(event.type==="payment_intent.payment_failed")return await receiveFailedAttempt(event,c.scope);
  if(refundTypes.has(event.type))return await receiveRefundEvent(event,c.scope);
  if(!webhookTypes.has(event.type))return {http:200,status:"ignored"};
  const session=event.data?.object;
@@ -268,4 +270,34 @@ async function receiveRefundEvent(event:{id:string;type:string;data?:{object?:Re
  const result=await col.updateOne({_id:row._id,providerScope:scope,sessionId:row.sessionId,updatedAt:row.updatedAt,status:"paid-test",webhookEvents:{$ne:event.id}},{$set:{reconciliation:{...checked,checkedAt:now,detail,source:"webhook"},refundWebhookAt:now,updatedAt:now},$addToSet:{webhookEvents:event.id}});
  if(!result.modifiedCount){const latest=await col.findOne({_id:row._id,providerScope:scope});return latest?.webhookEvents?.includes(event.id)?await observeDuplicate(col,row._id,scope,event.id):{http:503,status:"retry"};}
  return {http:200,status:"verified-refund-test"};
+}
+
+async function receiveFailedAttempt(event:{id:string;created?:unknown;data?:{object?:Record<string,unknown>}},scope:string):Promise<{http:number;status:string}>{
+ const intent=event.data?.object;
+ if(!intent||intent.object!=="payment_intent"||intent.livemode!==false||typeof intent.id!=="string"||!/^pi_[A-Za-z0-9_]{1,200}$/.test(intent.id))return {http:400,status:"invalid-failure-event"};
+ const pi=intent.id;
+ // Signed historical failure notification, not a new payment or a terminal checkout state.
+ const list=await stripe("checkout/sessions?"+new URLSearchParams({payment_intent:pi,limit:"2"}).toString());
+ if(list.object!=="list"||!Array.isArray(list.data)||typeof list.has_more!=="boolean")return {http:503,status:"lookup-unavailable"};
+ if(list.has_more||list.data.length>1)return {http:503,status:"ambiguous-checkout"};
+ if(!list.data.length)return {http:200,status:"unrelated"};
+ const session=list.data[0];
+ if(session?.payment_intent!==pi||!testSessionId(session.id)||typeof session.client_reference_id!=="string"||!(/^[a-f0-9]{64}$/).test(session.client_reference_id))return {http:200,status:"unrelated"};
+ const col=await collection(),row=await col.findOne({_id:session.client_reference_id,providerScope:scope});
+ if(!row)return {http:200,status:"unrelated"};
+ if(row.webhookEvents?.includes(event.id))return await observeDuplicate(col,row._id,scope,event.id);
+ if(!row.sessionId||row.status==="creating")return {http:503,status:"awaiting-session-recovery"};
+ if(row.sessionId!==session.id||sessionMismatch(session,row._id,row.amountPence).length||intent.currency!=="gbp"||intent.amount!==row.amountPence)return {http:503,status:"verification-mismatch"};
+ const state=sessionState(session);
+ if(!state)return {http:503,status:"unknown-session-status"};
+ // Verify identity and amount against current Stripe data; the last error may have been cleared by a later retry.
+ const current=await stripe("payment_intents/"+encodeURIComponent(pi));
+ if(current.object!=="payment_intent"||current.id!==pi||current.livemode!==false||current.currency!=="gbp"||current.amount!==row.amountPence)return {http:503,status:"intent-mismatch"};
+ const now=new Date();
+ const eventAt=typeof event.created==="number"&&Number.isSafeInteger(event.created)&&event.created>0&&event.created*1000<=now.getTime()+300000?new Date(event.created*1000):now;
+ // Preserve the authoritative checkout status and URL. A late failed event must never downgrade a paid/refunded record.
+ // One atomic update counts each distinct notification once. The normal completed webhook confirms successful retry.
+ const result=await col.updateOne({_id:row._id,providerScope:scope,sessionId:row.sessionId,updatedAt:row.updatedAt,status:row.status,webhookEvents:{$ne:event.id}},{$inc:{failureEvents:1},$max:{lastFailureAt:eventAt},$set:{updatedAt:now},$addToSet:{webhookEvents:event.id}});
+ if(!result.modifiedCount){const latest=await col.findOne({_id:row._id,providerScope:scope});return latest?.webhookEvents?.includes(event.id)?await observeDuplicate(col,row._id,scope,event.id):{http:503,status:"retry"};}
+ return {http:200,status:"verified-failure-test"};
 }
