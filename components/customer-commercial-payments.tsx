@@ -1,0 +1,10 @@
+import {CustomerPaymentSummary} from "./customer-payment-summary";
+import {commercialCustomerOption} from "@/lib/creative-stripe-live-customer";
+import {startCommercialCheckout} from "@/app/account/stripe-live-actions";
+import {gbp} from "@/lib/customer-projects";
+import type {PaymentSummary} from "@/lib/customer-payment-types";
+export async function CustomerCommercialPayments({quoteId,summary}:{quoteId:string;summary:PaymentSummary}){
+ const p=await commercialCustomerOption(quoteId);
+ const ready=p?.state==="ready"&&summary.state==="ready"&&(p.purpose==="deposit"?summary.depositRemainingPence:summary.balancePence)===p.amountPence;
+ return <><CustomerPaymentSummary summary={summary} onlineAvailable={!!ready}/>{p&&p.state!=="complete"&&<section className="customer-panel" aria-label="Secure online payment"><h4>Secure online payment</h4>{ready&&p.state==="ready"?<><p>Amount due now: <strong>{gbp(p.amountPence)}</strong>. Continue to Stripe to enter your card details. Payment is recorded only after verified confirmation.</p><form action={startCommercialCheckout} className="customer-form"><input type="hidden" name="id" value={quoteId}/><input type="hidden" name="revision" value={p.revision}/><input type="hidden" name="quoteRevision" value={p.quoteRevision}/><input type="hidden" name="purpose" value={p.purpose}/><input type="hidden" name="amount" value={p.amountPence}/><label className="customer-check"><input type="checkbox" name="confirm" required/> I confirm the amount and understand this is a real payment for my accepted quotation.</label><button className="customer-primary">{p.resume?"Resume secure payment":p.purpose==="deposit"?"Pay deposit":"Pay remaining balance"} · {gbp(p.amountPence)}</button></form><p>After checkout, refresh your quotation to see its verified payment status. Do not make another payment while confirmation is pending.</p></>:<p role="status">Online payment is temporarily unavailable for this quotation. Please contact us before making another payment.</p>}</section>}</>;
+}

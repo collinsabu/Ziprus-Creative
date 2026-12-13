@@ -6,7 +6,7 @@ import {currentCustomer,customerThrottle} from "@/lib/customer-auth";
 import {validProjectId,type Quote} from "@/lib/customer-projects";
 import type {Job} from "@/lib/creative-jobs";
 import {settledHistoryValid} from "@/lib/stripe-live-settlement-plan";
-import {liveStripeConfig} from "@/lib/creative-stripe-live-config";
+import {liveCustomerConfig} from "@/lib/creative-stripe-live-customer";
 import {planCheckoutReservation,checkoutRequest} from "@/lib/stripe-live-reservation-plan";
 // Internal foundation only. No route or server action exposes these functions.
 function account(){
@@ -18,9 +18,10 @@ const matching=(q:Quote|null,j:Job|null,f:JobFinance|null)=>!!q&&!!j&&!!f&&q.sta
 const excluded=async(db:Awaited<ReturnType<typeof getDatabase>>,id:string)=>id===process.env.CREATIVE_STRIPE_CUSTOMER_PILOT_QUOTE_ID||!!await db.collection("creative_stripe_checkout_tests").findOne({jobId:id,pilotCustomerId:{$exists:true}},{projection:{_id:1}});
 export async function approveLiveQuote(id:string,expectedFinanceRevision:number,expectedTotal:number,confirmed:boolean){
  const staff=await financeStaff(),accountId=account();
- if(!staff||staff.role!=="owner"||!confirmed||!accountId||!validProjectId(id)||!Number.isSafeInteger(expectedFinanceRevision)||!Number.isSafeInteger(expectedTotal))return fail("Live approval unavailable");
+ if(!liveCustomerConfig()||!staff||staff.role!=="owner"||!confirmed||!accountId||!validProjectId(id)||!Number.isSafeInteger(expectedFinanceRevision)||!Number.isSafeInteger(expectedTotal))return fail("Live approval unavailable");
  try{
   const db=await getDatabase();if(await excluded(db,id))return fail("Sandbox job excluded");
+  if(await db.collection("creative_stripe_live_event_queue").findOne({accountId,state:{$in:["queued","processing","review"]}},{projection:{_id:1}}))return fail("Payment review required");
   // Job and billing locks commit together. A racing cancellation updates the same job document.
   const session=db.client.startSession();
   try{
@@ -40,7 +41,7 @@ export async function approveLiveQuote(id:string,expectedFinanceRevision:number,
 }
 export async function reserveLiveQuoteCheckout(id:string,revision:number,quoteRevision:number,purpose:string,expectedPence:number,confirmed:boolean){
  const accountId=account();
- if(!liveStripeConfig()||!accountId||!confirmed||!validProjectId(id))return fail("Live checkout unavailable");
+ if(!liveCustomerConfig()||!accountId||!confirmed||!validProjectId(id))return fail("Live checkout unavailable");
  try{
   const u=await currentCustomer();if(!u||!await customerThrottle("live-quote-reservation",u.email,6))return fail("Customer authentication required");
   const db=await getDatabase();if(await excluded(db,id))return fail("Sandbox job excluded");

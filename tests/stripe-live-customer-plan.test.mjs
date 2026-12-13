@@ -1,0 +1,5 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {customerReleaseAllowed as enabled,customerPaymentOption as option} from "../lib/stripe-live-customer-plan.ts";
+test("all explicit release gates required",()=>{const f={intake:true,worker:true,posting:true,checkout:true,scheduler:true,credential:true,released:true};assert.equal(enabled(f),true);for(const k of Object.keys(f))assert.equal(enabled({...f,[k]:false}),false);});
+test("deposit and balance amounts and safe review states",()=>{assert.equal(option(1000,400,0,true,false,2,3).amountPence,400);assert.equal(option(1000,400,400,true,false,3,3).amountPence,600);assert.equal(option(1000,400,1000,true,false,4,3).state,"complete");assert.equal(option(1000,400,0,false,false,2,3).state,"review");assert.equal(option(1000,400,0,true,true,2,3).state,"review");assert.equal(option(1000,400,1001,true,false,2,3).state,"review");assert.equal(option(1000,400,990,true,false,2,3).state,"review");assert.equal(option(1000,400,0,true,false,0,3).state,"review");});

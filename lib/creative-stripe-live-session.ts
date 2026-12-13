@@ -7,12 +7,12 @@ import {quotations,validProjectId} from "@/lib/customer-projects";
 import {checkoutRequest} from "@/lib/stripe-live-reservation-plan";
 import {checkoutUrl,sessionMatches} from "@/lib/stripe-live-session-plan";
 import {settledHistoryValid} from "@/lib/stripe-live-settlement-plan";
-import {liveStripeConfig} from "@/lib/creative-stripe-live-config";
+import {liveCustomerConfig} from "@/lib/creative-stripe-live-customer";
 // Unconnected server-only provider adapter. No customer action calls it.
 // The idempotency key and expiry stay fixed; a lost response is never replaced by a new reservation.
 export async function createReservedLiveSession(quoteId:string,reservationId:string){
  const fail=(message:string)=>({ok:false as const,message});
- const c=liveStripeConfig();
+ const c=liveCustomerConfig();
  if(!c||process.env.CREATIVE_STRIPE_LIVE_POSTING_ENABLED!=="true"||process.env.CREATIVE_STRIPE_LIVE_CHECKOUT_ENABLED!=="true"||!validProjectId(quoteId)||!validProjectId(reservationId))return fail("Live checkout unavailable");
  try{
   const u=await currentCustomer();if(!u)return fail("Customer authentication required");
