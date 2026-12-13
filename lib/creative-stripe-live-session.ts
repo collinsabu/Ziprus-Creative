@@ -1,4 +1,5 @@
 import "server-only";
+import {commercialPaymentBinding} from "@/lib/commercial-payment-eligibility";
 import {getDatabase} from "@/lib/mongodb";
 import {currentCustomer} from "@/lib/customer-auth";
 import {jobFinances,financeTotals} from "@/lib/creative-finance";
@@ -21,6 +22,7 @@ export async function createReservedLiveSession(quoteId:string,reservationId:str
   const [f,q,j]=await Promise.all([col.findOne({_id:quoteId,"stripeLiveReservation.id":reservationId,"stripeLiveLock.customerId":u._id}), (await quotations()).findOne({_id:quoteId,customerId:u._id,status:"accepted"}),(await jobs()).findOne({_id:quoteId,customerId:u._id,stripeLiveLocked:true,status:{$nin:["completed","cancelled"]}})]);
   const r=f?.stripeLiveReservation,lock=f?.stripeLiveLock;
   if(!f||!q||!j||!r||!lock||r.id!==reservationId||r.quoteId!==quoteId||r.accountId!==c.accountId||r.customerId!==u._id||r.quoteRevision!==q.revision||lock.accountId!==c.accountId||lock.quoteRevision!==q.revision||lock.approvedTotalPence!==f.totalPence||!lock.approvedBy||!lock.approvedAt||q.reference!==f.quoteReference||j.quoteReference!==q.reference||j.sourceKey!==q.sourceKey||q.totalPence!==f.totalPence||j.totalPence!==q.totalPence||!settledHistoryValid(f,c.accountId))return fail("Approved reservation requires review");
+  if(!await commercialPaymentBinding(q,j,f))return fail("Verified commercial agreement and confirmation required");
   if(await db.collection("creative_stripe_live_event_queue").findOne({accountId:c.accountId,state:{$in:["queued","processing","review"]}},{projection:{_id:1}}))return fail("Payment review required");
   const t=financeTotals(f),purpose=t.paid<f.depositPence?"deposit":"balance",amount=purpose==="deposit"?t.depositRemaining:t.balance;
   if(r.amountPence!==amount||r.purpose!==purpose)return fail("Payment amount changed");

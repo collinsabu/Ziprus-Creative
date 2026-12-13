@@ -1,4 +1,5 @@
 import "server-only";
+import {commercialPaymentBinding} from "@/lib/commercial-payment-eligibility";
 import {randomUUID} from "node:crypto";
 import {getDatabase} from "@/lib/mongodb";
 import {financeStaff,financeTotals,type JobFinance} from "@/lib/creative-finance";
@@ -14,7 +15,7 @@ function account(){
  return process.env.VERCEL_ENV==="production"&&process.env.CREATIVE_STRIPE_LIVE_POSTING_ENABLED==="true"&&process.env.CREATIVE_STRIPE_LIVE_CHECKOUT_ENABLED==="true"&&/^(sk|rk)_live_[A-Za-z0-9_]+$/.test(key)&&/^acct_[A-Za-z0-9]+$/.test(id)?id:"";
 }
 const fail=(message:string)=>({ok:false as const,message});
-const matching=(q:Quote|null,j:Job|null,f:JobFinance|null)=>!!q&&!!j&&!!f&&q.status==="accepted"&&!q.commercialDraft&&!q.commercialAgreement&&j.status!=="cancelled"&&j.status!=="completed"&&j.customerId===q.customerId&&j.sourceKey===q.sourceKey&&j.quoteReference===q.reference&&f.quoteReference===q.reference&&j.totalPence===q.totalPence&&f.totalPence===q.totalPence&&Number.isSafeInteger(f.totalPence)&&f.totalPence>=30&&Number.isSafeInteger(f.depositPence)&&f.depositPence>=0&&f.depositPence<=f.totalPence&&Array.isArray(f.entries);
+const matching=(q:Quote|null,j:Job|null,f:JobFinance|null)=>!!q&&!!j&&!!f&&q.status==="accepted"&&j.status!=="cancelled"&&j.status!=="completed"&&j.customerId===q.customerId&&j.sourceKey===q.sourceKey&&j.quoteReference===q.reference&&f.quoteReference===q.reference&&j.totalPence===q.totalPence&&f.totalPence===q.totalPence&&Number.isSafeInteger(f.totalPence)&&f.totalPence>=30&&Number.isSafeInteger(f.depositPence)&&f.depositPence>=0&&f.depositPence<=f.totalPence&&Array.isArray(f.entries);
 const excluded=async(db:Awaited<ReturnType<typeof getDatabase>>,id:string)=>id===process.env.CREATIVE_STRIPE_CUSTOMER_PILOT_QUOTE_ID||!!await db.collection("creative_stripe_checkout_tests").findOne({jobId:id,pilotCustomerId:{$exists:true}},{projection:{_id:1}});
 export async function approveLiveQuote(id:string,expectedFinanceRevision:number,expectedTotal:number,confirmed:boolean){
  const staff=await financeStaff(),accountId=account();
@@ -29,7 +30,8 @@ export async function approveLiveQuote(id:string,expectedFinanceRevision:number,
     const qc=db.collection<Quote>("customer_quotations"),jc=db.collection<Job>("creative_jobs"),fc=db.collection<JobFinance>("creative_job_finances");
     const q=await qc.findOne({_id:id},{session}),j=await jc.findOne({_id:id},{session}),f=await fc.findOne({_id:id},{session});
     if(!q||!j||!f||!matching(q,j,f)||f.revision!==expectedFinanceRevision||f.totalPence!==expectedTotal||f.stripeLiveLock||f.stripeLiveReservation||j.stripeLiveLocked||f.entries.some(e=>e.kind!=="expense"))return fail("Quote, job or financial history requires review");
-    const now=new Date(),lock={accountId,customerId:q.customerId,quoteRevision:q.revision,approvedBy:staff._id,approvedAt:now,approvedTotalPence:f.totalPence};
+    const binding=await commercialPaymentBinding(q,j,f);if(!binding)return fail("Verified commercial agreement and confirmation required");
+    const now=new Date(),lock={accountId,customerId:q.customerId,quoteRevision:q.revision,approvedBy:staff._id,approvedAt:now,approvedTotalPence:f.totalPence,agreementDigest:binding.agreementDigest,approvedDepositPence:binding.depositPence};
     const job=await jc.updateOne({_id:id,revision:j.revision,status:{$nin:["completed","cancelled"]},stripeLiveLocked:{$ne:true}},{$set:{stripeLiveLocked:true,updatedAt:now,updatedBy:staff._id},$inc:{revision:1}},{session});
     if(job.modifiedCount!==1)throw Error("Concurrent job change");
     const finance=await fc.updateOne({_id:id,revision:f.revision,stripeLiveLock:{$exists:false}},{$set:{stripeLiveLock:lock,updatedAt:now,updatedBy:staff._id},$inc:{revision:1}},{session});
@@ -47,6 +49,7 @@ export async function reserveLiveQuoteCheckout(id:string,revision:number,quoteRe
   const db=await getDatabase();if(await excluded(db,id))return fail("Sandbox job excluded");
   const fc=db.collection<JobFinance>("creative_job_finances"),q=await db.collection<Quote>("customer_quotations").findOne({_id:id,customerId:u._id,status:"accepted",revision:quoteRevision}),j=await db.collection<Job>("creative_jobs").findOne({_id:id,customerId:u._id,stripeLiveLocked:true}),f=await fc.findOne({_id:id});
   if(!q||!j||!f||!matching(q,j,f)||!f.stripeLiveLock||f.stripeLiveLock.accountId!==accountId||f.stripeLiveLock.customerId!==u._id||f.stripeLiveLock.quoteRevision!==q.revision||f.stripeLiveLock.approvedTotalPence!==f.totalPence||!f.stripeLiveLock.approvedBy||!f.stripeLiveLock.approvedAt)return fail("Approved billing unavailable");
+  if(!await commercialPaymentBinding(q,j,f))return fail("Verified commercial agreement and confirmation required");
   // Further checkout requires exact settled history; any refund or unresolved event blocks it.
   if(!settledHistoryValid(f,accountId)||await db.collection("creative_stripe_live_event_queue").findOne({accountId,state:{$in:["queued","processing","review"]}},{projection:{_id:1}}))return fail("Payment review required");
   const now=new Date(),scope={accountId,customerId:u._id,quoteId:id,quoteRevision:q.revision};
