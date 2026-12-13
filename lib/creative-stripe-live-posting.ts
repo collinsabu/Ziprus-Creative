@@ -5,6 +5,7 @@ import {jobs} from "@/lib/creative-jobs";
 import {quotations,validProjectId} from "@/lib/customer-projects";
 import {liveEvidence,type LiveBinding} from "@/lib/stripe-live-evidence";
 import {planLivePosting} from "@/lib/stripe-live-ledger-plan";
+import type {LiveMailNotice} from "@/lib/stripe-live-mail-plan";
 import {settlementPlan} from "@/lib/stripe-live-settlement-plan";
 // FOUNDATION ONLY: no public route, webhook, checkout creation or binding writer.
 // Both the explicit live switch and a separately approved immutable binding are required.
@@ -39,7 +40,8 @@ export async function postVerifiedLiveStripePayment(intentId:string){
    if(settlement.state==="close"&&!plan.added.some(v=>v.kind==="payment"))return stop("Existing payment without settlement requires review");
    // A single atomic update posts payment and individual refund records; manual edits share the revision guard.
    const newEntries:FinanceEntry[]=plan.added.map(v=>({...v,category:"Stripe (verified)",reference:v.stripeLive.refundId||v.stripeLive.intentId,notes:"Verified live Stripe provider transaction; not bank payout reconciliation.",createdAt:now,createdBy:"stripe-live"}));
-   const saved=await col.updateOne({_id:f._id,revision:f.revision,"stripeLiveLock.accountId":accountId,"stripeLiveLock.customerId":b.customerId,"stripeLiveLock.quoteRevision":b.quoteRevision,...(settlement.state==="close"?{"stripeLiveReservation.id":b.clientReference,"stripeLiveReservation.sessionId":b.sessionId}:{})},{$push:{entries:{$each:newEntries},...(settlement.state==="close"?{stripeLiveSettled:settlement.record}:{})},$inc:{revision:1},$set:{updatedAt:now,updatedBy:"stripe-live"},...(settlement.state==="close"?{$unset:{stripeLiveReservation:"" as const}}:{})});
+   const notices:LiveMailNotice[]=plan.added.map(v=>({id:v.id,intentId:b._id,entryId:v.id,kind:v.kind,amountPence:v.amountPence,state:"queued",createdAt:now}));
+   const saved=await col.updateOne({_id:f._id,revision:f.revision,"stripeLiveLock.accountId":accountId,"stripeLiveLock.customerId":b.customerId,"stripeLiveLock.quoteRevision":b.quoteRevision,...(settlement.state==="close"?{"stripeLiveReservation.id":b.clientReference,"stripeLiveReservation.sessionId":b.sessionId}:{})},{$push:{entries:{$each:newEntries},stripeLiveMail:{$each:notices},...(settlement.state==="close"?{stripeLiveSettled:settlement.record}:{})},$inc:{revision:1},$set:{updatedAt:now,updatedBy:"stripe-live"},...(settlement.state==="close"?{$unset:{stripeLiveReservation:"" as const}}:{})});
    if(saved.modifiedCount===1)return {ok:true,message:"Verified provider records posted",added:newEntries.length};
   }
   return stop("Concurrent billing change requires retry");
