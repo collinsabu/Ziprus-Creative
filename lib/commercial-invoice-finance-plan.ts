@@ -1,7 +1,7 @@
 import type {InvoiceDraft} from "./commercial-invoice-plan";
 import type {JobFinance} from "./creative-finance";
 import type {Job} from "./creative-jobs";
-export type InvoiceLedgerReview={state:"recorded";grossPence:number;refundedPence:number;netPence:number;outstandingPence:number;financeRevision:number}|{state:"review";reason:string};
+export type InvoiceLedgerReview={state:"recorded";grossPence:number;refundedPence:number;netPence:number;outstandingPence:number;financeRevision:number;source?:"stripe-posted"}|{state:"review";reason:string};
 const review=(reason:string):InvoiceLedgerReview=>({state:"review",reason});
 export function invoiceLedgerReview(i:InvoiceDraft,j:Job|null,f:JobFinance|null):InvoiceLedgerReview{
  if(!j||!f)return review("Linked job and billing record required");

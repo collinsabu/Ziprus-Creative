@@ -4,6 +4,9 @@ import {jobs} from "@/lib/creative-jobs";
 import {jobFinances} from "@/lib/creative-finance";
 import {policyForAgreement} from "@/lib/commercial-policy-registry";
 import {invoiceDraftMatches} from "@/lib/commercial-invoice-plan";
+import {getDatabase} from "@/lib/mongodb";
+import type {LiveBinding} from "@/lib/stripe-live-evidence";
+import {invoiceStripeReview} from "@/lib/commercial-invoice-stripe-plan";
 import {invoiceLedgerReview} from "@/lib/commercial-invoice-finance-plan";
 import {invoiceDraftHtml} from "@/lib/commercial-invoice-print";
 export const runtime="nodejs";export const dynamic="force-dynamic";
@@ -15,6 +18,13 @@ export async function GET(_req:Request,{params}:{params:Promise<{quoteId:string}
   const q=await (await quotations()).findOne({_id:quoteId,status:"accepted"}),i=q?.commercialInvoiceDraft,a=q?.commercialAgreement;
   if(!q||!a||!i||!q.respondedAt||q.respondedAt.getTime()!==q.commercialDecision?.decidedAt.getTime()||!invoiceDraftMatches(q,await policyForAgreement(a),i))return missing();
   const [j,f]=await Promise.all([(await jobs()).findOne({_id:quoteId}),(await jobFinances()).findOne({_id:quoteId})]);
-  return new Response(invoiceDraftHtml(i,invoiceLedgerReview(i,j,f)),{headers:{...headers,"Content-Type":"text/html; charset=utf-8"}});
+  let review=invoiceLedgerReview(i,j,f);
+  if(f?.stripeLiveLock){
+   const db=await getDatabase(),lock=f.stripeLiveLock;
+   const [bindings,unresolved,pilot]=await Promise.all([db.collection<LiveBinding>("creative_stripe_live_bindings").find({jobId:quoteId}).limit(3).toArray(),db.collection("creative_stripe_live_event_queue").findOne({accountId:lock.accountId,state:{$in:["queued","processing","review"]}},{projection:{_id:1}}),db.collection("creative_stripe_checkout_tests").findOne({jobId:quoteId,pilotCustomerId:{$exists:true}},{projection:{_id:1}})]);
+   const fresh=await (await jobFinances()).findOne({_id:quoteId,revision:f.revision, stripeLiveReservation:{$exists:false}});
+   review=invoiceStripeReview(i,j,fresh,{quoteRevision:q.revision,bindings,unresolved:!!unresolved,sandbox:!!pilot||quoteId===process.env.CREATIVE_STRIPE_CUSTOMER_PILOT_QUOTE_ID});
+  }
+  return new Response(invoiceDraftHtml(i,review),{headers:{...headers,"Content-Type":"text/html; charset=utf-8"}});
  }catch{return missing();}
 }

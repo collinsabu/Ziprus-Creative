@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {registerHooks} from "node:module";
-registerHooks({resolve(spec,ctx,next){return next(["./commercial-quotation-plan","./commercial-business-details","./commercial-agreement-plan","./commercial-policy-registry-plan","./commercial-contract-plan"].includes(spec)?spec+".ts":spec,ctx);}});
+registerHooks({resolve(spec,ctx,next){return next(["./commercial-quotation-plan","./commercial-business-details","./commercial-agreement-plan","./commercial-policy-registry-plan","./commercial-contract-plan","./stripe-live-receipt-plan","./stripe-live-settlement-plan"].includes(spec)?spec+".ts":spec,ctx);}});
 const {prepareAgreementDraft}=await import("../lib/commercial-agreement-plan.ts");
 const {policyApproval}=await import("../lib/commercial-policy-registry-plan.ts");
 const {planAgreementPublication:publish,planAgreementDecision:decide,contractReleaseAllowed:enabled}=await import("../lib/commercial-contract-plan.ts");
@@ -23,3 +23,15 @@ test("non-VAT invoice draft binds accepted agreement, actual supply and billing 
 const {invoiceLedgerReview:ledger}=await import("../lib/commercial-invoice-finance-plan.ts");
 const {invoiceDraftHtml:html}=await import("../lib/commercial-invoice-print.ts");
 test("invoice review distinguishes agreed deposit from recorded payments and blocks mismatched or unverified histories",()=>{const d=decide(offered,p,r,now),q={...offered,revision:4,status:"accepted",commercialDecision:d},i=invoice(q,p,{customerName:"Example <customer>",customerAddress:"1 Example Road, Cardiff",supplyDate:"2026-12-13",preparedBy:"owner",confirmed:true},now),j={_id:id,customerId:q.customerId,quoteReference:q.reference,totalPence:21000,status:"completed"},f={_id:id,quoteReference:q.reference,totalPence:21000,depositPence:8400,revision:1,entries:[]};assert.equal(ledger(i,j,f).outstandingPence,21000);const paid={...f,entries:[{id:"p",kind:"payment",amountPence:8400}]};assert.equal(ledger(i,j,paid).outstandingPence,12600);assert.equal(ledger(i,j,{...paid,entries:[...paid.entries,{id:"r",kind:"refund",amountPence:100}]}).state,"review");assert.equal(ledger(i,j,{...f,depositPence:0}).state,"review");assert.equal(ledger(i,j,{...f,stripeLiveLock:{}}).state,"review");assert.equal(ledger(i,null,f).state,"review");const h=html(i,ledger(i,j,paid));assert.ok(h.includes("£126.00"));assert.ok(h.includes("Example &lt;customer&gt;"));assert.ok(!h.includes("Example <customer>"));assert.ok(h.includes("NOT ISSUED"));});
+
+const {invoiceStripeReview:cardReview}=await import("../lib/commercial-invoice-stripe-plan.ts");
+test("invoice review uses exact historical Stripe settlement and refund evidence, not a fresh balance",()=>{
+ const d=decide(offered,p,r,now),q={...offered,revision:4,status:"accepted",commercialDecision:d},i=invoice(q,p,{customerName:"Example customer",customerAddress:"1 Example Road, Cardiff",supplyDate:"2026-12-13",preparedBy:"owner",confirmed:true},now),j={_id:id,customerId:q.customerId,quoteReference:q.reference,totalPence:21000,status:"completed",stripeLiveLocked:true};
+ const binding={_id:"pi_deposit",sessionId:"cs_live_deposit",accountId:"acct_example",jobId:id,customerId:q.customerId,quoteRevision:4,amountPence:8400,clientReference:"reservation-example"};
+ const s={reservationId:binding.clientReference,sessionId:binding.sessionId,intentId:binding._id,accountId:binding.accountId,amountPence:8400,purpose:"deposit",settledAt:now};
+ const identity={accountId:binding.accountId,intentId:binding._id,chargeId:"ch_deposit"},payment={id:"stripe-payment:pi_deposit",kind:"payment",amountPence:8400,date:"2026-12-13",stripeLive:identity},refund={id:"stripe-refund:re_partial",kind:"refund",amountPence:1000,date:"2026-12-13",stripeLive:{...identity,refundId:"re_partial"}};
+ const f={_id:id,quoteReference:q.reference,totalPence:21000,depositPence:8400,revision:2,stripeLiveLock:{accountId:binding.accountId,customerId:q.customerId,quoteRevision:4,approvedTotalPence:21000,approvedBy:"owner",approvedAt:now},stripeLiveSettled:[s],entries:[payment,refund]},x={quoteRevision:4,bindings:[binding],unresolved:false,sandbox:false};
+ const result=cardReview(i,j,f,x);assert.equal(result.state,"recorded");assert.equal(result.grossPence,8400);assert.equal(result.refundedPence,1000);assert.equal(result.netPence,7400);assert.equal(result.outstandingPence,13600);assert.ok(html(i,result).includes("not a fresh provider balance"));
+ for(const change of [{bindings:[]},{unresolved:true},{sandbox:true},{quoteRevision:5},{bindings:[{...binding,customerId:"other"}]}])assert.equal(cardReview(i,j,f,{...x,...change}).state,"review");
+ for(const change of [{entries:[payment,{...refund,amountPence:8500}]},{entries:[payment,refund,refund]},{entries:[payment,refund,{id:"manual",kind:"payment",amountPence:100}]},{stripeLiveReservation:{}},{depositPence:0}])assert.equal(cardReview(i,j,{...f,...change},x).state,"review");
+});
