@@ -1,4 +1,5 @@
 "use server";
+import {publishCommercialAgreement} from "@/lib/commercial-contract";
 import {approveFrozenPolicy} from "@/lib/commercial-policy-registry";
 import {prepareAgreementDraft} from "@/lib/commercial-agreement-plan";
 import {currentStaff} from "@/lib/cms-auth";
@@ -38,3 +39,5 @@ export async function approveCommercialPolicy(f:FormData){
  const ok=await approveFrozenPolicy(id,revision,digest,f.get("confirmed")==="on");
  revalidatePath("/admin");redirect("/admin?section=quotations"+(validProjectId(id)?"&item="+encodeURIComponent(id):"")+"&"+(ok?"notice=project-saved":"error=project"));
 }
+
+export async function publishCommercialContract(f:FormData){const id=str(f,"id"),ok=await publishCommercialAgreement(id,Number(str(f,"revision")),str(f,"digest"),f.get("confirmed")==="on");revalidatePath("/account/quotations");revalidatePath("/admin");redirect("/admin?section=quotations"+(validProjectId(id)?"&item="+encodeURIComponent(id):"")+"&"+(ok?"notice=project-saved":"error=project"));}
