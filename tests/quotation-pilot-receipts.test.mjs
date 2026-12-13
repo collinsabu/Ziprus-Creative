@@ -1,0 +1,11 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {pilotReceiptProjection as project} from "../lib/quotation-pilot-receipts.ts";
+const paidAt="2026-12-13T18:21:24.966Z",checkedAt="2026-12-13T18:24:00.000Z";
+const deposit={id:"a".repeat(64),mode:"deposit",amount:400,confirmed:true,sameRevision:true,paidAt};
+const balance={...deposit,id:"b".repeat(64),mode:"balance",amount:600};
+const match={state:"matched",refunded:0,checkedAt};
+test("confirmed gross payments do not imply verified net receipts",()=>{const r=project(1000,400,[deposit,balance],false);assert.equal(r.gross,1000);assert.equal(r.remaining,0);assert.equal(r.net,null);assert.equal(r.rows[0].state,"unchecked");});
+test("matched and refunded evidence are separate from original gross",()=>{const r=project(1000,400,[{...deposit,check:match},{...balance,check:{state:"part-refunded",refunded:200,checkedAt}}],false);assert.equal(r.gross,1000);assert.equal(r.net,800);assert.equal(r.rows[0].state,"matched");assert.equal(r.rows[1].state,"part-refunded");});
+test("invalid evidence does not expose a matched receipt",()=>{for(const check of [{...match,refunded:1},{...match,checkedAt:"2026-12-01T00:00:00Z"},{...match,state:"disputed"},{...match,refunded:900}])assert.equal(project(1000,400,[{...deposit,check}],false).rows[0].state,"review");});
+test("cross-scope, duplicates, actual payments and balance before deposit fail closed",()=>{for(const rows of [[balance],[deposit,deposit],[{...deposit,sameRevision:false}],[{...deposit,amount:401}]])assert.equal(project(1000,400,rows,false).state,"review");assert.equal(project(1000,400,[deposit],true).state,"review");});

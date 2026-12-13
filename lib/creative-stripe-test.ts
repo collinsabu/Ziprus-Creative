@@ -11,6 +11,7 @@ import {fixedLineAmount} from "@/lib/basket-pricing";
 import {checkTestCharge,type ChargeReview} from "@/lib/stripe-test-reconciliation";
 import {currentCustomer,customerThrottle} from "@/lib/customer-auth";
 import {quotationPilotPlan,type PilotPlan} from "@/lib/quotation-pilot-plan";
+import {pilotReceiptProjection} from "@/lib/quotation-pilot-receipts";
 type Mode="decline-demo"|"product-demo"|"demo"|"webhook-demo"|"quote-deposit-demo"|"quote-balance-demo"|"deposit"|"balance";
 type CheckoutTest={_id:string;jobId:string;mode:Mode;amountPence:number;financeRevision:number;providerScope:string;status:"creating"|"open"|"paid-test"|"expired"|"pending"|"failed-test"|"uncertain";createdAt:Date;updatedAt:Date;createdBy:string;pilotCustomerId?:string;sessionId?:string;url?:string;expiresAt?:Date;diagnostic?:string;paymentMethodMode?:"card"|"dashboard";keyVersion?:2;webhookEvents?:string[];webhookAt?:Date;webhookPaidAt?:Date;webhookType?:string;duplicateDeliveries?:number;lastDuplicateAt?:Date;reconciliation?:{state:ChargeReview["state"]|"unpaid";refundedPence:number|null;checkedAt:Date;detail:string;source?:"manual"|"webhook"};refundWebhookAt?:Date;failureEvents?:number;lastFailureAt?:Date;catalogueTest?:{id:string;name:string;unitPence:number;quantity:number}};
 const root="https://zipruscreative.co.uk/admin?section=finance";
@@ -334,7 +335,15 @@ async function customerPilotContext(quoteId:string){
  return {u,f,rows,plan,scope:c.scope};
 }
 export async function customerQuotePilotData(quoteId:string){
- try{const ctx=await customerPilotContext(quoteId);return ctx?{plan:ctx.plan,revision:ctx.f.revision}:null;}catch{return null;}
+ try{
+  const ctx=await customerPilotContext(quoteId);if(!ctx)return null;
+  const receipts=pilotReceiptProjection(ctx.f.totalPence,ctx.f.depositPence,ctx.rows.map(r=>({
+   id:r._id,mode:r.mode,amount:r.amountPence,confirmed:webhookPaid(r,r.amountPence),
+   sameRevision:r.financeRevision===ctx.f.revision&&r.providerScope===ctx.scope&&r.pilotCustomerId===ctx.u._id,
+   paidAt:r.webhookPaidAt?.toISOString()||"",check:r.reconciliation?{state:r.reconciliation.state,refunded:r.reconciliation.refundedPence,checkedAt:r.reconciliation.checkedAt.toISOString()}:undefined
+  })),ctx.f.entries.some(e=>e.kind==="payment"));
+  return {plan:ctx.plan,revision:ctx.f.revision,reference:ctx.f.quoteReference,receipts};
+ }catch{return null;}
 }
 export async function startCustomerQuotePilot(quoteId:string,mode:string,revision:number,expectedAmount:number,confirmed:boolean){
  if(!confirmed||!["deposit","balance"].includes(mode))return "";
