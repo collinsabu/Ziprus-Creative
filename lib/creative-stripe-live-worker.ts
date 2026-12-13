@@ -7,6 +7,7 @@ import type {Quote} from "@/lib/customer-projects";
 import type {LiveBinding} from "@/lib/stripe-live-evidence";
 import {liveStripeConfig} from "@/lib/creative-stripe-live-config";
 import {liveEventRef} from "@/lib/stripe-live-event-plan";
+import {expiredCheckoutPlan} from "@/lib/stripe-live-expiry-plan";
 import {settledHistoryValid} from "@/lib/stripe-live-settlement-plan";
 import {bindingFromPaidSession} from "@/lib/stripe-live-session-plan";
 import {postVerifiedLiveStripePayment} from "@/lib/creative-stripe-live-posting";
@@ -30,6 +31,26 @@ async function processEvent(row:LiveQueueItem,c:NonNullable<ReturnType<typeof li
  const account=await read("account");if(account.object!=="account"||account.id!==c.accountId)return review("Provider account mismatch");
  const event=liveEventRef(await read("events/"+encodeURIComponent(row.eventId)),c.accountId);
  if(event.state!=="accepted"||!sameEvent(event.event,row))return review("Provider event reference mismatch");
+ if(row.kind==="checkout.session.expired"){
+  if(!row.sessionId||!valid(row.sessionId,"cs_live_"))return review("Missing expired session identity");
+  const finance=db.collection<JobFinance>("creative_job_finances");
+  const previous=await finance.find({"stripeLiveExpired":{$elemMatch:{sessionId:row.sessionId,accountId:c.accountId}}}).limit(2).toArray();
+  if(previous.length)return previous.length===1?complete("Verified expiry was already recorded"):review("Duplicate expiry records");
+  const candidates=await finance.find({"stripeLiveReservation.sessionId":row.sessionId,"stripeLiveReservation.accountId":c.accountId}).limit(2).toArray();
+  if(candidates.length!==1)return retry("Saved expired checkout reservation unavailable");
+  const f=candidates[0],r=f.stripeLiveReservation,lock=f.stripeLiveLock;
+  if(!r||!lock||r.quoteId!==f._id||r.customerId!==lock.customerId||r.quoteRevision!==lock.quoteRevision||lock.accountId!==c.accountId||lock.approvedTotalPence!==f.totalPence||!lock.approvedBy||!lock.approvedAt||!settledHistoryValid(f,c.accountId)||(f.stripeLiveExpired?.length??0)>=100)return review("Expired reservation requires review");
+  if(f._id===process.env.CREATIVE_STRIPE_CUSTOMER_PILOT_QUOTE_ID||await db.collection("creative_stripe_checkout_tests").findOne({jobId:f._id,pilotCustomerId:{$exists:true}},{projection:{_id:1}}))return review("Sandbox excluded");
+  const [q,j]=await Promise.all([db.collection<Quote>("customer_quotations").findOne({_id:f._id,customerId:r.customerId,revision:r.quoteRevision,status:"accepted"}),db.collection<Job>("creative_jobs").findOne({_id:f._id,customerId:r.customerId,stripeLiveLocked:true,status:{$nin:["cancelled","completed"]}})]);
+  if(!q||!j||q.totalPence!==f.totalPence||j.totalPence!==f.totalPence||q.reference!==f.quoteReference||j.quoteReference!==q.reference||j.sourceKey!==q.sourceKey)return review("Quotation and job conflict");
+  const s=await read("checkout/sessions/"+encodeURIComponent(row.sessionId));
+  const i=typeof s.payment_intent==="string"&&valid(s.payment_intent,"pi_")?await read("payment_intents/"+encodeURIComponent(s.payment_intent)):null;
+  const plan=expiredCheckoutPlan(r,row,s,i,new Date());if(plan.state!=="release")return review(plan.reason);
+  const bound=await db.collection<LiveBinding>("creative_stripe_live_bindings").findOne({$or:[{sessionId:row.sessionId},{clientReference:r.id},...(plan.record.intentId?[{_id:plan.record.intentId}]:[])]});
+  if(bound)return review("Existing payment binding prevents expiry release");
+  const saved=await finance.updateOne({_id:f._id,revision:f.revision,"stripeLiveReservation.id":r.id,"stripeLiveReservation.sessionId":row.sessionId,"stripeLiveLock.accountId":c.accountId},{$push:{stripeLiveExpired:plan.record},$unset:{stripeLiveReservation:""},$inc:{revision:1},$set:{updatedAt:new Date(),updatedBy:"stripe-live"}});
+  return saved.modifiedCount===1?complete("Verified unpaid checkout expired; reservation released"):retry("Reservation changed; retry verification");
+ }
  const kind=workerEventKind(row.kind);
  if(kind==="review")return review("Dispute, expiry or failed checkout requires staff review");
  const bindings=db.collection<LiveBinding>("creative_stripe_live_bindings");
