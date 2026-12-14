@@ -1,0 +1,76 @@
+# Privacy notice and operational review — 14 December 2026
+
+**Review candidate only. Do not publish or merge until outstanding factual checks are complete.** This records the proposed privacy wording and operational decisions separately from commercial policy approval. It does not authorise customer payment activation.
+
+## Proposed customer-facing wording
+
+### Who we are
+Ziprus Creative is operated by Collins Dirisu Abu, a sole trader, at 83 Cowbridge Road East, Cardiff, CF11 9AF, United Kingdom. We are the controller of personal information used to run our business and website. Contact info@zipruscreative.co.uk to ask about your information or exercise your rights.
+
+### Information we collect and where it comes from
+We collect information you provide when you enquire, register, request a quotation, place an order, submit artwork, approve a proof, contact us or subscribe to updates. This may include names, business names, contact details, delivery addresses, project requirements, artwork, correspondence, quotation and order histories, preferences and account security information. Account passwords are stored as hashes. We receive technical information from website requests and, if you enable optional analytics, information about website use. We may receive contact details and messages from business contacts, public business sources, referrals and social or email channels when communicating with you; the source and lawful basis must be recorded and any required separate privacy information supplied.
+
+### How and why we use information
+- Enquiries, quotations and orders: to respond, prepare agreed work, manage customer accounts, fulfil contracts, communicate about delivery, and administer payments. We rely on steps requested before entering a contract or performance of a contract with you. For representatives of business customers, we rely on our legitimate interests in managing the business relationship.
+- Accounting and required records: to meet legal obligations, including tax and accounting requirements.
+- Security, fraud prevention, administration, complaints and legal claims: our legitimate interests in protecting customers, operating a secure website, keeping accurate business records and resolving disputes, subject to applicable rights and balancing assessments.
+- Newsletter and optional analytics or campaign attribution: consent where required, with a means to withdraw. Marketing to business contacts may rely on legitimate interests only where the applicable electronic marketing rules permit it and after a documented assessment. Operational order and account emails are separate from marketing.
+- We need sufficient contact, order and delivery information to fulfil requests and contracts. Without it, we may be unable to provide the requested service. Optional marketing and analytics preferences are not conditions of ordering.
+
+### Payment and service providers
+When commercial payments are enabled, Stripe hosts card entry and processes payments. Our commercial checkout records payment references, amounts, status, receipts and relevant refund information, not full card numbers or security codes. We use service providers to host our website and database, deliver account and transactional emails, manage mailboxes and marketing communications, display website media, and provide optional analytics. Where necessary, we share only relevant information with production or delivery partners to fulfil an agreed order, and with professional advisers or authorities for legal, tax or other required purposes. Social platforms process messages and interactions in accordance with their own privacy information. Final recipient/transfer paragraph must be completed from the verified provider inventory below, including applicable safeguards and how to obtain information about them.
+
+### How long we keep information
+We keep information only as long as necessary for the purposes above. We assess retention by reference to whether a request, account, project or dispute remains active, our statutory accounting and record-keeping obligations, relevant legal claims and security needs, and whether marketing permission remains valid. Business tax records must normally be retained for at least five years after the 31 January submission deadline for the relevant tax year, and longer where required by law. Account session records are configured to expire after eight hours, or 30 days when you choose to stay signed in. We retain the minimum information needed to respect unsubscribe requests and avoid contacting you again. The internal schedule below is proposed and not yet an operational commitment; do not publish specific periods until their implementation is confirmed.
+
+### Your rights
+Depending on the circumstances, you can request access, correction, erasure, restriction or portability of your information, and object to processing. You can object to direct marketing at any time and withdraw consent without affecting earlier lawful processing. Email info@zipruscreative.co.uk. You can also complain to the Information Commissioner's Office at https://ico.org.uk/make-a-complaint/. Where legitimate interests apply, you may object on grounds relating to your circumstances.
+
+### Cookies and preferences
+We use necessary storage to operate baskets, sessions and relevant website functionality. Optional Google Analytics and campaign attribution are controlled by the cookie preferences page. We do not intentionally send enquiry form contents, customer contact details or account identifiers to Google Analytics. You may reject or withdraw optional preferences without affecting your ability to enquire or order. Withdrawal stops future consent-based collection; it does not automatically delete previously collected information. The campaign code in browser session storage expires after up to 30 minutes. Aggregate campaign redirect counts are distinct from personal analytics and hosting/security logs. Retain the existing detailed cookie explanations and links when implementing the page.
+
+## Provider verification register
+
+Source inspection confirms integration code, not current contractual settings, geographic processing, or actual live enablement. Record the legal entity, purpose, controller/processor status, DPA, data locations, remote support access, subprocessors, international-transfer mechanism where applicable, retention/deletion controls and evidence date for each relevant service.
+
+| Provider / category | Evidence | Outstanding check |
+| --- | --- | --- |
+| Vercel hosting | Next.js website deployment workflow | Project function region, logs, support access, DPA and transfers |
+| MongoDB Atlas | lib/mongodb.ts; customer records and artwork in lib/customer-projects.ts | Cluster region, backups, DPA, deletion and support arrangements |
+| Resend | lib/customer-auth.ts; email API | Account processing locations, DPA, email/event retention and suppression |
+| Business webmail / SMTP / IMAP | .env.example; lib/creative-mailbox-config.ts | Confirm actual hosting entity, location, backups and mail retention |
+| Cloudinary | lib/brand-media.ts | Public media versus personal data uploads, region and DPA |
+| Stripe | lib/creative-stripe-live-* | Account-specific roles, privacy notice, transfers, retention |
+| Google Analytics | components/google-analytics.tsx; current privacy page | Property retention settings, consent enforcement, data processing terms and transfers |
+| Social platforms | Communication Hub integration configuration | Actual live integrations, messages, platform roles, privacy and retention |
+| AI services / Hannah | lib/creative-groq-connection.ts and Hannah modules | Determine whether any actual customer or staff personal data goes to external AI; synthetic connection probe alone does not prove this. Confirm minimisation, lawful basis, provider terms and transfers before enabling personal data processing |
+| Production and delivery partners | Proposed fulfilment workflow | Confirm actual recipients and access controls before sharing order data |
+
+## Proposed retention schedule — owner/operational review
+
+These are proposed maximum review points, not implemented deletion timers or statutory periods. Exceptions need a recorded reason, e.g. legal hold, open complaint, active account or statutory duty. Review and erase or anonymise when no longer needed.
+
+- Unconverted enquiries: review 12 months after last substantive contact.
+- Dormant accounts: review after 24 months of inactivity; assess outstanding obligations and notify before closure where appropriate.
+- Completed project artwork and proofs: review 12 months after completion, keeping only what is necessary for agreed support, legal evidence or authorised reorder arrangements.
+- Contract, invoice, receipt and payment evidence: retain necessary records for applicable statutory tax requirements and relevant claims; distinguish them from redundant copies, artwork and unrelated communications.
+- Newsletter: review continued relevance at 24 months of inactivity where feasible; unsubscribe immediately from marketing and retain minimal suppression evidence while needed.
+- Authentication sessions: existing eight-hour/30-day expiry and database TTL; confirm actual deployment.
+- Logs, backups, analytics and email-provider events: determine from actual provider settings and business needs, not guessed numbers.
+- Staff/customer requests for erasure or access: document request, verify identity proportionately, search relevant stores and processors, and respond within the applicable legal period. Record lawful exceptions, deletion and backups.
+
+## Release acceptance checklist
+
+1. Confirm business contact phone from production contact settings; do not assume code fallback is the intended legal contact.
+2. Complete provider inventory, contracts, transfer assessments/safeguards and accessible privacy wording. Provider region alone is not proof of no international transfers.
+3. Approve lawful-basis mapping and legitimate-interest assessments; document indirect marketing contact source and transparency process.
+4. Approve retention schedule and implement a review/deletion process, with legal holds and backup considerations. Do not run destructive cleanup automatically without testing.
+5. Verify cookie consent in browser; verify account session expiry, marketing withdrawal, access/erasure handling, and restricted proof access.
+6. Assess ICO data protection fee requirement, confirm the final notice and obtain qualified review where appropriate.
+7. Implement customer page from approved text, retaining accurate existing details; build and review preview before merging. Do not change checkout, Stripe flags or policy registry approval.
+
+## Official references
+- https://ico.org.uk/for-organisations/uk-gdpr-guidance-and-resources/individual-rights/the-right-to-be-informed/what-privacy-information-should-we-provide/
+- https://ico.org.uk/for-organisations/uk-gdpr-guidance-and-resources/data-protection-principles/a-guide-to-the-data-protection-principles/storage-limitation/
+- https://ico.org.uk/for-organisations/direct-marketing-and-privacy-and-electronic-communications/direct-marketing-guidance/plan-direct-marketing/
+- https://www.gov.uk/self-employed-records/how-long-to-keep-your-records
