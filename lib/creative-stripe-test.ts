@@ -10,7 +10,7 @@ import {validProjectId,quotations} from "@/lib/customer-projects";
 import {throttle} from "@/lib/cms-auth";
 import {getCategories,offersCollection} from "@/lib/shop-catalogue";
 import {fixedLineAmount} from "@/lib/basket-pricing";
-import {checkTestCharge,type ChargeReview} from "@/lib/stripe-test-reconciliation";
+import {checkTestCharge,validTestRefundObject,type ChargeReview} from "@/lib/stripe-test-reconciliation";
 import {currentCustomer,customerThrottle,customers,validEmail,mailReady} from "@/lib/customer-auth";
 import {quotationPilotPlan,type PilotPlan} from "@/lib/quotation-pilot-plan";
 import {pilotReceiptProjection} from "@/lib/quotation-pilot-receipts";
@@ -274,7 +274,7 @@ async function reconcileCheckoutRecord(id:string,scope:string,automatic:boolean)
 
 async function receiveRefundEvent(event:{id:string;type:string;data?:{object?:Record<string,unknown>}},scope:string):Promise<{http:number;status:string}>{
  const item=event.data?.object,chargeEvent=event.type==="charge.refunded";
- if(!item||item.livemode!==false||item.object!==(chargeEvent?"charge":"refund"))return {http:400,status:"invalid-refund-event"};
+ if(!validTestRefundObject(item,chargeEvent))return {http:400,status:"invalid-refund-event"};
  const pi=item.payment_intent,chargeId=chargeEvent?item.id:item.charge;
  if(typeof pi!=="string"||!/^pi_[A-Za-z0-9_]{1,200}$/.test(pi)||typeof chargeId!=="string"||!/^ch_[A-Za-z0-9_]{1,200}$/.test(chargeId))return {http:200,status:"unrelated"};
  // Legacy records have no PaymentIntent ID. Resolve through the provider's exact filter.

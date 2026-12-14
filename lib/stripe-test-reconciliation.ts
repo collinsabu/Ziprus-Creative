@@ -7,3 +7,11 @@ export function checkTestCharge(intent:Record<string,unknown>,charge:Record<stri
  if(typeof refunded!=="number"||!Number.isSafeInteger(refunded)||refunded<0||refunded>amount||typeof charge.disputed!=="boolean")return review;
  return {state:charge.disputed?"disputed":refunded===amount?"refunded":refunded>0?"part-refunded":"matched",refundedPence:refunded};
 }
+
+// The caller must first verify the signed event envelope is sandbox-only.
+// Stripe refund snapshots can omit livemode; charge snapshots must include it.
+export function validTestRefundObject(item:unknown,chargeEvent:boolean):item is Record<string,unknown>{
+ if(!item||typeof item!=="object"||Array.isArray(item))return false;
+ const o=item as Record<string,unknown>;
+ return chargeEvent?o.object==="charge"&&o.livemode===false:o.object==="refund"&&(o.livemode===undefined||o.livemode===false);
+}
