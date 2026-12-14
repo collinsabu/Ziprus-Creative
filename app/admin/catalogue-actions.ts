@@ -1,6 +1,7 @@
 "use server";
 import { attributeNames,flagNames } from "@/lib/category-layout";
 import { redirect } from "next/navigation";
+import {availabilityFields} from "@/lib/catalogue-lifecycle";
 import { revalidatePath } from "next/cache";
 import { currentStaff, canManageMedia } from "@/lib/cms-auth";
 import { categoriesCollection, offersCollection, settingsCollection, getCategories, safeMedia, starterPackages, type Offer } from "@/lib/shop-catalogue";
@@ -9,7 +10,7 @@ async function authorised(){if(!canManageMedia(await currentStaff()))redirect("/
 const str=(f:FormData,k:string)=>String(f.get(k)||"").trim();
 const validSlug=(s:string)=>/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(s)&&s.length<=80;
 const validText=(s:string,max:number)=>s.length>0&&s.length<=max;
-function refresh(){revalidatePath("/shop");revalidatePath("/shop/[slug]","page");revalidatePath("/shop/packages");revalidatePath("/shop/packages/[slug]","page");revalidatePath("/shop/products/[slug]","page");revalidatePath("/admin");}
+function refresh(){revalidatePath("/");revalidatePath("/search");revalidatePath("/sitemap.xml");revalidatePath("/shop");revalidatePath("/shop/[slug]","page");revalidatePath("/shop/packages");revalidatePath("/shop/packages/[slug]","page");revalidatePath("/shop/products/[slug]","page");revalidatePath("/admin");}
 export async function saveShopSettings(f:FormData){
  await authorised();
  const title=str(f,"title"),subtitle=str(f,"subtitle"),seoTitle=str(f,"seoTitle"),seoDescription=str(f,"seoDescription"),heroImage=str(f,"heroImage"),heroAlt=str(f,"heroAlt");
@@ -32,7 +33,8 @@ export async function saveCategory(f:FormData){
 }
 export async function saveOffer(f:FormData){
  await authorised();
- const _id=str(f,"slug"),category=str(f,"category"),name=str(f,"name"),description=str(f,"description"),kind=str(f,"kind"),pricing=str(f,"pricing"),rawPrice=str(f,"price"),imageUrl=str(f,"imageUrl"),imageAlt=str(f,"imageAlt"),published=str(f,"published")==="on";
+ const _id=str(f,"slug"),category=str(f,"category"),name=str(f,"name"),description=str(f,"description"),kind=str(f,"kind"),pricing=str(f,"pricing"),rawPrice=str(f,"price"),imageUrl=str(f,"imageUrl"),imageAlt=str(f,"imageAlt"),availability=availabilityFields(str(f,"availability"));
+ if(!availability)return back("error=catalogue");
  const productType=str(f,"productType"),attributes:Record<string,string>={},flags=flagNames.filter((_,i)=>str(f,"flag"+i)==="on");
  attributeNames.forEach((key,i)=>{const value=str(f,"attribute"+i);if(value)attributes[key]=value;});
  if(productType.length>80||Object.values(attributes).some(v=>v.length>120))return back("error=catalogue");
@@ -49,6 +51,16 @@ export async function saveOffer(f:FormData){
  const featured=kind==="package"&&str(f,"featured")==="on",featuredSort=Number(str(f,"featuredSort")||100),seoTitle=str(f,"seoTitle")||name+" | Ziprus Creative",seoDescription=str(f,"seoDescription")||description.slice(0,300);
  const pricePence=pricing==="quote"?null:/^\d{1,6}(?:\.\d{1,2})?$/.test(rawPrice)?Math.round(Number(rawPrice)*100):null;
  if(!Number.isInteger(featuredSort)||featuredSort<0||featuredSort>10000||!validText(seoTitle,150)||!validText(seoDescription,300)||!validSlug(_id)||!validSlug(category)||!validText(name,100)||!validText(description,500)||!["product","package"].includes(kind)||!["quote","fixed","from"].includes(pricing)||(pricing!=="quote"&&(pricePence===null||pricePence<=0))||!safeMedia(imageUrl)||(imageUrl&&!validText(imageAlt,180)))return back("error=catalogue");
- try{if(!(await getCategories(true)).some(c=>c._id===category))return back("error=catalogue");const c=await offersCollection();const values={category,name,description,kind:kind as Offer["kind"],pricing:pricing as Offer["pricing"],pricePence,imageUrl,imageAlt,published,featured,featuredSort,seoTitle,seoDescription,productType,attributes,flags,details,includes,minQuantity,quantityStep,gallery,printTypes,colours,packageOptions,packageFaqs,updatedAt:new Date()};if(str(f,"mode")==="new")await c.insertOne({_id,...values});else await c.updateOne({_id},{$set:values},{upsert:starterPackages.some(o=>o._id===_id)});}catch(error){if(error&&typeof error==="object"&&"digest" in error)throw error;return back("error=catalogue");}
+ try{if(!(await getCategories(true)).some(c=>c._id===category))return back("error=catalogue");const c=await offersCollection();const values={category,name,description,kind:kind as Offer["kind"],pricing:pricing as Offer["pricing"],pricePence,imageUrl,imageAlt,...availability,featured,featuredSort,seoTitle,seoDescription,productType,attributes,flags,details,includes,minQuantity,quantityStep,gallery,printTypes,colours,packageOptions,packageFaqs,updatedAt:new Date()};if(str(f,"mode")==="new"){if(starterPackages.some(o=>o._id===_id))return back("error=catalogue");await c.insertOne({_id,...values});}else if(str(f,"mode")==="edit"){const r=await c.updateOne({_id},{$set:values},{upsert:starterPackages.some(o=>o._id===_id)});if(!r.matchedCount&&!r.upsertedCount)return back("error=catalogue");}else return back("error=catalogue");}catch(error){if(error&&typeof error==="object"&&"digest" in error)throw error;return back("error=catalogue");}
  refresh();redirect("/admin?section=catalogue&view=products&item="+encodeURIComponent(_id)+"&notice=saved");
+}
+
+export async function setOfferAvailability(f:FormData){
+ await authorised();const id=str(f,"id"),fields=availabilityFields(str(f,"availability"));
+ if(!validSlug(id)||!fields)return back("error=catalogue");
+ try{const c=await offersCollection();const row=await c.findOne({_id:id});
+ if(!row)return back("error=catalogue");
+ const r=await c.updateOne({_id:id},{$set:{...fields,updatedAt:new Date()}});if(!r.matchedCount)return back("error=catalogue");
+ }catch(error){if(error&&typeof error==="object"&&"digest" in error)throw error;return back("error=catalogue");}
+ refresh();redirect("/admin?section=catalogue&view=products&item="+encodeURIComponent(id)+"&notice=saved");
 }

@@ -2,8 +2,9 @@ import "server-only";
 import {getDatabase} from "@/lib/mongodb";
 import {getServices} from "@/lib/business-services";
 import type {MediaSlot} from "@/lib/brand-media";
+import {validCatalogueSlug,type CatalogueState} from "@/lib/catalogue-lifecycle";
 export type OfferingKind="complete"|"website"|"enhancement"|"systems"|"industry"|"modules"|"ai"|"automation"|"design"|"design-item"|"seo"|"paid-marketing"|"marketing"|"corporate-print"|"corporate-branding";
-export type Offering={_id:string;kind:OfferingKind;name:string;description:string;includes:string;guidePrice:string;alt:string;slot:MediaSlot|null;published:boolean;order:number;seoTitle:string;seoDescription:string};
+export type Offering={_id:string;kind:OfferingKind;name:string;description:string;includes:string;guidePrice:string;alt:string;slot:MediaSlot|null;published:boolean;order:number;seoTitle:string;seoDescription:string;availability?:CatalogueState;imageUrl?:string;designGroupId?:string};
 type Seed=[string,OfferingKind,string,string,string,MediaSlot|null];
 const seeds:Seed[]=[
 ["launch-my-business","complete","Launch My Business","A coordinated startup package to get your business ready for customers.","Logo\nWebsite\nBusiness cards\nSocial media kit","bundleLaunch"],
@@ -101,11 +102,11 @@ const seeds:Seed[]=[
 ];
 export function defaultOfferings():Offering[]{return seeds.map(([id,kind,name,description,includes,slot],order)=>({_id:id,kind,name,description,includes,slot,guidePrice:"",alt:name+" illustrative artwork",published:true,order,seoTitle:name+" | Ziprus Creative",seoDescription:description}));}
 export async function businessOfferings(){return (await getDatabase()).collection<Offering>("website_business_offerings");}
-export async function readOfferings():Promise<Offering[]>{const rows=await (await businessOfferings()).find({}).toArray();return defaultOfferings().map(s=>{const r=rows.find(v=>v._id===s._id);return {...s,...r,_id:s._id,kind:s.kind,slot:s.slot};}).sort((a,b)=>a.order-b.order);}
+export async function readOfferings():Promise<Offering[]>{const rows=await (await businessOfferings()).find({}).toArray();const base=defaultOfferings(),ids=new Set(base.map(o=>o._id));return [...base.map(s=>{const r=rows.find(v=>v._id===s._id);return {...s,...r,_id:s._id,kind:s.kind,slot:s.slot};}),...rows.filter(r=>!ids.has(r._id)&&validCatalogueSlug(r._id)).map(r=>({...r,slot:null}))].sort((a,b)=>a.order-b.order||a.name.localeCompare(b.name));}
 export function offeringParent(kind:OfferingKind){return kind==="complete"?null:kind==="website"||kind==="enhancement"?"website-development":kind==="ai"||kind==="automation"?"ai-automation":kind==="design"||kind==="design-item"?"graphic-design-branding":kind==="seo"||kind==="paid-marketing"||kind==="marketing"?"digital-marketing-seo":kind==="corporate-print"||kind==="corporate-branding"?"print-corporate":"crm-erp";}
 const designGroupIds:Record<string,string>={"startup-logo":"logo-design","premium-logo":"logo-design","brand-refresh":"logo-design","brand-modernisation":"logo-design","brand-guidelines":"brand-identity-design","colour-palettes":"brand-identity-design","typography-selection":"brand-identity-design","brand-assets":"brand-identity-design","flyer-design":"marketing-design","poster-design":"marketing-design","brochure-design":"marketing-design","banner-design":"marketing-design","roll-up-display-design":"marketing-design","event-graphics":"marketing-design","instagram-templates":"social-media-design","facebook-templates":"social-media-design","linkedin-creatives":"social-media-design","story-design":"social-media-design","campaign-graphics":"social-media-design","letterhead-design":"corporate-design","business-card-design":"corporate-design","company-profile-design":"corporate-design","presentation-deck-design":"corporate-design","employee-handbook-design":"corporate-design"};
-export function designGroupFor(id:string){return Object.hasOwn(designGroupIds,id)?designGroupIds[id]:null;}
-export async function getOfferings(){try{const [rows,services]=await Promise.all([readOfferings(),getServices()]);return rows.filter(s=>s.published&&(s.kind==="complete"||services.some(v=>v.published&&v.id===offeringParent(s.kind)))&&(s.kind!=="design-item"||rows.some(g=>g.kind==="design"&&g._id===designGroupFor(s._id)&&g.published)));}catch{return [];}}
+export function designGroupFor(id:string,customGroup?:string){return Object.hasOwn(designGroupIds,id)?designGroupIds[id]:customGroup||null;}
+export async function getOfferings(){try{const [rows,services]=await Promise.all([readOfferings(),getServices()]);return rows.filter(s=>s.published&&(s.kind==="complete"||services.some(v=>v.published&&v.id===offeringParent(s.kind)))&&(s.kind!=="design-item"||rows.some(g=>g.kind==="design"&&g._id===designGroupFor(s._id,s.designGroupId)&&g.published)));}catch{return [];}}
 export const offeringUrl=(o:Offering)=>"/business-solutions/packages/"+o._id;
 export const offeringEnquiry=(o:Offering)=>"/business-solutions/enquire?offering="+encodeURIComponent(o._id);
 
