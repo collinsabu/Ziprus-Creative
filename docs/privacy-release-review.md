@@ -35,7 +35,7 @@ Source inspection confirms integration code, not current contractual settings, g
 
 | Provider / category | Evidence | Outstanding check |
 | --- | --- | --- |
-| Vercel hosting | Next.js website deployment workflow | Project function region, logs, support access, DPA and transfers |
+| Vercel hosting | Next.js website deployment workflow | Production deployment region verified via Vercel on 14 December 2026: iad1 (Washington, D.C., USA). Consider dub1 (Dublin) to align with Atlas Ireland; no change authorised yet. Logs, support access, DPA and transfers remain unverified. |
 | MongoDB Atlas | lib/mongodb.ts; customer records and artwork in lib/customer-projects.ts | Primary cluster region verified 14 December 2026 via Atlas: AWS EU_WEST_1 (Ireland), Cluster0, free tier, operational. Backups, DPA, deletion, international transfers and support arrangements remain to be checked. |
 | Resend | lib/customer-auth.ts; email API | Account processing locations, DPA, email/event retention and suppression |
 | Business webmail / SMTP / IMAP | .env.example; lib/creative-mailbox-config.ts | Confirm actual hosting entity, location, backups and mail retention |
