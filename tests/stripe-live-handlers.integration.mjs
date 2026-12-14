@@ -33,7 +33,7 @@ globalThis.fetch=async(input,init={})=>{
  const u=new URL(typeof input==="string"?input:input.url??input.href),h=new Headers(init.headers),method=init.method??"GET";
  if(u.origin==="https://api.stripe.com"&&h.get("authorization")==="Bearer "+env.CREATIVE_STRIPE_LIVE_SECRET_KEY){
   const path=u.pathname.slice(4),json=v=>Response.json(v);
-  if(path==="account"&&method==="GET")return json({object:"account",id:account});
+  if(path==="account"&&method==="GET")return json({object:"account",id:account,charges_enabled:true,payouts_enabled:true,details_submitted:true,country:"GB",default_currency:"gbp",email:"private-fixture@example.test"});
   if(path==="checkout/sessions"&&method==="POST"){
    const p=new URLSearchParams(init.body),key=h.get("idempotency-key");
    assert.ok(key);const old=keys.get(key);if(old)return json(sessions.get(old));
@@ -74,6 +74,13 @@ test("commercial handlers: real DB, simulated request sessions, mocked provider 
   const {createReservedLiveSession}=await import("../lib/creative-stripe-live-session.ts");
   const {commercialCustomerOption}=await import("../lib/creative-stripe-live-customer.ts");
   const {closeCommercialJob}=await import("../lib/creative-stripe-live-closure.ts");
+  const {GET:connection}=await import("../app/api/admin/stripe-live-connection/route.ts");
+  assert.equal((await connection()).status,404);
+  cookie("zc_staff_session",managerToken);assert.equal((await connection()).status,404);
+  cookie("zc_staff_session",staffToken);const connected=await connection();assert.equal(connected.status,200);assert.match(connected.headers.get("cache-control"),/private, no-store/);assert.deepEqual(await connected.json(),{status:"connected",accountMatches:true,chargesEnabled:true,payoutsEnabled:true,detailsSubmitted:true,ukAccount:true,gbpDefault:true});
+  process.env.CREATIVE_STRIPE_LIVE_ACCOUNT_ID="acct_wrong";assert.equal((await connection()).status,409);process.env.CREATIVE_STRIPE_LIVE_ACCOUNT_ID=account;
+  process.env.CREATIVE_STRIPE_LIVE_WEBHOOK_INTAKE_ENABLED="false";assert.equal((await connection()).status,503);process.env.CREATIVE_STRIPE_LIVE_WEBHOOK_INTAKE_ENABLED="true";
+  cookie("zc_staff_session","");
   const {POST}=await import("../app/api/webhooks/stripe-live/route.ts");
   const {GET:worker}=await import("../app/api/cron/stripe-live-worker/route.ts");
   const {GET:mail}=await import("../app/api/cron/stripe-live-mail/route.ts");
