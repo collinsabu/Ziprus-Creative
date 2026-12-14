@@ -1,7 +1,7 @@
 name: Payment verification
 on:
   push:
-    branches: [stripe-live-finance-foundation]
+    branches: [stripe-live-finance-foundation, review/privacy-release-2026-12-14]
   pull_request:
     branches: [main]
 permissions:
