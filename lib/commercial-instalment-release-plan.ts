@@ -1,4 +1,5 @@
 import {createHash} from "node:crypto";
+import {payableJobStatus} from "./stripe-live-customer-plan";
 
 // Pure planning foundation. Callers must authenticate the owner, read verified
 // contract/ledger evidence and commit with a compare-and-set. No provider calls.
@@ -27,7 +28,7 @@ function fingerprint(r:Omit<InstalmentRelease,"digest">){
  return createHash("sha256").update(JSON.stringify([r.schema,r.quoteId,r.customerId,r.agreementDigest,r.quoteRevision,r.financeRevision,r.jobRevision,r.purpose,r.amountPence,r.paidPence,r.notBefore,r.releasedAt,r.releasedBy,r.reason])).digest("hex");
 }
 export function instalmentCandidate(c:InstalmentContext){
- if(!c||!uuid(c.quoteId)||!clean(c.customerId,1,254)||!digest(c.agreementDigest)||!rev(c.quoteRevision)||!rev(c.financeRevision)||!rev(c.jobRevision)||!["planned","in-progress","awaiting-approval","ready"].includes(c.jobStatus)||c.verifiedContract!==true||c.verifiedConfirmation!==true||c.verifiedLedger!==true||c.unresolved!==false||c.reservationExists!==false||![c.totalPence,c.depositPence,c.paidPence].every(money)||c.totalPence<30||c.depositPence>c.totalPence||c.paidPence>c.totalPence)return null;
+ if(!c||!uuid(c.quoteId)||!clean(c.customerId,1,254)||!digest(c.agreementDigest)||!rev(c.quoteRevision)||!rev(c.financeRevision)||!rev(c.jobRevision)||!payableJobStatus(c.jobStatus)||c.verifiedContract!==true||c.verifiedConfirmation!==true||c.verifiedLedger!==true||c.unresolved!==false||c.reservationExists!==false||![c.totalPence,c.depositPence,c.paidPence].every(money)||c.totalPence<30||c.depositPence>c.totalPence||c.paidPence>c.totalPence)return null;
  if(c.paidPence===c.totalPence)return null;
  const purpose:InstalmentPurpose=c.paidPence<c.depositPence?"deposit":"balance";
  const amountPence=(purpose==="deposit"?c.depositPence:c.totalPence)-c.paidPence;

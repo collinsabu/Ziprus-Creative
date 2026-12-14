@@ -111,17 +111,29 @@ test("commercial handlers: real DB, simulated request sessions, mocked provider 
   await db.collection("customer_quotations").updateOne({_id:id},{$set:{commercialConfirmation:{state:"accepted",agreementDigest:payAgreement.digest,createdAt:payAt,completedAt:payAt,providerId:"mock-prior-confirmation"}}});
   await fc.updateOne({_id:id},{$set:{depositPence:401}});assert.equal((await approveLiveQuote(id,1,1000,true)).ok,false,"contract deposit must match");
   await fc.updateOne({_id:id},{$set:{depositPence:400}});
+  await db.collection("creative_jobs").updateOne({_id:id},{$set:{status:"on-hold"}});
+  assert.equal((await approveLiveQuote(id,1,1000,true)).ok,false,"held job cannot be approved");
+  await db.collection("creative_jobs").updateOne({_id:id},{$set:{status:"ready"}});
   assert.equal((await approveLiveQuote(id,1,1000,true)).ok,true);
   const approved=(await fc.findOne({_id:id})).stripeLiveLock;assert.equal(approved.agreementDigest,payAgreement.digest);assert.equal(approved.approvedDepositPence,400);
   cookie("zc_customer_session",otherToken);assert.equal(await commercialCustomerOption(id),null);
   assert.equal((await reserveLiveQuoteCheckout(id,2,4,"deposit",400,true)).ok,false);
   cookie("zc_customer_session",customerToken);
   assert.equal((await reserveLiveQuoteCheckout(id,2,4,"deposit",401,true)).ok,false);
+  await db.collection("creative_jobs").updateOne({_id:id},{$set:{status:"on-hold"}});
+  assert.equal((await commercialCustomerOption(id))?.state,"review");
+  assert.equal((await reserveLiveQuoteCheckout(id,2,4,"deposit",400,true)).ok,false,"held job cannot reserve checkout");
+  await db.collection("creative_jobs").updateOne({_id:id},{$set:{status:"ready"}});
   async function pay(expected,mode){
    const option=await commercialCustomerOption(id);assert.equal(option?.state,"ready");assert.equal(option.amountPence,expected);assert.equal(option.purpose,mode);
    const reserved=await reserveLiveQuoteCheckout(id,option.revision,option.quoteRevision,mode,expected,true);assert.equal(reserved.ok,true,reserved.message);
    cookie("zc_customer_session",otherToken);assert.equal((await createReservedLiveSession(id,reserved.reservation.id)).ok,false);
    cookie("zc_customer_session",customerToken);
+   if(mode==="deposit"){
+    await db.collection("creative_jobs").updateOne({_id:id},{$set:{status:"on-hold"}});
+    assert.equal((await createReservedLiveSession(id,reserved.reservation.id)).ok,false,"held job cannot create checkout");
+    await db.collection("creative_jobs").updateOne({_id:id},{$set:{status:"ready"}});
+   }
    const checkout=await createReservedLiveSession(id,reserved.reservation.id);assert.equal(checkout.ok,true,checkout.message);
    const repeated=await createReservedLiveSession(id,reserved.reservation.id);assert.equal(repeated.ok,true,repeated.message);assert.equal(repeated.url,checkout.url);
    const f=await fc.findOne({_id:id}),s=sessions.get(f.stripeLiveReservation.sessionId);s.status="complete";s.payment_status="paid";

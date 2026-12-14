@@ -8,6 +8,7 @@ import {validProjectId,type Quote} from "@/lib/customer-projects";
 import type {Job} from "@/lib/creative-jobs";
 import {settledHistoryValid} from "@/lib/stripe-live-settlement-plan";
 import {liveCustomerConfig} from "@/lib/creative-stripe-live-customer";
+import {payableJobStatus,payableJobStatuses} from "@/lib/stripe-live-customer-plan";
 import {planCheckoutReservation,checkoutRequest} from "@/lib/stripe-live-reservation-plan";
 // Internal foundation only. No route or server action exposes these functions.
 function account(){
@@ -15,7 +16,7 @@ function account(){
  return process.env.VERCEL_ENV==="production"&&process.env.CREATIVE_STRIPE_LIVE_POSTING_ENABLED==="true"&&process.env.CREATIVE_STRIPE_LIVE_CHECKOUT_ENABLED==="true"&&/^(sk|rk)_live_[A-Za-z0-9_]+$/.test(key)&&/^acct_[A-Za-z0-9]+$/.test(id)?id:"";
 }
 const fail=(message:string)=>({ok:false as const,message});
-const matching=(q:Quote|null,j:Job|null,f:JobFinance|null)=>!!q&&!!j&&!!f&&q.status==="accepted"&&j.status!=="cancelled"&&j.status!=="completed"&&j.customerId===q.customerId&&j.sourceKey===q.sourceKey&&j.quoteReference===q.reference&&f.quoteReference===q.reference&&j.totalPence===q.totalPence&&f.totalPence===q.totalPence&&Number.isSafeInteger(f.totalPence)&&f.totalPence>=30&&Number.isSafeInteger(f.depositPence)&&f.depositPence>=0&&f.depositPence<=f.totalPence&&Array.isArray(f.entries);
+const matching=(q:Quote|null,j:Job|null,f:JobFinance|null)=>!!q&&!!j&&!!f&&q.status==="accepted"&&payableJobStatus(j.status)&&j.customerId===q.customerId&&j.sourceKey===q.sourceKey&&j.quoteReference===q.reference&&f.quoteReference===q.reference&&j.totalPence===q.totalPence&&f.totalPence===q.totalPence&&Number.isSafeInteger(f.totalPence)&&f.totalPence>=30&&Number.isSafeInteger(f.depositPence)&&f.depositPence>=0&&f.depositPence<=f.totalPence&&Array.isArray(f.entries);
 const excluded=async(db:Awaited<ReturnType<typeof getDatabase>>,id:string)=>id===process.env.CREATIVE_STRIPE_CUSTOMER_PILOT_QUOTE_ID||!!await db.collection("creative_stripe_checkout_tests").findOne({jobId:id,pilotCustomerId:{$exists:true}},{projection:{_id:1}});
 export async function approveLiveQuote(id:string,expectedFinanceRevision:number,expectedTotal:number,confirmed:boolean){
  const staff=await financeStaff(),accountId=account();
@@ -32,7 +33,7 @@ export async function approveLiveQuote(id:string,expectedFinanceRevision:number,
     if(!q||!j||!f||!matching(q,j,f)||f.revision!==expectedFinanceRevision||f.totalPence!==expectedTotal||f.stripeLiveLock||f.stripeLiveReservation||j.stripeLiveLocked||f.entries.some(e=>e.kind!=="expense"))return fail("Quote, job or financial history requires review");
     const binding=await commercialPaymentBinding(q,j,f);if(!binding)return fail("Verified commercial agreement and confirmation required");
     const now=new Date(),lock={accountId,customerId:q.customerId,quoteRevision:q.revision,approvedBy:staff._id,approvedAt:now,approvedTotalPence:f.totalPence,agreementDigest:binding.agreementDigest,approvedDepositPence:binding.depositPence};
-    const job=await jc.updateOne({_id:id,revision:j.revision,status:{$nin:["completed","cancelled"]},stripeLiveLocked:{$ne:true}},{$set:{stripeLiveLocked:true,updatedAt:now,updatedBy:staff._id},$inc:{revision:1}},{session});
+    const job=await jc.updateOne({_id:id,revision:j.revision,status:{$in:[...payableJobStatuses]},stripeLiveLocked:{$ne:true}},{$set:{stripeLiveLocked:true,updatedAt:now,updatedBy:staff._id},$inc:{revision:1}},{session});
     if(job.modifiedCount!==1)throw Error("Concurrent job change");
     const finance=await fc.updateOne({_id:id,revision:f.revision,stripeLiveLock:{$exists:false}},{$set:{stripeLiveLock:lock,updatedAt:now,updatedBy:staff._id},$inc:{revision:1}},{session});
     if(finance.modifiedCount!==1)throw Error("Concurrent billing change");

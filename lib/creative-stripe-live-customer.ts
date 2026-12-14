@@ -7,7 +7,7 @@ import {quotations,validProjectId} from "@/lib/customer-projects";
 import {getDatabase} from "@/lib/mongodb";
 import {liveStripeConfig} from "@/lib/creative-stripe-live-config";
 import {settledHistoryValid} from "@/lib/stripe-live-settlement-plan";
-import {customerPaymentOption,customerReleaseAllowed,initialCommercialPolicyAllowed} from "@/lib/stripe-live-customer-plan";
+import {customerPaymentOption,customerReleaseAllowed,initialCommercialPolicyAllowed,payableJobStatus} from "@/lib/stripe-live-customer-plan";
 import {checkoutRequest} from "@/lib/stripe-live-reservation-plan";
 export function liveCustomerConfig(){
  const c=liveStripeConfig(),cron=process.env.CREATIVE_STRIPE_LIVE_CRON_SECRET?.trim()||"";
@@ -25,7 +25,7 @@ export async function commercialCustomerOption(id:string){
   const lock=f?.stripeLiveLock;if(!q||!j||!f||!lock)return null;
   if(!await commercialPaymentBinding(q,j,f))return {state:"review" as const};
   const review={state:"review" as const};
-  if(["cancelled","completed"].includes(j.status)||q.reference!==f.quoteReference||j.quoteReference!==q.reference||j.sourceKey!==q.sourceKey||q.totalPence!==j.totalPence||q.totalPence!==f.totalPence||lock.accountId!==c.accountId||lock.quoteRevision!==q.revision||lock.approvedTotalPence!==f.totalPence||!lock.approvedBy||!lock.approvedAt||!settledHistoryValid(f,c.accountId))return review;
+  if(!payableJobStatus(j.status)||q.reference!==f.quoteReference||j.quoteReference!==q.reference||j.sourceKey!==q.sourceKey||q.totalPence!==j.totalPence||q.totalPence!==f.totalPence||lock.accountId!==c.accountId||lock.quoteRevision!==q.revision||lock.approvedTotalPence!==f.totalPence||!lock.approvedBy||!lock.approvedAt||!settledHistoryValid(f,c.accountId))return review;
   const unresolved=!!await db.collection("creative_stripe_live_event_queue").findOne({accountId:c.accountId,state:{$in:["queued","processing","review"]}},{projection:{_id:1}});
   const p=customerPaymentOption(f.totalPence,f.depositPence,financeTotals(f).paid,true,unresolved,f.revision,q.revision);
   if(p.state!=="ready")return p;

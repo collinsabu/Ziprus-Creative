@@ -9,6 +9,7 @@ import {checkoutRequest} from "@/lib/stripe-live-reservation-plan";
 import {checkoutUrl,sessionMatches} from "@/lib/stripe-live-session-plan";
 import {settledHistoryValid} from "@/lib/stripe-live-settlement-plan";
 import {liveCustomerConfig} from "@/lib/creative-stripe-live-customer";
+import {payableJobStatuses} from "@/lib/stripe-live-customer-plan";
 // Unconnected server-only provider adapter. No customer action calls it.
 // The idempotency key and expiry stay fixed; a lost response is never replaced by a new reservation.
 export async function createReservedLiveSession(quoteId:string,reservationId:string){
@@ -19,7 +20,7 @@ export async function createReservedLiveSession(quoteId:string,reservationId:str
   const u=await currentCustomer();if(!u)return fail("Customer authentication required");
   const db=await getDatabase();if(quoteId===process.env.CREATIVE_STRIPE_CUSTOMER_PILOT_QUOTE_ID||await db.collection("creative_stripe_checkout_tests").findOne({jobId:quoteId,pilotCustomerId:{$exists:true}},{projection:{_id:1}}))return fail("Sandbox excluded");
   const col=await jobFinances();
-  const [f,q,j]=await Promise.all([col.findOne({_id:quoteId,"stripeLiveReservation.id":reservationId,"stripeLiveLock.customerId":u._id}), (await quotations()).findOne({_id:quoteId,customerId:u._id,status:"accepted"}),(await jobs()).findOne({_id:quoteId,customerId:u._id,stripeLiveLocked:true,status:{$nin:["completed","cancelled"]}})]);
+  const [f,q,j]=await Promise.all([col.findOne({_id:quoteId,"stripeLiveReservation.id":reservationId,"stripeLiveLock.customerId":u._id}), (await quotations()).findOne({_id:quoteId,customerId:u._id,status:"accepted"}),(await jobs()).findOne({_id:quoteId,customerId:u._id,stripeLiveLocked:true,status:{$in:[...payableJobStatuses]}})]);
   const r=f?.stripeLiveReservation,lock=f?.stripeLiveLock;
   if(!f||!q||!j||!r||!lock||r.id!==reservationId||r.quoteId!==quoteId||r.accountId!==c.accountId||r.customerId!==u._id||r.quoteRevision!==q.revision||lock.accountId!==c.accountId||lock.quoteRevision!==q.revision||lock.approvedTotalPence!==f.totalPence||!lock.approvedBy||!lock.approvedAt||q.reference!==f.quoteReference||j.quoteReference!==q.reference||j.sourceKey!==q.sourceKey||q.totalPence!==f.totalPence||j.totalPence!==q.totalPence||!settledHistoryValid(f,c.accountId))return fail("Approved reservation requires review");
   if(!await commercialPaymentBinding(q,j,f))return fail("Verified commercial agreement and confirmation required");

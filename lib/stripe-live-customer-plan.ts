@@ -14,3 +14,7 @@ export function initialCommercialPolicyAllowed(vatStatus:string|undefined,approv
  const day=approvedVersion.slice(0,10),parsed=new Date(day+"T00:00:00Z");
  return Number.isFinite(parsed.getTime())&&parsed.toISOString().slice(0,10)===day;
 }
+
+// Only active, recognised job states allow a new or resumed customer checkout.
+export const payableJobStatuses=["planned","in-progress","awaiting-approval","ready"] as const;
+export function payableJobStatus(status:unknown){return payableJobStatuses.some(v=>v===status);}
