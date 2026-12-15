@@ -41,6 +41,9 @@ jobs:
         env:
           ZC_ISOLATED_PAYMENT_TEST: '1'
         run: node --test tests/stripe-live-http.integration.mjs
+      - name: Audit installed dependencies for high and critical vulnerabilities
+        if: always()
+        run: npm audit --audit-level=high
       - name: Remove disposable database
         if: always()
         run: docker rm -f zc-payment-test-mongo || true
