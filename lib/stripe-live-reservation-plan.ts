@@ -1,5 +1,5 @@
 export type CheckoutPurpose="deposit"|"balance";
-export type CheckoutReservation={id:string;accountId:string;customerId:string;quoteId:string;quoteRevision:number;amountPence:number;purpose:CheckoutPurpose;createdAt:string;expiresAt:string;state:"reserved";idempotencyKey:string;sessionId?:string};
+export type CheckoutReservation={id:string;accountId:string;customerId:string;quoteId:string;quoteRevision:number;amountPence:number;purpose:CheckoutPurpose;createdAt:string;expiresAt:string;state:"reserved";idempotencyKey:string;sessionId?:string;instalmentReleaseDigest?:string};
 type Scope={accountId:string;customerId:string;quoteId:string;quoteRevision:number};
 type Billing=Scope&{total:number;deposit:number;net:number;revision:number;approved:boolean;hasManualHistory:boolean;reservation?:CheckoutReservation};
 const uuid=(v:string)=>/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(v);

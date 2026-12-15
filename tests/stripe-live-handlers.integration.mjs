@@ -155,6 +155,13 @@ test("commercial handlers: real DB, simulated request sessions, mocked provider 
   const deposit=await pay(400,"deposit");
   assert.equal((await receiptReq("deposit")).status,200);const pdf=await receiptReq("deposit");assert.match(pdf.headers.get("cache-control"),/private, no-store/);assert.match(await pdf.text(),/^%PDF-1\.4/);
   cookie("zc_customer_session",otherToken);assert.equal((await receiptReq("deposit")).status,404);cookie("zc_customer_session",customerToken);
+  const afterDeposit=await fc.findOne({_id:id}),next={purpose:"balance",amountPence:600,reason:"Fixture balance now due under accepted terms"};
+  assert.equal((await commercialCustomerOption(id)).state,"review","deposit settlement must not automatically release balance");
+  assert.equal((await reserveLiveQuoteCheckout(id,afterDeposit.revision,4,"balance",600,true)).ok,false);
+  cookie("zc_staff_session",managerToken);assert.equal((await approveLiveQuote(id,afterDeposit.revision,1000,true,next)).ok,false);
+  cookie("zc_staff_session",staffToken);assert.equal((await approveLiveQuote(id,afterDeposit.revision,1000,true,{...next,amountPence:601})).ok,false);
+  assert.equal((await approveLiveQuote(id,afterDeposit.revision,1000,true,next)).ok,true);
+  assert.equal((await approveLiveQuote(id,afterDeposit.revision,1000,true,next)).ok,false,"stale revision rejected");
   await pay(600,"balance");assert.equal((await commercialCustomerOption(id)).state,"complete");
   await Promise.all([mail(auth()),mail(auth())]);await mail(auth());
   assert.equal(mails.size,2);assert.equal((await fc.findOne({_id:id})).stripeLiveMail.filter(n=>n.state==="accepted").length,2);
