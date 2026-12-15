@@ -175,7 +175,7 @@ test("commercial handlers: real DB, simulated request sessions, mocked provider 
   const rows=await customerCommercialReceipts(id);assert.equal(rows.find(r=>r.purpose==="deposit").netPence,300);assert.equal(rows.find(r=>r.purpose==="balance").netPence,600);
   await mail(auth());assert.equal(mails.size,3);assert.ok([...mails.values()].some(m=>m.body.text.includes("Individual refund: £1.00")));
   // New structured agreement: use actual owner/customer sessions, immutable planners
-  // and real Mongo persistence, while retaining production publication/issuance hard holds.
+  // and real Mongo persistence; exercise publication/decision with the existing worker enabled in this isolated fixture only.
   const {commercialQuoteDraft}=await import("../lib/commercial-quotation-plan.ts");
   const {prepareAgreementDraft}=await import("../lib/commercial-agreement-plan.ts");
   const {planAgreementPublication,planAgreementDecision,acceptedAgreementText}=await import("../lib/commercial-contract-plan.ts");
@@ -200,20 +200,38 @@ test("commercial handlers: real DB, simulated request sessions, mocked provider 
   assert.equal(await approveFrozenPolicy(cid,2,agreement.digest,true),true);
   assert.equal(await db.collection("creative_commercial_policy_versions").countDocuments({}),1);
   const policy=await policyForAgreement(agreement);assert.ok(policy);
+  // Link the real source record to the verified fixture customer.
+  const sourceId=draft.sourceKey.split(":")[1];
+  await db.collection("idea_requests").insertOne({_id:sourceId,reference:"ZC-I-FIXTURE",customerId:owner,createdAt:ct,status:"new",customer:{name:"Fixture",email:owner,phone:"07700900000"},title:"Fixture branded mug",description:"Fixture only",source:"business:consultation"});
   process.env.CREATIVE_COMMERCIAL_CONTRACT_PUBLICATION_ENABLED="true";
-  assert.equal(await publishCommercialAgreement(cid,2,agreement.digest,true),false,"production hard hold remains");
-  const pub=planAgreementPublication(frozen,policy,"owner",new Date(),true,policy._id);assert.ok(pub);
-  const offer={...frozen,status:"awaiting",revision:3,commercialPublication:pub};
-  await qc.replaceOne({_id:cid},offer);
-  cookie("zc_customer_session",customerToken);assert.equal(await decideCommercialAgreement(cid,3,agreement.digest,"accepted",true,true,""),false,"production hard hold remains");
-  const decision=planAgreementDecision(offer,policy,{customerId:owner,revision:3,digest:agreement.digest,decision:"accepted",customerTypeConfirmed:true,paymentObligationConfirmed:true},new Date());assert.ok(decision);
-  const accepted={...offer,status:"accepted",revision:4,commercialDecision:decision,respondedAt:decision.decidedAt,commercialConfirmation:{state:"queued",agreementDigest:agreement.digest,createdAt:decision.decidedAt}};
-  await qc.replaceOne({_id:cid},accepted);
+  assert.equal(await publishCommercialAgreement(cid,2,agreement.digest,true),false,"confirmation configuration required");
+  assert.equal((await confirmation(new Request("http://localhost/cron"))).status,404);
+  Object.assign(process.env,{CREATIVE_COMMERCIAL_CONFIRMATION_ENABLED:"true",CREATIVE_COMMERCIAL_CONFIRMATION_SCHEDULER_ENABLED:"true",CREATIVE_COMMERCIAL_CONFIRMATION_CRON_SECRET:"isolated-confirmation-scheduler-only-credential"});
+  process.env.CREATIVE_COMMERCIAL_CONTRACT_PUBLICATION_ENABLED="false";
+  assert.equal(await publishCommercialAgreement(cid,2,agreement.digest,true),false,"explicit publication flag required");
+  process.env.CREATIVE_COMMERCIAL_CONTRACT_PUBLICATION_ENABLED="true";
+  const savedVersion=process.env.CREATIVE_COMMERCIAL_APPROVED_POLICY_VERSION;
+  process.env.CREATIVE_COMMERCIAL_APPROVED_POLICY_VERSION="2026-12-14-v1";
+  assert.equal(await publishCommercialAgreement(cid,2,agreement.digest,true),false,"approved version must match");
+  process.env.CREATIVE_COMMERCIAL_APPROVED_POLICY_VERSION=savedVersion;
+  cookie("zc_staff_session",managerToken);assert.equal(await publishCommercialAgreement(cid,2,agreement.digest,true),false);
+  cookie("zc_staff_session",staffToken);
+  assert.equal(await publishCommercialAgreement(cid,2,agreement.digest,false),false);
+  assert.equal(await publishCommercialAgreement(cid,2,agreement.digest,true),true);
+  assert.equal(await publishCommercialAgreement(cid,2,agreement.digest,true),false,"stale publication rejected");
+  const offer=await qc.findOne({_id:cid});assert.equal(offer.status,"awaiting");assert.equal(offer.revision,3);
+  cookie("zc_customer_session",otherToken);assert.equal(await decideCommercialAgreement(cid,3,agreement.digest,"accepted",true,true,""),false);
+  cookie("zc_customer_session",customerToken);
+  assert.equal(await decideCommercialAgreement(cid,3,agreement.digest,"accepted",true,false,""),false);
+  process.env.CREATIVE_COMMERCIAL_CONFIRMATION_SCHEDULER_ENABLED="false";
+  assert.equal(await decideCommercialAgreement(cid,3,agreement.digest,"accepted",true,true,""),false,"sender must remain configured");
+  process.env.CREATIVE_COMMERCIAL_CONFIRMATION_SCHEDULER_ENABLED="true";
+  assert.equal(await decideCommercialAgreement(cid,3,agreement.digest,"accepted",true,true,""),true);
+  assert.equal(await decideCommercialAgreement(cid,3,agreement.digest,"accepted",true,true,""),false,"stale decision rejected");
+  const accepted=await qc.findOne({_id:cid});assert.equal(accepted.status,"accepted");assert.equal(accepted.revision,4);assert.equal(accepted.commercialConfirmation.state,"queued");assert.equal(accepted.commercialConfirmation.agreementDigest,agreement.digest);
   const request=handler=>handler(new Request("http://localhost/fixture"),{params:Promise.resolve({quoteId:cid})});
   cookie("zc_customer_session",otherToken);assert.equal((await request(agreementDownload)).status,404);
   cookie("zc_customer_session",customerToken);const contract=await request(agreementDownload);assert.equal(contract.status,200);assert.match(contract.headers.get("cache-control"),/private, no-store/);const doc=await contract.text();assert.equal(doc,acceptedAgreementText(accepted,policy));assert.ok(doc.includes(terms));
-  assert.equal((await confirmation(new Request("http://localhost/cron"))).status,404);
-  Object.assign(process.env,{CREATIVE_COMMERCIAL_CONFIRMATION_ENABLED:"true",CREATIVE_COMMERCIAL_CONFIRMATION_SCHEDULER_ENABLED:"true",CREATIVE_COMMERCIAL_CONFIRMATION_CRON_SECRET:"isolated-confirmation-scheduler-only-credential"});
   const confirmationAuth=()=>new Request("http://localhost/cron",{headers:{authorization:"Bearer "+process.env.CREATIVE_COMMERCIAL_CONFIRMATION_CRON_SECRET}});
   assert.equal((await confirmation(new Request("http://localhost/cron"))).status,401);
   await Promise.all([confirmation(confirmationAuth()),confirmation(confirmationAuth())]);await confirmation(confirmationAuth());

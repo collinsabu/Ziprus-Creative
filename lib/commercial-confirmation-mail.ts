@@ -10,6 +10,7 @@ function config(){
  if(!confirmationWorkerEnabled({production:process.env.VERCEL_ENV==="production",enabled:process.env.CREATIVE_COMMERCIAL_CONFIRMATION_ENABLED==="true",scheduler:process.env.CREATIVE_COMMERCIAL_CONFIRMATION_SCHEDULER_ENABLED==="true",mail:!!mailReady(),secret})||[process.env.CUSTOMER_RESEND_API_KEY,process.env.STRIPE_SECRET_KEY,process.env.STRIPE_WEBHOOK_SECRET,process.env.CREATIVE_STRIPE_LIVE_SECRET_KEY,process.env.CREATIVE_STRIPE_LIVE_WEBHOOK_SECRET,process.env.CREATIVE_STRIPE_LIVE_CRON_SECRET].some(v=>v?.trim()===secret))return null;
  return secret;
 }
+export function contractConfirmationConfigured(){return config()!==null;}
 export async function processContractConfirmation(auth:string){
  const secret=config();if(!secret)return {http:404,status:"disabled"};
  if(auth.length>512||!timingSafeEqual(createHash("sha256").update(auth).digest(),createHash("sha256").update("Bearer "+secret).digest()))return {http:401,status:"unauthorized"};
