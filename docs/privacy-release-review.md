@@ -61,7 +61,7 @@ These are proposed maximum review points, not implemented deletion timers or sta
 
 ## Release acceptance checklist
 
-1. Confirm business contact phone from production contact settings; do not assume code fallback is the intended legal contact.
+1. Business telephone confirmed by the owner on 14 December 2026: 07862 772070. Review existing page contact settings for consistency.
 2. Complete provider inventory, contracts, transfer assessments/safeguards and accessible privacy wording. Provider region alone is not proof of no international transfers.
 3. Approve lawful-basis mapping and legitimate-interest assessments; document indirect marketing contact source and transparency process.
 4. Approve retention schedule and implement a review/deletion process, with legal holds and backup considerations. Do not run destructive cleanup automatically without testing.
