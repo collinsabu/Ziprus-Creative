@@ -18,6 +18,8 @@ globalThis.__zcTestCookies={};
 const hook=registerHooks({resolve(spec,ctx,next){
  if(spec==="server-only")return {url:"data:text/javascript,export%20%7B%7D",shortCircuit:true};
  if(spec==="next/headers")return {url:stub,shortCircuit:true};
+ if(spec==="next/navigation")return {url:"data:text/javascript,"+encodeURIComponent('export function redirect(path){throw Object.assign(new Error(path),{digest:"NEXT_REDIRECT",path});}'),shortCircuit:true};
+ if(spec==="next/cache")return {url:"data:text/javascript,"+encodeURIComponent('export function revalidatePath(){}'),shortCircuit:true};
  if(spec.startsWith("@/")){const u=new URL(spec.slice(2)+".ts",root);return next(u.href,ctx);}
  if(spec.startsWith(".")&&ctx.parentURL?.startsWith(root.href)&&!spec.endsWith(".ts")&&!spec.endsWith(".mjs")&&!spec.endsWith(".js")){
   const u=new URL(spec+".ts",ctx.parentURL);if(existsSync(fileURLToPath(u)))return next(u.href,ctx);
@@ -227,6 +229,23 @@ test("commercial handlers: real DB, simulated request sessions, mocked provider 
   const issuedResponse=await request(invoiceDownload);assert.equal(issuedResponse.status,200);assert.match(await issuedResponse.text(),/Invoice total: £10.00/);
   cookie("zc_customer_session",otherToken);assert.equal((await request(invoiceDownload)).status,404);
   cookie("zc_customer_session","");assert.equal((await request(agreementDownload)).status,404);assert.equal((await request(invoiceDownload)).status,404);
+  // Actual existing catalogue server actions with authenticated staff and an isolated database.
+  const {saveOffer,setOfferAvailability}=await import("../app/admin/catalogue-actions.ts");
+  const slug="catalogue-fixture-"+id,offerCol=db.collection("shop_offers");
+  const form=(v)=>{const f=new FormData();for(const [k,value] of Object.entries(v))f.set(k,String(value));return f;};
+  const redirectTo=async(fn,f,pattern)=>assert.rejects(()=>fn(f),e=>e.digest==="NEXT_REDIRECT"&&pattern.test(e.path));
+  const values={mode:"new",slug,category:"ceramic-mugs",name:"Fixture mug",description:"Fixture only",kind:"product",pricing:"fixed",price:"12.00",availability:"draft"};
+  cookie("zc_staff_session","");
+  await redirectTo(saveOffer,form(values),/error=forbidden/);assert.equal(await offerCol.countDocuments({_id:slug}),0);
+  cookie("zc_staff_session",staffToken);
+  await redirectTo(saveOffer,form(values),/notice=saved/);assert.equal((await offerCol.findOne({_id:slug})).published,false);
+  await redirectTo(saveOffer,form({...values,name:"Duplicate fixture"}),/error=catalogue/);assert.equal((await offerCol.findOne({_id:slug})).name,"Fixture mug");
+  const status=availability=>form({id:slug,availability});
+  cookie("zc_staff_session","");
+  await redirectTo(setOfferAvailability,status("available"),/error=forbidden/);assert.equal((await offerCol.findOne({_id:slug})).published,false);
+  cookie("zc_staff_session",staffToken);
+  for(const state of ["available","unavailable","archived","available"]){await redirectTo(setOfferAvailability,status(state),/notice=saved/);const row=await offerCol.findOne({_id:slug});assert.equal(row.availability,state);assert.equal(row.published,state==="available");assert.equal(row.pricePence,1200);}
+  await redirectTo(setOfferAvailability,status("delete"),/error=catalogue/);assert.equal((await offerCol.findOne({_id:slug})).published,true);
   assert.deepEqual(unexpected,[]);
  }finally{
   // CI removes the disposable container. Do not drop any database by name here.
