@@ -48,3 +48,6 @@ The owner approved the initial launch commercial arrangements in the continuatio
 
 ## Final review handoff — 15 December 2026
 Prior business and commercial decisions are retained. The confirmed telephone is now included in the existing terms and returns review pages. Review the actual terms, delivery and returns pages together; owner approval of exact wording remains required before registry approval or publication. Privacy is a separate review: confirm provider agreements and applicable transfer safeguards, adopt or amend retention review points, record ICO fee assessment and review the notice again when hosting changes. GOV.UK online/distance-selling guidance and ICO fee/international-transfer guidance rechecked 15 December 2026. No policy registry entry, live flags or production settings changed. No claim of legal compliance or qualified legal review.
+
+## Owner operational approval — 15 December 2026, 12:33 UK time
+Owner explicitly approved retaining the previously approved commercial arrangements, adopting the proposed retention review periods and handling customer data requests through info@zipruscreative.co.uk. These are operational decisions, not approval of exact final legal wording, provider safeguards, publication, or payment activation. Do not ask again unless circumstances change.
