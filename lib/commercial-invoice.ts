@@ -6,6 +6,9 @@ import {getDatabase} from "@/lib/mongodb";
 import type {Job} from "@/lib/creative-jobs";
 import type {JobFinance} from "@/lib/creative-finance";
 import {invoiceLedgerReview} from "@/lib/commercial-invoice-finance-plan";
+import {invoiceStripeReview} from "@/lib/commercial-invoice-stripe-plan";
+import {contractBillingBinding,contractBillingMatches,contractConfirmationRecorded} from "@/lib/commercial-finance-binding-plan";
+import type {LiveBinding} from "@/lib/stripe-live-evidence";
 import {invoiceIssueEnabled,planInvoiceIssue} from "@/lib/commercial-invoice-issue-plan";
 import type {Quote} from "@/lib/customer-projects";
 import {prepareInvoiceDraft} from "@/lib/commercial-invoice-plan";
@@ -23,8 +26,8 @@ export async function createCommercialInvoiceDraft(id:string,revision:number,cus
  }catch{return false;}
 }
 
-// Hard hold until integrated issuance, correction and delivery workflow has been verified.
-export function commercialInvoiceRelease(){return invoiceIssueEnabled({production:process.env.VERCEL_ENV==="production",enabled:process.env.CREATIVE_COMMERCIAL_INVOICE_ISSUANCE_ENABLED==="true",nonVat:process.env.CREATIVE_COMMERCIAL_VAT_STATUS==="not-registered",workflowVerified:false});}
+// Separate operator verification gate: do not enable until correction and delivery procedures are approved.
+export function commercialInvoiceRelease(){return invoiceIssueEnabled({production:process.env.VERCEL_ENV==="production",enabled:process.env.CREATIVE_COMMERCIAL_INVOICE_ISSUANCE_ENABLED==="true",nonVat:process.env.CREATIVE_COMMERCIAL_VAT_STATUS==="not-registered",workflowVerified:process.env.CREATIVE_COMMERCIAL_INVOICE_WORKFLOW_VERIFIED==="true"});}
 export async function issueCommercialInvoice(id:string,revision:number,digest:string,confirmed:boolean){
  const s=await currentStaff();if(!s||s.role!=="owner"||s.mustChange||!commercialInvoiceRelease()||!confirmed||!validProjectId(id)||!Number.isSafeInteger(revision)||! /^[a-f0-9]{64}$/.test(digest)||id===process.env.CREATIVE_STRIPE_CUSTOMER_PILOT_QUOTE_ID)return false;
  try{
@@ -37,9 +40,21 @@ export async function issueCommercialInvoice(id:string,revision:number,digest:st
    if(!q||!i||!q.respondedAt||q.respondedAt.getTime()!==q.commercialDecision?.decidedAt.getTime()||q.commercialConfirmation?.state!=="accepted"||q.commercialConfirmation.agreementDigest!==i.agreementDigest||!q.commercialConfirmation.providerId)return false;
    if(await db.collection("creative_stripe_checkout_tests").findOne({jobId:id,pilotCustomerId:{$exists:true}},{session,projection:{_id:1}}))return false;
    const j=await jc.findOne({_id:id},{session}),f=await fc.findOne({_id:id},{session});
-   // Initial issue path deliberately excludes all Stripe-linked and refund histories.
-   const v=planInvoiceIssue(q,p,i,j,f,invoiceLedgerReview(i,j,f),s._id,confirmed,new Date());
-   if(!v||!f||!j)return false;
+   if(!j||!f||j.status!=="completed")return false;
+   const binding=contractBillingBinding(q,j,p);
+   if(!binding||!contractBillingMatches(f,binding)||!contractConfirmationRecorded(q,binding))return false;
+   let review=invoiceLedgerReview(i,j,f);
+   if(f.stripeLiveLock){
+    const lock=f.stripeLiveLock;
+    if(lock.agreementDigest!==binding.agreementDigest||lock.approvedDepositPence!==binding.depositPence||f.stripeLiveReservation)return false;
+    const bindings=await db.collection<LiveBinding>("creative_stripe_live_bindings").find({jobId:id},{session}).limit(3).toArray();
+    const unresolved=!!await db.collection("creative_stripe_live_event_queue").findOne({accountId:lock.accountId,state:{$in:["queued","processing","review"]}},{session,projection:{_id:1}});
+    review=invoiceStripeReview(i,j,f,{quoteRevision:q.revision,bindings,unresolved,sandbox:false});
+    // Only the fully settled, completed, refund-free card path is initially supported.
+    if(review.state!=="recorded"||review.netPence!==i.totalPence||review.refundedPence!==0)return false;
+   }
+   const v=planInvoiceIssue(q,p,i,j,f,review,s._id,confirmed,new Date());
+   if(!v)return false;
    // Touch the revision of both records to prevent racing changes during issuance.
    const jf=await jc.updateOne({_id:id,revision:j.revision,status:"completed"},{$inc:{revision:1}},{session});
    const ff=await fc.updateOne({_id:id,revision:f.revision},{$inc:{revision:1}},{session});

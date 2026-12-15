@@ -168,12 +168,36 @@ test("commercial handlers: real DB, simulated request sessions, mocked provider 
   const f=await fc.findOne({_id:id});assert.equal(f.entries.length,2);assert.equal(f.entries.reduce((n,v)=>n+v.amountPence,0),1000);
   assert.equal(await closeCommercialJob(id,f.revision,"complete",true,"Fixture completion reviewed"),true);
   assert.equal((await db.collection("creative_jobs").findOne({_id:id})).status,"completed");
+  // Issue the original invoice from the existing completed and reconciled card job.
+  const cardInvoice=await import("../lib/commercial-invoice.ts");
+  const {GET:cardInvoiceDownload}=await import("../app/api/account/commercial-invoice/[quoteId]/route.ts");
+  const supplyDay=new Date().toISOString().slice(0,10);
+  cookie("zc_staff_session",staffToken);
+  assert.equal(await cardInvoice.createCommercialInvoiceDraft(id,4,"Fixture card customer","1 Fixture Road, Cardiff",supplyDay,true),true);
+  const cardDraft=(await db.collection("customer_quotations").findOne({_id:id})).commercialInvoiceDraft;
+  process.env.CREATIVE_COMMERCIAL_INVOICE_ISSUANCE_ENABLED="true";
+  assert.equal(await cardInvoice.issueCommercialInvoice(id,4,cardDraft.digest,true),false,"separate workflow verification required");
+  process.env.CREATIVE_COMMERCIAL_INVOICE_WORKFLOW_VERIFIED="true";
+  cookie("zc_staff_session",managerToken);assert.equal(await cardInvoice.issueCommercialInvoice(id,4,cardDraft.digest,true),false);
+  cookie("zc_staff_session",staffToken);
+  const reviewQueue=db.collection("creative_stripe_live_event_queue");
+  await reviewQueue.insertOne({_id:"invoice-block-"+id,accountId:account,state:"review"});
+  assert.equal(await cardInvoice.issueCommercialInvoice(id,4,cardDraft.digest,true),false,"unresolved card event blocks issuance");
+  await reviewQueue.deleteOne({_id:"invoice-block-"+id});
+  assert.equal(await cardInvoice.issueCommercialInvoice(id,4,cardDraft.digest,true),true);
+  assert.equal(await cardInvoice.issueCommercialInvoice(id,4,cardDraft.digest,true),false,"duplicate issue rejected");
+  const cardIssued=(await db.collection("customer_quotations").findOne({_id:id})).commercialIssuedInvoice;
+  const cardRequest=()=>cardInvoiceDownload(new Request("http://localhost/fixture"),{params:Promise.resolve({quoteId:id})});
+  const cardDocument=await cardRequest();assert.equal(cardDocument.status,200);assert.match(await cardDocument.text(),/Invoice total: £10.00/);
+  cookie("zc_customer_session",otherToken);assert.equal((await cardRequest()).status,404);cookie("zc_customer_session",customerToken);
+  delete process.env.CREATIVE_COMMERCIAL_INVOICE_WORKFLOW_VERIFIED;
   const ch=charges.get(intents.get(deposit.payment_intent).latest_charge);ch.amount_refunded=100;
   refunds.set(ch.id,[{object:"refund",id:"re_fixture",charge:ch.id,payment_intent:ch.payment_intent,currency:"gbp",amount:100,status:"succeeded",created:timestamp}]);
   const re=event("charge.refunded",ch);assert.equal((await (await POST(signed(re))).json()).status,"queued");await worker(auth());
   const final=await fc.findOne({_id:id});assert.equal(final.entries.filter(v=>v.kind==="refund").length,1);assert.equal(final.stripeLiveLock.accountId,account);
   const rows=await customerCommercialReceipts(id);assert.equal(rows.find(r=>r.purpose==="deposit").netPence,300);assert.equal(rows.find(r=>r.purpose==="balance").netPence,600);
   await mail(auth());assert.equal(mails.size,3);assert.ok([...mails.values()].some(m=>m.body.text.includes("Individual refund: £1.00")));
+  assert.deepEqual((await db.collection("customer_quotations").findOne({_id:id})).commercialIssuedInvoice,cardIssued,"original invoice unchanged by later refund");
   // New structured agreement: use actual owner/customer sessions, immutable planners
   // and real Mongo persistence; exercise publication/decision with the existing worker enabled in this isolated fixture only.
   const {commercialQuoteDraft}=await import("../lib/commercial-quotation-plan.ts");
@@ -237,10 +261,11 @@ test("commercial handlers: real DB, simulated request sessions, mocked provider 
   await Promise.all([confirmation(confirmationAuth()),confirmation(confirmationAuth())]);await confirmation(confirmationAuth());
   assert.equal(mails.size,4);const mailed=[...mails.values()].find(m=>m.body.subject.includes(cr));assert.ok(mailed?.body.text.endsWith(doc));
   const confirmed=await qc.findOne({_id:cid});assert.equal(confirmed.commercialConfirmation.state,"accepted");
-  // Invoice route and actual draft creation. Issued record seeded only from tested planner.
+  // Exercise actual manual-ledger invoice issuance, not a seeded issued record.
   const today=new Date().toISOString().slice(0,10);
-  await jc.insertOne({_id:cid,customerId:owner,quoteReference:cr,totalPence:1000,status:"completed",revision:1});
-  await fc.insertOne({_id:cid,quoteReference:cr,totalPence:1000,depositPence:400,entries:[],revision:1});
+  await jc.insertOne({_id:cid,customerId:owner,sourceKey:accepted.sourceKey,quoteReference:cr,totalPence:1000,status:"completed",revision:1});
+  const manualBinding=paymentBinding(accepted,await jc.findOne({_id:cid}),policy);assert.ok(manualBinding);
+  await fc.insertOne({_id:cid,quoteReference:cr,totalPence:1000,depositPence:400,entries:[],revision:1,contractBilling:manualBinding});
   cookie("zc_staff_session",managerToken);assert.equal(await createCommercialInvoiceDraft(cid,4,"Fixture customer","1 Fixture Road, Cardiff",today,true),false);
   cookie("zc_staff_session",staffToken);assert.equal(await createCommercialInvoiceDraft(cid,4,"Fixture customer","1 Fixture Road, Cardiff",today,true),true);
   assert.equal(await createCommercialInvoiceDraft(cid,4,"Fixture customer","1 Fixture Road, Cardiff",today,true),false);
@@ -248,9 +273,16 @@ test("commercial handlers: real DB, simulated request sessions, mocked provider 
   const preview=await request(invoicePreview);assert.equal(preview.status,200);assert.match(await preview.text(),/NOT ISSUED/);
   cookie("zc_staff_session",managerToken);assert.equal((await request(invoicePreview)).status,404);
   cookie("zc_staff_session",staffToken);assert.equal((await request(invoiceDownload)).status,404);
-  process.env.CREATIVE_COMMERCIAL_INVOICE_ISSUANCE_ENABLED="true";assert.equal(await issueCommercialInvoice(cid,4,i.digest,true),false,"invoice release hold remains");
-  const job=await jc.findOne({_id:cid}),finance=await fc.findOne({_id:cid}),issued=planInvoiceIssue(invoiced,policy,i,job,finance,invoiceLedgerReview(i,job,finance),"owner",true,new Date());assert.ok(issued);
-  await qc.updateOne({_id:cid},{$set:{commercialIssuedInvoice:issued}});
+  process.env.CREATIVE_COMMERCIAL_INVOICE_ISSUANCE_ENABLED="true";assert.equal(await issueCommercialInvoice(cid,4,i.digest,true),false,"workflow verification hold remains");
+  process.env.CREATIVE_COMMERCIAL_INVOICE_WORKFLOW_VERIFIED="true";
+  await jc.updateOne({_id:cid},{$set:{status:"ready"}});
+  assert.equal(await issueCommercialInvoice(cid,4,i.digest,true),false,"completed supply required");
+  await jc.updateOne({_id:cid},{$set:{status:"completed"}});
+  const issuedAttempts=await Promise.all([issueCommercialInvoice(cid,4,i.digest,true),issueCommercialInvoice(cid,4,i.digest,true)]);
+  assert.equal(issuedAttempts.filter(Boolean).length,1,"only one immutable invoice issued");
+  assert.ok((await qc.findOne({_id:cid})).commercialIssuedInvoice);
+  delete process.env.CREATIVE_COMMERCIAL_INVOICE_WORKFLOW_VERIFIED;
+  delete process.env.CREATIVE_COMMERCIAL_INVOICE_ISSUANCE_ENABLED;
   const issuedResponse=await request(invoiceDownload);assert.equal(issuedResponse.status,200);assert.match(await issuedResponse.text(),/Invoice total: £10.00/);
   cookie("zc_customer_session",otherToken);assert.equal((await request(invoiceDownload)).status,404);
   cookie("zc_customer_session","");assert.equal((await request(agreementDownload)).status,404);assert.equal((await request(invoiceDownload)).status,404);
