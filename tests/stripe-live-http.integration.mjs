@@ -23,9 +23,9 @@ test("actual Next HTTP receipt security and catalogue availability",{timeout:240
   await db.collection("creative_job_finances").insertOne({_id:id,quoteReference:ref,totalPence:1000,depositPence:400,revision:2,stripeLiveLock:{accountId,customerId,quoteRevision:1,approvedTotalPence:1000,approvedBy:"fixture",approvedAt:now},stripeLiveSettled:[{reservationId,sessionId,intentId,accountId,amountPence:400,purpose:"deposit",settledAt:now}],entries:[{id:"stripe-payment:"+intentId,kind:"payment",amountPence:400,date:now.toISOString().slice(0,10),stripeLive:{accountId,intentId,chargeId}}]});
   await db.collection("creative_stripe_live_bindings").insertOne({_id:intentId,sessionId,accountId,jobId:id,customerId,quoteRevision:1,amountPence:400,clientReference:reservationId});
   const env={PATH:process.env.PATH,HOME:process.env.HOME,CI:"true",NEXT_TELEMETRY_DISABLED:"1",MONGODB_URI:uri,MONGODB_DB:"ziprus_creative",VERCEL_ENV:"production",CREATIVE_STRIPE_LIVE_WEBHOOK_INTAKE_ENABLED:"false",CREATIVE_STRIPE_LIVE_POSTING_ENABLED:"false",CREATIVE_STRIPE_LIVE_CHECKOUT_ENABLED:"false",CREATIVE_STRIPE_LIVE_MAIL_ENABLED:"false"};
-  server=spawn(process.execPath,["node_modules/next/dist/bin/next","dev","--hostname","127.0.0.1","--port","3199"],{env,stdio:["ignore","pipe","pipe"]});
+  server=spawn(process.execPath,["node_modules/next/dist/bin/next","dev","--hostname","localhost","--port","3199"],{env,stdio:["ignore","pipe","pipe"]});
   for(const stream of [server.stdout,server.stderr])stream.on("data",v=>{logs=(logs+String(v)).slice(-12000);});
-  const origin="http://127.0.0.1:3199",url=origin+"/api/account/quotation-receipt/"+id+"?mode=deposit";
+  const origin="http://localhost:3199",url=origin+"/api/account/quotation-receipt/"+id+"?mode=deposit";
   let ready=false;
   for(let i=0;i<90;i++){
    if(server.exitCode!==null)break;
@@ -52,11 +52,14 @@ test("actual Next HTTP receipt security and catalogue availability",{timeout:240
   await services.insertOne(serviceRow);
   await business.insertOne({_id:offering,kind:"complete",name:"Fixture offering",description:"Fixture only",includes:"Fixture deliverable",guidePrice:"",alt:"Fixture",slot:null,published:true,availability:"available",order:999,seoTitle:"Fixture offering",seoDescription:"Fixture only"});
   const basket=async()=>{const r=await request(undefined,origin+"/api/shop/basket?id="+product+"&id="+pack);assert.equal(r.status,200);assert.equal(r.headers.get("cache-control"),"no-store");return (await r.json()).items.map(o=>o.id).sort();};
-  const post=async(path,body)=>fetch(origin+path,{method:"POST",headers:{"content-type":"application/json",origin,"x-vercel-forwarded-for":"127.0.0.1"},body:JSON.stringify(body),signal:AbortSignal.timeout(30000)});
+  const post=async(path,body,requestOrigin=origin)=>fetch(origin+path,{method:"POST",headers:{"content-type":"application/json",origin:requestOrigin,"x-vercel-forwarded-for":"127.0.0.1"},body:JSON.stringify(body),signal:AbortSignal.timeout(30000)});
   const customer={name:"Fixture Customer",email:"catalogue-"+id+"@example.test",phone:"07700900000"};
   const order=(key,requestId=randomUUID())=>({...customer,requestId,items:[{id:key,quantity:1,design:"ready",printType:"",colour:""}]});
   const idea=(source)=>({...customer,requestId:randomUUID(),title:"Fixture enquiry",description:"Fixture requirement only",source});
   assert.deepEqual(await basket(),[product,pack].sort());
+  // The Next dev URL and browser Origin must use the same hostname. A foreign origin still fails closed.
+  assert.equal((await post("/api/shop/orders",order(product),"https://foreign.example.test")).status,403);
+  assert.equal((await post("/api/shop/ideas",idea("business:"+service),"https://foreign.example.test")).status,403);
   const old=order(product);const accepted=await post("/api/shop/orders",old);assert.equal(accepted.status,201,await accepted.clone().text());const oldReference=(await accepted.json()).reference;
   await offers.updateOne({_id:product},{$set:{published:false,availability:"unavailable"}});
   assert.deepEqual(await basket(),[pack]);
