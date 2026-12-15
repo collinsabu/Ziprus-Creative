@@ -1,13 +1,13 @@
 import {redirect} from "next/navigation";
 import {revalidatePath,updateTag} from "next/cache";
-import {currentStaff,type Staff} from "@/lib/cms-auth";
+import {currentStaff,canManageFooter} from "@/lib/cms-auth";
 import {footerCollection,readFooter,footerLinkOptions,socialOptions,safeSocial,validPhone,validEmail,type FooterSettings} from "@/lib/footer-settings";
 import Link from "next/link";
 import {FooterLogoManager} from "./footer-logo-manager";
 import {BrandImage} from "@/components/brand-image";
 import {mediaConfigured} from "@/lib/brand-media";
 import {safeFooterLogo} from "@/lib/footer-settings";
-export function canManageFooter(user:Staff|null){return !!user&&!user.mustChange&&(user.role==="owner"||user.role==="manager");}
+export {canManageFooter} from "@/lib/cms-auth";
 async function saveFooter(form:FormData){
  "use server";
  const user=await currentStaff();if(!canManageFooter(user))redirect("/admin?error=forbidden");

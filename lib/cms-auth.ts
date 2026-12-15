@@ -29,3 +29,5 @@ export async function endSession(){const jar=await cookies();const token=jar.get
 export function canManageMedia(user:Staff|null){return Boolean(user&&!user.mustChange&&["owner","manager","content"].includes(user.role));}
 export async function isAdmin(){return canManageMedia(await currentStaff());}
 export async function ensureIndexes(){const db=await getDatabase();await Promise.all([db.collection("staff_users").createIndex({email:1},{unique:true}),db.collection("staff_sessions").createIndex({expiresAt:1},{expireAfterSeconds:0}),db.collection("staff_login_attempts").createIndex({expiresAt:1},{expireAfterSeconds:0})]);}
+
+export function canManageFooter(user:Staff|null){return !!user&&!user.mustChange&&(user.role==="owner"||user.role==="manager");}

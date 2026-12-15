@@ -246,6 +246,64 @@ test("commercial handlers: real DB, simulated request sessions, mocked provider 
   cookie("zc_staff_session",staffToken);
   for(const state of ["available","unavailable","archived","available"]){await redirectTo(setOfferAvailability,status(state),/notice=saved/);const row=await offerCol.findOne({_id:slug});assert.equal(row.availability,state);assert.equal(row.published,state==="available");assert.equal(row.pricePence,1200);}
   await redirectTo(setOfferAvailability,status("delete"),/error=catalogue/);assert.equal((await offerCol.findOne({_id:slug})).published,true);
+  // Verify the remaining existing business catalogue actions, not a second CRUD implementation.
+  const {saveServiceSettings,setServiceAvailability,saveBusinessOffering,setOfferingAvailability}=await import("../app/admin/business-catalogue-actions.ts");
+  const {readServices,getServices}=await import("../lib/business-services.ts");
+  const {readOfferings,getOfferings}=await import("../lib/business-offerings.ts");
+  const sc=db.collection("website_business_services"),bc=db.collection("website_business_offerings");
+  const sid="service-fixture-"+id,bid="offering-fixture-"+id,group="design-group-"+id,child="design-child-"+id;
+  const common={name:"Fixture business service",description:"Fixture only",includes:"Fixture deliverable",alt:"Fixture artwork",seoTitle:"Fixture service",seoDescription:"Fixture only",order:"100",availability:"draft"};
+  const serviceInput={...common,mode:"service",create:"yes",id:sid,detail:"Fixture detail",keywords:"fixture"};
+  const offeringInput={...common,create:"yes",id:bid,kind:"complete",guidePrice:"From £120"};
+  const stateForm=(id,availability)=>form({id,availability});
+  cookie("zc_staff_session","");
+  await redirectTo(saveServiceSettings,form(serviceInput),/error=forbidden/);
+  await redirectTo(saveBusinessOffering,form(offeringInput),/error=forbidden/);
+  assert.equal(await sc.countDocuments({_id:sid}),0);assert.equal(await bc.countDocuments({_id:bid}),0);
+  cookie("zc_staff_session",managerToken);
+  await redirectTo(saveServiceSettings,form({...serviceInput,id:"enquire"}),/error=services/);
+  await redirectTo(saveServiceSettings,form(serviceInput),/notice=services-saved/);
+  await redirectTo(saveServiceSettings,form({...serviceInput,name:"Duplicate"}),/error=services/);
+  assert.equal((await readServices()).find(s=>s.id===sid).name,common.name);
+  assert.equal((await sc.findOne({_id:sid})).published,false);
+  await redirectTo(saveBusinessOffering,form(offeringInput),/notice=services-saved/);
+  await redirectTo(saveBusinessOffering,form({...offeringInput,name:"Duplicate"}),/error=services/);
+  assert.equal((await readOfferings()).find(o=>o._id===bid).guidePrice,"From £120");
+  assert.equal((await bc.findOne({_id:bid})).published,false);
+  cookie("zc_staff_session","");
+  await redirectTo(setServiceAvailability,stateForm(sid,"available"),/error=forbidden/);
+  await redirectTo(setOfferingAvailability,stateForm(bid,"available"),/error=forbidden/);
+  assert.equal((await sc.findOne({_id:sid})).published,false);assert.equal((await bc.findOne({_id:bid})).published,false);
+  cookie("zc_staff_session",staffToken);
+  for(const state of ["available","unavailable","archived","available"]){
+   await redirectTo(setServiceAvailability,stateForm(sid,state),/notice=services-saved/);
+   await redirectTo(setOfferingAvailability,stateForm(bid,state),/notice=services-saved/);
+   const sr=await sc.findOne({_id:sid}),br=await bc.findOne({_id:bid});
+   assert.equal(sr.availability,state);assert.equal(br.availability,state);
+   assert.equal(sr.published,state==="available");assert.equal(br.published,state==="available");
+   assert.equal((await getServices()).some(s=>s.id===sid&&s.published),state==="available");
+   assert.equal((await getOfferings()).some(o=>o._id===bid),state==="available");
+   assert.equal(br.guidePrice,"From £120");
+  }
+  await redirectTo(saveServiceSettings,form({...serviceInput,create:"",name:"Updated fixture service",availability:"available"}),/notice=services-saved/);
+  await redirectTo(saveBusinessOffering,form({...offeringInput,create:"",name:"Updated fixture offering",availability:"available"}),/notice=services-saved/);
+  assert.equal((await sc.findOne({_id:sid})).name,"Updated fixture service");assert.equal((await bc.findOne({_id:bid})).name,"Updated fixture offering");
+  await redirectTo(setServiceAvailability,stateForm(sid,"delete"),/error=services/);
+  await redirectTo(setOfferingAvailability,stateForm(bid,"delete"),/error=services/);
+  await redirectTo(saveBusinessOffering,form({...offeringInput,id:child,kind:"design-item",availability:"available"}),/error=services/);
+  await redirectTo(saveBusinessOffering,form({...offeringInput,id:group,kind:"design",availability:"available"}),/notice=services-saved/);
+  await redirectTo(saveBusinessOffering,form({...offeringInput,id:child,kind:"design-item",designGroupId:group,availability:"available"}),/notice=services-saved/);
+  assert.equal((await getOfferings()).some(o=>o._id===child),true);
+  await redirectTo(setOfferingAvailability,stateForm(group,"archived"),/notice=services-saved/);
+  assert.equal((await getOfferings()).some(o=>o._id===child),false);
+  await redirectTo(setOfferingAvailability,stateForm(group,"available"),/notice=services-saved/);
+  assert.equal((await getOfferings()).some(o=>o._id===child),true);
+  // A seeded service must retain its original content when first archived and restored.
+  const oldService=(await readServices()).find(s=>s.id==="website-development");
+  await redirectTo(setServiceAvailability,stateForm(oldService.id,"archived"),/notice=services-saved/);
+  assert.equal((await readServices()).find(s=>s.id===oldService.id).name,oldService.name);
+  await redirectTo(setServiceAvailability,stateForm(oldService.id,"available"),/notice=services-saved/);
+  assert.equal((await readServices()).find(s=>s.id===oldService.id).published,true);
   assert.deepEqual(unexpected,[]);
  }finally{
   // CI removes the disposable container. Do not drop any database by name here.
