@@ -7,3 +7,6 @@ export const commercialBusiness = {
  website:"https://zipruscreative.co.uk",
  vatRegistered:false,
 } as const;
+
+// Business telephone confirmed by owner on 14 December 2026; separate from historical invoice/agreement fingerprints.
+export const commercialPhone={display:"07862 772070",tel:"+447862772070"} as const;
