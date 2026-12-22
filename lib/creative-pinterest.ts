@@ -3,7 +3,7 @@ import {createCipheriv,createDecipheriv,createHash,randomBytes,timingSafeEqual} 
 import {cookies} from "next/headers";
 import {currentStaff,SESSION_COOKIE,staffCollection} from "@/lib/cms-auth";
 import {getDatabase} from "@/lib/mongodb";
-import {communicationStaff} from "@/lib/creative-communication";
+import {communicationStaff,safeSocialArtwork} from "@/lib/creative-communication";
 export const pinterestCallback="https://zipruscreative.co.uk/api/auth/pinterest/callback";
 export const pinterestReturn="https://zipruscreative.co.uk/admin?section=communication&view=connections";
 export const pinterestCookie="zc_pinterest_oauth";
@@ -127,17 +127,39 @@ export async function pinterestAnalytics(){
   return {from,to,values};
  }catch{return {from,to,values:null};}
 }
-/** Preflight checks the current account and board ownership, then returns a single-use posting operation. */
+/** Fetch only approved company artwork; bound the download before base64 encoding.
+ * Direct image bytes avoid relying on Pinterest to fetch the Cloudinary URL. */
+async function pinImageData(original:string){
+ if(!original||!safeSocialArtwork(original))throw Error("invalid-artwork");
+ const url=original.replace("/image/upload/","/image/upload/c_limit,w_1600,h_1600,f_jpg,q_auto:good/");
+ const r=await fetch(url,{cache:"no-store",redirect:"error",signal:AbortSignal.timeout(12000),headers:{Accept:"image/jpeg"}});
+ const max=3*1024*1024;
+ if(!r.ok||r.headers.get("content-type")?.split(";")[0].trim().toLowerCase()!=="image/jpeg"||Number(r.headers.get("content-length"))>max||!r.body)throw Error("image-unavailable");
+ const reader=r.body.getReader(),chunks:Buffer[]=[];let size=0;
+ try{for(;;){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>max){await reader.cancel();throw Error("image-too-large");}chunks.push(Buffer.from(value));}}finally{reader.releaseLock();}
+ const data=Buffer.concat(chunks,size);
+ if(size<4||data[0]!==0xff||data[1]!==0xd8||data[2]!==0xff||data[size-2]!==0xff||data[size-1]!==0xd9)throw Error("image-invalid");
+ return data.toString("base64");
+}
+export class PinterestTrialResponseError extends Error{
+ constructor(public readonly httpStatus:number,public readonly providerCode:number|undefined){super("pinterest-provider-response");}
+}
+/** Preflight checks the current account, board ownership and image before a single-use posting operation. */
 export async function preparePinterestTrial(boardId:string,boardName:string,payload:{title:string;description:string;link:string;imageUrl:string;alt:string}){
  if(!pinId(boardId))throw Error("invalid-board");
  const c=await pinterestCredential(true),account=await pinterestGet("user_account",c.token);
  if(typeof account.username!=="string"||account.username.toLowerCase()!==c.username)throw Error("wrong-account");
  const b=ownPublicBoard(await pinterestGet("boards/"+boardId,c.token),c.username);
  if(!b||b.name!==boardName)throw Error("invalid-board");
+ const imageData=await pinImageData(payload.imageUrl);
  return async()=>{
   const current=await pinterestCredential(true);if(current.nonce!==c.nonce)throw Error("connection-changed");
-  const r=await fetch("https://api.pinterest.com/v5/pins",{method:"POST",headers:{Authorization:"Bearer "+current.token,"Content-Type":"application/json"},body:JSON.stringify({board_id:b.id,title:payload.title,description:payload.description,link:payload.link,alt_text:payload.alt,media_source:{source_type:"image_url",url:payload.imageUrl}}),cache:"no-store",redirect:"error",signal:AbortSignal.timeout(15000)});
-  if(!r.ok)throw Error("publication-unconfirmed");
-  const d=await r.json();if(!pinId(d.id))throw Error("publication-unconfirmed");return d.id;
+  const r=await fetch("https://api.pinterest.com/v5/pins",{method:"POST",headers:{Authorization:"Bearer "+current.token,"Content-Type":"application/json",Accept:"application/json"},body:JSON.stringify({board_id:b.id,title:payload.title,description:payload.description,link:payload.link,alt_text:payload.alt,media_source:{source_type:"image_base64",content_type:"image/jpeg",data:imageData}}),cache:"no-store",redirect:"error",signal:AbortSignal.timeout(15000)});
+  if(!r.ok){
+   let providerCode:number|undefined;
+   try{const body=await r.json();if(Number.isSafeInteger(body?.code)&&body.code>=0&&body.code<=10000000)providerCode=body.code;}catch{}
+   throw new PinterestTrialResponseError(r.status,providerCode);
+  }
+  const d=await r.json();if(!pinId(d.id))throw new PinterestTrialResponseError(r.status,undefined);return d.id;
  };
 }

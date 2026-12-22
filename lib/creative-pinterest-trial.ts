@@ -2,7 +2,7 @@ import "server-only";
 import {randomUUID} from "node:crypto";
 import {contentDrafts,safeSocialArtwork,type ContentDraft} from "@/lib/creative-communication";
 import {validProjectId} from "@/lib/customer-projects";
-import {pinterestOwner,preparePinterestTrial,pinterestTrialEnabled} from "@/lib/creative-pinterest";
+import {pinterestOwner,preparePinterestTrial,pinterestTrialEnabled,PinterestTrialResponseError} from "@/lib/creative-pinterest";
 
 export function trialDraftIssue(d:ContentDraft){
  if(d.channel!=="pinterest"||!["draft","planned"].includes(d.status)||d.pinterestTrial)return "Use a saved Pin draft without an earlier test attempt.";
@@ -17,17 +17,18 @@ export async function testPinterestDraft(id:string,revision:number,boardId:strin
  const col=await contentDrafts(),d=await col.findOne({_id:id,revision,channel:"pinterest",status:{$in:["draft","planned"]},pinterestTrial:{$exists:false}});
  if(!d||trialDraftIssue(d))return "blocked";
  let send:()=>Promise<string>;
- try{send=await preparePinterestTrial(boardId,d.pinterestBoard!,{title:d.title,description:d.caption,link:d.pinterestLink!,imageUrl:d.artworkUrl!.replace("/image/upload/","/image/upload/f_jpg/"),alt:d.artworkAlt!});}catch{return "blocked";}
+ try{send=await preparePinterestTrial(boardId,d.pinterestBoard!,{title:d.title,description:d.caption,link:d.pinterestLink!,imageUrl:d.artworkUrl!,alt:d.artworkAlt!});}catch(e){const reason=e instanceof Error&&["invalid-board","wrong-account","invalid-artwork","image-unavailable","image-too-large","image-invalid","not-authorised","not-ready"].includes(e.message)?e.message:"preflight-unavailable";console.warn("Pinterest trial preflight blocked",{reason});return "blocked";}
  if(!await pinterestOwner())return "blocked";
  const attemptId=randomUUID(),now=new Date();
  const locked=await col.updateOne({_id:id,revision,channel:"pinterest",status:{$in:["draft","planned"]},pinterestTrial:{$exists:false}},{$set:{pinterestTrial:{attemptId,status:"sending",boardId,boardName:d.pinterestBoard!,startedAt:now},updatedAt:now,updatedBy:owner._id},$inc:{revision:1}});
  if(locked.modifiedCount!==1)return "blocked";
  const filter={_id:id,"pinterestTrial.attemptId":attemptId,"pinterestTrial.status":"sending" as const};
+ let httpStatus:number|undefined,providerCode:number|undefined;
  try{
   const pinId=await send();
   const saved=await col.updateOne(filter,{$set:{"pinterestTrial.status":"accepted","pinterestTrial.pinId":pinId,"pinterestTrial.finishedAt":new Date()},$inc:{revision:1}});
   if(saved.modifiedCount===1)return "accepted";
- }catch{}
- try{await col.updateOne(filter,{$set:{"pinterestTrial.status":"uncertain","pinterestTrial.finishedAt":new Date()},$inc:{revision:1}});}catch{}
+ }catch(e){if(e instanceof PinterestTrialResponseError){httpStatus=e.httpStatus;providerCode=e.providerCode;}console.warn("Pinterest trial result unconfirmed",{attemptId,httpStatus,providerCode,reason:httpStatus?"provider-response":"transport-or-save"});}
+ try{await col.updateOne(filter,{$set:{"pinterestTrial.status":"uncertain","pinterestTrial.finishedAt":new Date(),...(httpStatus===undefined?{}:{"pinterestTrial.httpStatus":httpStatus}),...(providerCode===undefined?{}:{"pinterestTrial.providerCode":providerCode})},$inc:{revision:1}});}catch{console.warn("Pinterest trial result could not be stored",{attemptId});}
  return "uncertain";
 }
