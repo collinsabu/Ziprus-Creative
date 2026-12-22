@@ -22,3 +22,6 @@ Read-only OAuth and exact company administrator verification succeeded. Enable `
 
 ## Simplified composer
 The owner can now write text and click Post now directly without saving first. Confirmation is required before a real company-page test. The same server action first saves the current text in the planner, then submits only that saved revision through the existing owner-only test lock. Repeated submissions, other channels, stale revisions, missing consent and attachments are blocked. Save draft remains separate; manual media and reminder options are collapsed.
+
+## Single-image Development Tier test (22 December 2026)
+The owner-confirmed composer now supports one approved company image in addition to text. The service converts approved Cloudinary artwork to a bounded image, initializes a LinkedIn Images API upload, uploads only to the validated LinkedIn upload host, and verifies asset ownership and availability before claiming and posting the saved draft revision. Image description is sent as altText. Failed image preparation cannot create a public post. No video API posting, scheduler, routine publishing, or automatic retry is enabled. Verify one real owner-confirmed image post before Standard Tier submission. The compact editor's Post now action is at the bottom; media, settings and manual tools remain separate.

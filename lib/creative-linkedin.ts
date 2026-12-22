@@ -3,7 +3,7 @@ import {createCipheriv,createDecipheriv,createHash,randomBytes,timingSafeEqual} 
 import {cookies} from "next/headers";
 import {currentStaff,SESSION_COOKIE,staffCollection} from "@/lib/cms-auth";
 import {getDatabase} from "@/lib/mongodb";
-import {communicationStaff} from "@/lib/creative-communication";
+import {communicationStaff,safeSocialArtwork} from "@/lib/creative-communication";
 export const linkedinCallback="https://zipruscreative.co.uk/api/auth/linkedin/callback";
 export const linkedinReturn="https://zipruscreative.co.uk/admin?section=communication&view=connections";
 export const linkedinCookie="zc_linkedin_oauth";
@@ -91,17 +91,58 @@ export async function checkLinkedIn(){
 }
 export async function removeLinkedIn(){const owner=await linkedinOwner();if(!owner)throw Error("forbidden");await (await states()).deleteMany({staffId:owner._id});await (await connections()).deleteOne({_id:"linkedin"});}
 
+/** Convert approved public company artwork to a bounded JPEG for the LinkedIn Images API. */
+async function linkedinImageBytes(value:string){
+ if(!value||!safeSocialArtwork(value))throw Error("invalid-artwork");
+ const url=new URL(value);
+ url.pathname=url.pathname.replace("/image/upload/","/image/upload/f_jpg,c_limit,w_2048,h_2048,q_auto:good/");
+ const res=await fetch(url,{cache:"no-store",redirect:"error",signal:AbortSignal.timeout(10000)});
+ const limit=5*1024*1024,declared=Number(res.headers.get("content-length")||0),mime=(res.headers.get("content-type")||"").split(";")[0].trim().toLowerCase();
+ if(!res.ok||declared>limit||!["image/jpeg","image/png"].includes(mime)||!res.body)throw Error("artwork-download");
+ const reader=res.body.getReader(),chunks:Uint8Array[]=[];let length=0;
+ try{while(true){const {done,value}=await reader.read();if(done)break;if(!value)continue;length+=value.byteLength;if(length>limit){await reader.cancel();throw Error("artwork-too-large");}chunks.push(value);}}finally{reader.releaseLock();}
+ const bytes=Buffer.concat(chunks,length);
+ const jpeg=bytes.length>3&&bytes[0]===0xff&&bytes[1]===0xd8&&bytes[2]===0xff;
+ const png=bytes.length>8&&bytes.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10]));
+ if(!(mime==="image/jpeg"?jpeg:png))throw Error("artwork-invalid");
+ return {bytes:new Uint8Array(bytes).buffer,mime};
+}
+async function prepareLinkedInImage(c:Config,token:string,artwork:{url:string;altText:string}){
+ if(!artwork.altText.trim()||artwork.altText.length>180)throw Error("artwork-alt");
+ const asset=await linkedinImageBytes(artwork.url),author="urn:li:organization:"+c.org;
+ const headers={Authorization:"Bearer "+token,"LinkedIn-Version":c.version,"X-Restli-Protocol-Version":"2.0.0"};
+ const init=await fetch("https://api.linkedin.com/rest/images?action=initializeUpload",{method:"POST",headers:{...headers,"Content-Type":"application/json"},body:JSON.stringify({initializeUploadRequest:{owner:author}}),cache:"no-store",redirect:"error",signal:AbortSignal.timeout(8000)});
+ if(!init.ok)throw Error("linkedin-image-init");
+ const result=(await init.json()).value;
+ if(!result||typeof result.image!=="string"||!/^urn:li:image:[A-Za-z0-9_-]{1,100}$/.test(result.image)||typeof result.uploadUrl!=="string"||result.uploadUrl.length>4096||typeof result.uploadUrlExpiresAt!=="number"||result.uploadUrlExpiresAt<=Date.now())throw Error("linkedin-image-init");
+ const uploadUrl=new URL(result.uploadUrl);
+ if(uploadUrl.origin!=="https://www.linkedin.com"||uploadUrl.username||uploadUrl.password||!uploadUrl.pathname.startsWith("/dms-uploads/")||uploadUrl.hash)throw Error("linkedin-image-upload-url");
+ const uploaded=await fetch(uploadUrl,{method:"PUT",headers:{Authorization:"Bearer "+token,"Content-Type":asset.mime},body:asset.bytes,cache:"no-store",redirect:"error",signal:AbortSignal.timeout(12000)});
+ if(!uploaded.ok)throw Error("linkedin-image-upload");
+ for(let attempt=0;attempt<4;attempt++){
+  if(attempt)await new Promise(resolve=>setTimeout(resolve,1200));
+  const check=await fetch("https://api.linkedin.com/rest/images/"+encodeURIComponent(result.image),{headers,cache:"no-store",redirect:"error",signal:AbortSignal.timeout(5000)});
+  if(!check.ok)throw Error("linkedin-image-status");
+  const image=await check.json();
+  if(image.id!==result.image||image.owner!==author)throw Error("linkedin-image-owner");
+  if(image.status==="AVAILABLE")return {id:result.image as string,altText:artwork.altText.trim()};
+  if(!["WAITING_UPLOAD","PROCESSING"].includes(image.status))throw Error("linkedin-image-processing");
+ }
+ throw Error("linkedin-image-not-ready");
+}
+
 /** Development Tier test only. No scheduler, automatic retry or arbitrary author. */
-export async function prepareLinkedInTextTest(caption:string){
+export async function prepareLinkedInTextTest(caption:string,artwork?:{url:string;altText:string}){
  const c=config(),owner=await linkedinOwner();if(!c||!owner||!linkedinTestEnabled()||!caption.trim()||caption.length>3000)throw Error("not-ready");
  const col=await connections(),r=await col.findOne({_id:"linkedin",clientId:c.client,organizationId:c.org,status:"verified",publishGranted:true,expiresAt:{$gt:new Date()}});
  if(!r)throw Error("reconnect-required");
  const token=unseal(r.encryptedAccess,c.key);
  await verifyOrg(c,token);
+ const media=artwork?await prepareLinkedInImage(c,token,artwork):null;
  return async()=>{
   const current=await linkedinOwner();
   if(!current||current._id!==owner._id||!linkedinTestEnabled()||!await col.findOne({_id:"linkedin",nonce:r.nonce,clientId:c.client,organizationId:c.org,status:"verified",publishGranted:true,expiresAt:{$gt:new Date()}},{projection:{_id:1}}))throw Error("connection-changed");
-  const res=await fetch("https://api.linkedin.com/rest/posts",{method:"POST",headers:{Authorization:"Bearer "+token,"LinkedIn-Version":c.version,"X-Restli-Protocol-Version":"2.0.0","Content-Type":"application/json"},body:JSON.stringify({author:"urn:li:organization:"+c.org,commentary:caption,visibility:"PUBLIC",distribution:{feedDistribution:"MAIN_FEED",targetEntities:[],thirdPartyDistributionChannels:[]},lifecycleState:"PUBLISHED",isReshareDisabledByAuthor:false}),cache:"no-store",redirect:"error",signal:AbortSignal.timeout(15000)});
+  const res=await fetch("https://api.linkedin.com/rest/posts",{method:"POST",headers:{Authorization:"Bearer "+token,"LinkedIn-Version":c.version,"X-Restli-Protocol-Version":"2.0.0","Content-Type":"application/json"},body:JSON.stringify({author:"urn:li:organization:"+c.org,commentary:caption,...(media?{content:{media}}:{}),visibility:"PUBLIC",distribution:{feedDistribution:"MAIN_FEED",targetEntities:[],thirdPartyDistributionChannels:[]},lifecycleState:"PUBLISHED",isReshareDisabledByAuthor:false}),cache:"no-store",redirect:"error",signal:AbortSignal.timeout(15000)});
   if(res.status!==201){console.warn("LinkedIn Development test provider response",{httpStatus:res.status});throw Error("provider-unconfirmed");}
   const id=res.headers.get("x-restli-id")||"";
   if(!/^urn:li:(?:share|ugcPost):[0-9]{1,40}$/.test(id))throw Error("provider-id-unconfirmed");
