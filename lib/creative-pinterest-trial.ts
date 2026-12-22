@@ -2,7 +2,7 @@ import "server-only";
 import {randomUUID} from "node:crypto";
 import {contentDrafts,safeSocialArtwork,type ContentDraft} from "@/lib/creative-communication";
 import {validProjectId} from "@/lib/customer-projects";
-import {pinterestOwner,preparePinterestTrial,pinterestTrialEnabled,PinterestTrialResponseError} from "@/lib/creative-pinterest";
+import {pinterestOwner,preparePinterestTrial,pinterestTrialEnabled,pinterestSandboxBoardName,PinterestTrialResponseError} from "@/lib/creative-pinterest";
 
 export function trialDraftIssue(d:ContentDraft){
  if(d.channel!=="pinterest"||!["draft","planned"].includes(d.status)||d.pinterestTrial)return "Use a saved Pin draft without an earlier test attempt.";
@@ -17,10 +17,10 @@ export async function testPinterestDraft(id:string,revision:number,boardId:strin
  const col=await contentDrafts(),d=await col.findOne({_id:id,revision,channel:"pinterest",status:{$in:["draft","planned"]},pinterestTrial:{$exists:false}});
  if(!d||trialDraftIssue(d))return "blocked";
  let send:()=>Promise<string>;
- try{send=await preparePinterestTrial(boardId,d.pinterestBoard!,{title:d.title,description:d.caption,link:d.pinterestLink!,imageUrl:d.artworkUrl!,alt:d.artworkAlt!});}catch(e){const reason=e instanceof Error&&["invalid-board","wrong-account","invalid-artwork","image-unavailable","image-too-large","image-invalid","not-authorised","not-ready"].includes(e.message)?e.message:"preflight-unavailable";console.warn("Pinterest trial preflight blocked",{reason});return "blocked";}
+ try{send=await preparePinterestTrial(boardId,pinterestSandboxBoardName,{title:d.title,description:d.caption,link:d.pinterestLink!,imageUrl:d.artworkUrl!,alt:d.artworkAlt!});}catch(e){const reason=e instanceof Error&&["invalid-board","wrong-account","invalid-artwork","image-unavailable","image-too-large","image-invalid","not-authorised","not-ready"].includes(e.message)?e.message:"preflight-unavailable";console.warn("Pinterest trial preflight blocked",{reason});return "blocked";}
  if(!await pinterestOwner())return "blocked";
  const attemptId=randomUUID(),now=new Date();
- const locked=await col.updateOne({_id:id,revision,channel:"pinterest",status:{$in:["draft","planned"]},pinterestTrial:{$exists:false}},{$set:{pinterestTrial:{attemptId,status:"sending",boardId,boardName:d.pinterestBoard!,startedAt:now},updatedAt:now,updatedBy:owner._id},$inc:{revision:1}});
+ const locked=await col.updateOne({_id:id,revision,channel:"pinterest",status:{$in:["draft","planned"]},pinterestTrial:{$exists:false}},{$set:{pinterestTrial:{attemptId,status:"sending",boardId,boardName:pinterestSandboxBoardName,environment:"sandbox",startedAt:now},updatedAt:now,updatedBy:owner._id},$inc:{revision:1}});
  if(locked.modifiedCount!==1)return "blocked";
  const filter={_id:id,"pinterestTrial.attemptId":attemptId,"pinterestTrial.status":"sending" as const};
  let httpStatus:number|undefined,providerCode:number|undefined;
