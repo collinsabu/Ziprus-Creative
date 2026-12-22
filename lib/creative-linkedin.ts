@@ -7,7 +7,9 @@ import {communicationStaff} from "@/lib/creative-communication";
 export const linkedinCallback="https://zipruscreative.co.uk/api/auth/linkedin/callback";
 export const linkedinReturn="https://zipruscreative.co.uk/admin?section=communication&view=connections";
 export const linkedinCookie="zc_linkedin_oauth";
-const scope="r_organization_admin";
+// LinkedIn Development Tier grants this scope for organisation-role verification.
+// This pilot still uses only read-only GET operations; the owner must consent.
+const scope="rw_organization_admin";
 const hash=(s:string)=>createHash("sha256").update(s).digest("hex");
 const aad=Buffer.from("ziprus-creative:linkedin:v1");
 const read=()=>({enabled:process.env.LINKEDIN_OAUTH_ENABLED==="true",client:process.env.LINKEDIN_CLIENT_ID?.trim()||"",secret:process.env.LINKEDIN_CLIENT_SECRET?.trim()||"",uri:process.env.LINKEDIN_REDIRECT_URI?.trim()||"",key:process.env.LINKEDIN_TOKEN_KEY?.trim()||"",org:process.env.LINKEDIN_ORGANIZATION_ID?.trim()||"",version:process.env.LINKEDIN_API_VERSION?.trim()||""});
@@ -37,7 +39,7 @@ async function verifyOrg(c:Config,access:string){
   const r=await fetch(u,{headers:{Authorization:"Bearer "+access,"LinkedIn-Version":c.version,"X-Restli-Protocol-Version":"2.0.0"},cache:"no-store",redirect:"error",signal:AbortSignal.timeout(8000)});
   if(!r.ok)throw Error("linkedin-role-check");const d=await r.json();
   if(!Array.isArray(d.elements))throw Error("linkedin-role-check");
-  if(d.elements.some((x:{organization?:unknown;role?:unknown;state?:unknown})=>x.organization===urn&&x.role==="ADMINISTRATOR"&&x.state==="APPROVED"))return;
+  if(d.elements.some((x:{organization?:unknown;organizationTarget?:unknown;role?:unknown;state?:unknown})=>(x.organization??x.organizationTarget)===urn&&x.role==="ADMINISTRATOR"&&x.state==="APPROVED"))return;
   if(d.elements.length<50)break;
  }
  throw Error("linkedin-org-not-authorised");
