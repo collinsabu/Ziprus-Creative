@@ -3,7 +3,7 @@ import {createCipheriv,createDecipheriv,createHash,randomBytes,timingSafeEqual} 
 import {cookies} from "next/headers";
 import {currentStaff,SESSION_COOKIE,staffCollection} from "@/lib/cms-auth";
 import {getDatabase} from "@/lib/mongodb";
-import {communicationStaff,safeSocialArtwork} from "@/lib/creative-communication";
+import {communicationStaff,contentDrafts,safeSocialArtwork} from "@/lib/creative-communication";
 export const linkedinCallback="https://zipruscreative.co.uk/api/auth/linkedin/callback";
 export const linkedinReturn="https://zipruscreative.co.uk/admin?section=communication&view=connections";
 export const linkedinCookie="zc_linkedin_oauth";
@@ -90,6 +90,19 @@ export async function checkLinkedIn(){
  catch{await col.updateOne(filter,{$set:{checkedAt:new Date(),status:"unavailable"}});throw Error("check-failed");}
 }
 export async function removeLinkedIn(){const owner=await linkedinOwner();if(!owner)throw Error("forbidden");await (await states()).deleteMany({staffId:owner._id});await (await connections()).deleteOne({_id:"linkedin"});}
+
+/** Owner-initiated local API data purging. Preserve owner-authored captions and irreversible post history status. */
+export async function purgeLinkedInStoredData(){
+ if(!await linkedinOwner()||read().enabled||linkedinTestEnabled())throw Error("disable-linkedin-first");
+ const drafts=await contentDrafts();
+ if(await drafts.findOne({channel:"linkedin",status:"publishing"},{projection:{_id:1}}))throw Error("publication-in-progress");
+ const statesCollection=await states(),connectionCollection=await connections();
+ const apiReferenceFilter={channel:"linkedin" as const,$or:[{providerPostId:{$exists:true}},{status:"published-api" as const,publishedUrl:{$exists:true}}]};
+ await statesCollection.deleteMany({});
+ await connectionCollection.deleteMany({});
+ await drafts.updateMany(apiReferenceFilter,{$unset:{providerPostId:"",publishedUrl:""},$inc:{revision:1}});
+ if(await statesCollection.countDocuments({})||await connectionCollection.countDocuments({})||await drafts.countDocuments(apiReferenceFilter))throw Error("purge-verification-failed");
+}
 
 /** Convert approved public company artwork to a bounded JPEG for the LinkedIn Images API. */
 async function linkedinImageBytes(value:string){
