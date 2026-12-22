@@ -1,0 +1,21 @@
+import Link from "next/link";
+import {pinterestOwner,pinterestStatus,pinterestTrialEnabled,pinterestAnalytics} from "@/lib/creative-pinterest";
+import {trialDraftIssue} from "@/lib/creative-pinterest-trial";
+import type {ContentDraft} from "@/lib/creative-communication";
+import {pinterestTestPin} from "./pinterest-actions";
+const root="/admin?section=communication";
+type BoardResult={boards:{id:string;name:string}[];complete:boolean}|null;
+export async function PinterestTrialPanel({draft,boards}:{draft:ContentDraft;boards:BoardResult}){
+ if(draft.channel!=="pinterest"||!await pinterestOwner())return null;
+ const t=draft.pinterestTrial;
+ if(t)return <section className="connection-progress-form"><h3>Trial test result</h3><p>{t.status==="accepted"?"Pinterest accepted the test Pin. While Trial access applies, API-created Pins are visible only to the creator.":t.status==="sending"?"Test request may still be running. Check Pinterest before attempting another Pin.":"Pinterest did not confirm the result. Check your account for the Pin; no automatic retry is allowed."}</p><small>Board: {t.boardName}</small>{t.pinId&&<a className="sales-open-link" href={"https://www.pinterest.com/pin/"+t.pinId+"/"} target="_blank" rel="noopener noreferrer">View test Pin ↗</a>}<small>Test attempts are separate from public publishing and do not mark the content plan as published.</small></section>;
+ if(!["draft","planned"].includes(draft.status))return null;
+ const s=await pinterestStatus(),issue=trialDraftIssue(draft),matches=boards?.boards.filter(b=>b.name===draft.pinterestBoard)||[];
+ return <section className="connection-progress-form"><h3>Test Pinterest publishing</h3><p className="overview-note">Uses the saved version of your Pin. Trial access limits visibility to the creator. This is a one-off test, not scheduled or public publishing.</p>{!pinterestTrialEnabled()?<p>Trial publishing is disabled.</p>:s.record?.status!=="verified"||!s.record.trialWriteGranted?<><p>Reconnect your account and approve the Pin publishing permission.</p><Link className="action secondary" href={root+"&view=connections"}>Manage connection</Link></>:issue?<p>{issue}</p>:!matches.length?<p>No matching owned public board was found. {boards&&!boards.complete?"Board list was incomplete. ":""}Choose an existing board and save the draft again.</p>:<form action={pinterestTestPin} className="staff-form"><input type="hidden" name="id" value={draft._id}/><input type="hidden" name="revision" value={draft.revision}/><label>Destination board<select name="boardId" required defaultValue={matches.length===1?matches[0].id:""}><option value="">Choose the board</option>{matches.map(b=><option key={b.id} value={b.id}>{b.name}{matches.length>1?" · "+b.id:""}</option>)}</select></label><label><span><input name="confirmed" type="checkbox" required/> I confirm this exact saved Pin uses our own approved marketing artwork and I want to create a test Pin on the selected board. My app still has Trial access.</span></label><button className="action" type="submit">Create test Pin</button></form>}</section>;
+}
+const metricNames={IMPRESSION:"Impressions",SAVE:"Saves",PIN_CLICK:"Pin clicks",OUTBOUND_CLICK:"Outbound clicks"};
+export async function PinterestAnalytics(){
+ if(!await pinterestOwner())return <p>Only the account owner can access Pinterest reporting.</p>;
+ const report=await pinterestAnalytics();
+ return <section className="cms-media-card sales-list-panel"><div className="catalogue-section-heading"><div><h2>Pinterest analytics</h2><p>Organic image Pins · {report.from} to {report.to} (UTC)</p></div><Link className="action secondary" prefetch={false} href={root+"&view=social&kind=pinterest-analytics"}>Refresh</Link></div>{!report.values?<p role="status">Pinterest reporting is unavailable. Check your connection and account access.</p>:<div className="communication-cards">{report.values.map(m=><section className="connection-progress-form" key={m.key}><small>{metricNames[m.key]}</small><h2>{m.value===null?"—":m.value.toLocaleString("en-GB")}</h2></section>)}</div>}<p className="overview-note">Missing metrics are not zero. Pinterest may still be processing recent activity. No analytics are stored or sent to Hannah.</p><Link href={root+"&view=connections"}>Manage Pinterest connection</Link></section>;
+}

@@ -6,7 +6,7 @@ import {metaStatus} from "@/lib/creative-meta";
 import {facebookStatus} from "@/lib/creative-facebook";
 import {youtubeStatus} from "@/lib/creative-youtube";
 import {linkedinStatus} from "@/lib/creative-linkedin";
-import {pinterestStatus} from "@/lib/creative-pinterest";
+import {pinterestStatus,pinterestTrialEnabled} from "@/lib/creative-pinterest";
 import {mailboxAccounts} from "@/lib/creative-mailbox-config";
 import {newsletterReadiness} from "@/lib/newsletter-consent";
 import {campaignDeliveryEnabled,campaignManualLiveEnabled} from "@/lib/marketing-campaign-delivery";
@@ -69,7 +69,7 @@ export async function ConnectionManager(){
  const n=newsletterReadiness(),campaignReady=campaignDeliveryEnabled(),webhook=marketingWebhookConfigured(),delivered=delivery?.events?.delivered;
  const summaries:Record<string,Summary>={
  groq:!groq?{tone:"attention",label:"Status unavailable",detail:"Connection evidence could not be loaded."}:!groq.configured?{tone:"setup",label:"Configuration required",detail:"Set the three secure production variables and redeploy."}:groq.unavailable?{tone:"attention",label:"Status unavailable",detail:"Configuration present; verification evidence unavailable."}:groq.record?.status==="verified"?{tone:"verified",label:"Connected · last verified",detail:"Model "+groq.model+" returned usable text on this deployment.",date:groq.record.checkedAt,lastSuccess:groq.record.lastSuccessAt}:groq.record?.status==="failed"?{tone:"attention",label:"Verification unsuccessful",detail:groqReason(groq.record.reason),date:groq.record.checkedAt,lastSuccess:groq.record.lastSuccessAt}:{tone:"configured",label:"Configured · test connection",detail:"Model "+groq.model+" is configured. A successful provider response is not yet recorded for this deployment."},
- facebook:socialSummary(fb),instagram:socialSummary(ig),youtube:socialSummary(yt),linkedin:socialSummary(li,true),pinterest:socialSummary(pin,true),
+ facebook:socialSummary(fb),instagram:socialSummary(ig),youtube:socialSummary(yt),linkedin:socialSummary(li,true),pinterest:pin.enabled&&pin.ready&&pin.record?.status==="verified"&&pin.record.trialWriteGranted&&pinterestTrialEnabled()?{...socialSummary(pin,true),label:"Connected · Trial testing",detail:"Owner-confirmed test Pins only. Public API publishing is not enabled."}:socialSummary(pin,true),
  tiktok:{tone:"manual",label:"Manual publishing",detail:"@zipruscreative · Prepare videos and record the published link. No API connection."},
  "google-business":{tone:"manual",label:"Manual publishing · API pending",detail:"Business profile set up (reported). Prepare updates here; provider eligibility has not been rechecked."},
  "sales-email":{tone:mailIssue?"attention":verifiedMail?"verified":enabledMail.length?"configured":"setup",label:mailIssue?"Mailbox check needs attention":verifiedMail?(verifiedMail===enabledMail.length?"Connected · enabled services verified":"Partially verified") :enabledMail.length?"Configured · check access":"Mailbox configuration required",detail:readyMail+" of "+mail.length+" incoming configured · "+sendMail+" of "+mail.length+" outgoing enabled · "+verifiedMail+" of "+enabledMail.length+" enabled connections last verified."},
