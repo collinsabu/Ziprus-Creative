@@ -1296,3 +1296,35 @@ body:has(.welcome) .basket-count{width:28px;height:28px;top:-13px;right:-14px;fo
 
 /* Optional analytics consent: equally prominent affirmative and negative choices. */
 .zc-consent-banner{position:fixed;z-index:95;bottom:16px;left:50%;transform:translateX(-50%);width:min(960px,calc(100% - 32px));display:flex;align-items:center;justify-content:space-between;gap:18px;padding:16px 20px;border:1px solid #dce6ef;border-radius:14px;background:#fff;box-shadow:0 8px 35px #101d3d24;color:#101d3d}.zc-consent-banner strong{font-size:15px}.zc-consent-banner p{font-size:13px;line-height:1.5;margin:5px 0 0}.zc-consent-banner a{color:#075a9b;text-decoration:underline}.zc-consent-actions{display:flex;gap:9px;flex:none}.zc-consent-actions button{border:1px solid #075a9b;background:#075a9b;color:white;border-radius:8px;font:inherit;font-size:13px;font-weight:650;min-height:44px;padding:10px 14px;cursor:pointer}.zc-consent-actions button:hover{background:#064576}.zc-consent-actions button:focus-visible{outline:3px solid #0872d7;outline-offset:3px}@media(max-width:720px){.zc-consent-banner{flex-direction:column;align-items:stretch;gap:10px;bottom:10px;width:calc(100% - 20px);padding:14px}.zc-consent-actions{display:grid;grid-template-columns:1fr 1fr}.zc-consent-banner p{font-size:12px}}
+
+/* Homepage: reuse the approved navy navigation, with room for a prominent quote CTA. */
+body:has(.welcome) .site-header.home-theme-header .nav{width:min(1480px,calc(100% - 48px));display:flex;flex-flow:row nowrap;align-items:center;justify-content:space-between;min-height:94px;gap:clamp(12px,1.4vw,22px);padding:12px 0}
+body:has(.welcome) .site-header.home-theme-header .brand{flex:0 1 auto;min-width:0}
+body:has(.welcome) .site-header.home-theme-header .official-logo{width:clamp(168px,15vw,225px);max-width:100%;aspect-ratio:940/303;object-fit:contain}
+body:has(.welcome) .site-header.home-theme-header .desktop-nav{gap:clamp(10px,1.2vw,18px);font-size:clamp(13px,1vw,15px);font-weight:700;width:auto;order:0}
+body:has(.welcome) .site-header.home-theme-header .desktop-nav a[aria-current="page"]::after{background:#00c6c3;left:0;right:0;bottom:4px;height:3px}
+.site-header.home-theme-header .header-quote-link{flex:none;display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:11px 16px;background:#fff;color:#071a3b;border:1px solid #fff;border-radius:8px;font-size:14px;font-weight:750;line-height:1.3;white-space:nowrap;text-align:center}
+.site-header.home-theme-header .header-quote-link:hover{background:#dff5ff;border-color:#dff5ff}
+.site-header.home-theme-header .header-quote-link:focus-visible{outline:3px solid #59dce0;outline-offset:3px}
+body:has(.welcome) .site-header.home-theme-header .nav-tools{gap:12px;margin:0;flex:none}
+body:has(.welcome) .site-header.home-theme-header .nav-tools a{width:28px;height:28px}
+body:has(.welcome) .site-header.home-theme-header .basket-count{width:19px;height:19px;font-size:11px;top:-6px;right:-7px}
+.site-header.home-theme-header .header-search-form{display:none}
+.site-header.home-theme-header .nav-tools .header-search-toggle{display:grid}
+@media(max-width:1249px){
+ body:has(.welcome) .site-header.home-theme-header .nav{width:calc(100% - 32px);min-height:76px;gap:12px}
+ body:has(.welcome) .site-header.home-theme-header .official-logo{width:clamp(125px,32vw,205px)}
+ body:has(.welcome) .site-header.home-theme-header .nav-tools{gap:4px}
+ body:has(.welcome) .site-header.home-theme-header .nav-tools a{width:44px;height:44px}
+ body:has(.welcome) .site-header.home-theme-header .basket-count{top:1px;right:1px}
+}
+@media(max-width:600px){
+ body:has(.welcome) .site-header.home-theme-header .nav{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;min-height:0;padding:10px 0 12px}
+ .site-header.home-theme-header .header-quote-link{grid-column:1/-1;grid-row:2;min-height:44px;justify-self:stretch}
+ body:has(.welcome) .site-header.home-theme-header .nav-tools{grid-column:2;grid-row:1}
+}
+@media(max-width:420px){
+ body:has(.welcome) .site-header.home-theme-header .nav{width:calc(100% - 20px);gap:6px}
+ body:has(.welcome) .site-header.home-theme-header .nav-tools{gap:0}
+ body:has(.welcome) .site-header.home-theme-header .nav-tools a,.site-header.home-theme-header .nav-tools .header-search-toggle,.site-header.home-theme-header .mobile-menu-toggle{width:38px;min-width:38px;height:44px;padding:8px}
+}

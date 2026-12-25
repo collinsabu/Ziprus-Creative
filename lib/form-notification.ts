@@ -8,7 +8,7 @@ type Field=[string,string];
 const esc=(s:string)=>s.replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]||c));
 const time=(d:Date)=>new Intl.DateTimeFormat("en-GB",{dateStyle:"medium",timeStyle:"short",timeZone:"Europe/London"}).format(d)+" (UK time)";
 const money=(n:number)=>new Intl.NumberFormat("en-GB",{style:"currency",currency:"GBP"}).format(n/100);
-function kindOf(source:string){return source==="contact"?"Contact form":source.startsWith("business-offering:")?"Business package enquiry":source.startsWith("business:")?"Business solutions enquiry":"Custom product / design enquiry";}
+function kindOf(source:string){return source==="contact"?"Contact form":source==="homepage-quote"?"Free quote request":source.startsWith("business-offering:")?"Business package enquiry":source.startsWith("business:")?"Business solutions enquiry":"Custom product / design enquiry";}
 function common(r:IdeaRequest|OrderRequest):Field[]{return [["Reference",r.reference],["Received",time(r.createdAt)],["Name",r.customer.name],["Email",r.customer.email],["Telephone",r.customer.phone||"Not provided"]];}
 function message(title:string,fields:Field[],href:string){
  const text=title+"\n\n"+fields.map(([k,v])=>k+": "+v).join("\n\n")+"\n\nOpen saved request: "+href+"\n\nInternal notification from Ziprus Creative. No customer reply has been sent.";
